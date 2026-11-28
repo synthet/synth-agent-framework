@@ -1,6 +1,6 @@
 # Skill inventory — ${PROJECT_NAME}
 
-**Last reviewed:** 2026-11-27. Companion to [SKILL_CHANGE_AST10_REVIEW.md](SKILL_CHANGE_AST10_REVIEW.md)
+**Last reviewed:** 2026-11-28. Companion to [SKILL_CHANGE_AST10_REVIEW.md](SKILL_CHANGE_AST10_REVIEW.md)
 and [SKILL_COMPILATION.md](SKILL_COMPILATION.md).
 Update this file (new row or **Last reviewed** date) in the same PR as any skill change.
 
@@ -81,8 +81,8 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 
 | Skill | Purpose | Risk | Last reviewed |
 |-------|---------|------|---------------|
-| agent-setup | Inventory, review, install, check and roll back native harness setup; installing one skill from a cut plan | L2 | 2026-11-27 |
-| resume-task | Recover unfinished local cross-harness work with evidence and a continuation brief | L2 | 2026-11-10 |
+| agent-setup | Inventory, review, install, check and roll back native harness setup; installing one skill from a cut plan; preserve scopes during explicit MCP replacement | L2 | 2026-11-28 |
+| resume-task | Recover unfinished local cross-harness work with evidence and a continuation brief | L2 | 2026-11-28 |
 | architecture-decisions | Compare consequential alternatives and record ADRs | L1 | 2026-10-11 |
 | agent-runtime-handoff | Application agent-runtime contracts and handoff | L2 | 2026-10-11 |
 | archive-session-transcripts | Hash-verified, privacy-reviewed transcript archiving | L2 | 2026-10-11 |

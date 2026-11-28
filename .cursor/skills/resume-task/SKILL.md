@@ -84,7 +84,8 @@ A thread is one piece of work. It often spans several sessions and tools (starte
 5. **Workspace now:** if the repo is on this machine, check cheaply:
    - `git status` for uncommitted work in the touched files;
    - `git log` since the session for anything finished after it;
-   - a `grep` or `ls` to confirm a claimed change exists.
+   - a `grep` or `ls` to confirm a claimed change exists;
+   - mtimes on target gitignored work/scratch folders and manifests plus active local harness processes (`codex`, `claude`, `agy`), so you catch another local session still writing to the same run folder even when `git status` and `agent-mail` look quiet.
    Don't run builds or tests at this stage; the resume itself can do that.
 
 Drop anything later evidence shows is finished, and say briefly what you dropped and why.

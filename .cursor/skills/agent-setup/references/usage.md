@@ -30,6 +30,22 @@ Use the local receipt and subsequent plan as evidence; file installation alone d
 
 This is safe because `apply` checks every operation it is given (library and installer hashes, the target root, the destination folder, the content hashes) without requiring the full list. Conflicts are skipped and recorded in the receipt. The ownership ledger merges, so other skills' entries stay.
 
+## Explicit MCP replacement
+
+Use this procedure when the user asks to replace one harness's MCP registrations with another's. The named harness is the source for that request, not a permanent default for future tasks. Replacement requires explicit user intent; ordinary synchronization stays additive.
+
+1. Inventory source and destination by scope: user/global, project, and project-local registrations or enable/disable overrides. Include plugin-provided servers and account connectors as separate provider-managed sources. A merged `mcp list` proves availability, not where registrations belong.
+2. Map each source scope to its supported destination equivalent. Keep user/global servers global, project servers in that project, and local overrides local. In Claude Code, check both `.mcp.json` and the matching `projects` entry in `~/.claude.json`; a user server disabled only for one project must stay enabled elsewhere. If a destination lacks a scope equivalent, report it before broadening scope.
+3. Plan exact MCP-table replacement at each authorized destination, including stale registrations to remove, with before/after hashes and private backups. The setup CLI's MCP adapters only add missing entries; an additive plan is not a replacement. Do not widen the write set to unrelated settings, projects, or harnesses.
+4. Resolve source-specific path syntax for the destination, preserve environment references, and adapt harness/actor identity rather than copying another agent's identity. Preserve tool policies and provider-managed runtimes. Do not edit provider packages or copy literal credentials; record any separate authentication required for account connectors or HTTP servers.
+5. Apply only the reviewed replacement, refusing changed-after-plan targets. Compare per-scope server sets, resolved transports, effective enabled/disabled state, and unchanged unrelated settings. Check the receipt, rerun the plan for zero drift, and load the native destination client's MCP list. Report registration validation separately from live connection/authentication checks and client reload requirements.
+
+Qualitative verification cases for this guidance:
+
+- Replace from a named source containing two global servers and one project server: only the corresponding destination scopes change, and stale entries in the authorized scopes are removed.
+- A global server is disabled for project A: the destination keeps the global registration enabled and carries the disable only into A; project B is unaffected.
+- The user asks to add one project server: use additive synchronization, preserve other entries, and do not perform a full replacement. A source account connector's credential is not copied as part of either operation.
+
 ## Tracked repository copies
 
 `plan` needs an ownership ledger, so it can't remove tracked copies from a repository that has none. `tracked-retire --project <name> --out <report.json>` lists them instead and changes nothing. A skill is listed only if every copy, in every tree, is committed, unedited, unreferenced by the repository, and equal to some past library version. The report says why anything else stays.
