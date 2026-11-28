@@ -76,6 +76,7 @@ Full diagram: [windows-wsl-split.md](../cli-tools-overview/references/windows-ws
 - Use the same prefix for `git show <ref>:<path>`. MSYS can rewrite the argument into something like `origin\main;.agent\...`, and a pipeline can hide the failure behind a plausible result such as a `0` count. With the prefix set,
   write paths in that command as `D:/...`: MSYS no longer translates `/d/...`, so `git -C /d/...` fails.
 - From Git Bash, `powershell -NoProfile -Command "... $_ ..."` lets bash expand `$_` and other `$vars` inside the double quotes before PowerShell parses them, which causes parser errors. Use the harness PowerShell tool, single-quote the command (`-Command '...'`), or put it in a `.ps1` file and run it with `-File`.
+- **PowerShell 5.1 UTF-8 BOM on config edits:** Whenever generating a PowerShell snippet for a user to edit JSON, TOML, or YAML configs (where Windows' default terminal may be Windows PowerShell 5.1 rather than `pwsh` 7), back up the file first and write via `[IO.File]::WriteAllText($p, $text, [Text.UTF8Encoding]::new($false))` instead of `Set-Content -Encoding utf8` (which writes a UTF-8 BOM that breaks strict JSON loaders); verify by re-parsing with `ConvertFrom-Json`.
 - See [bounded-output-patterns.md](../cli-tools-overview/references/bounded-output-patterns.md).
 
 ## Commands Requiring Confirmation
@@ -90,6 +91,7 @@ See [commands-requiring-confirmation.md](../cli-tools-overview/references/comman
 - Docker not running: start Docker Desktop before compose commands.
 - `node -e` with a regex, backslashes or nested quotes: PowerShell and Git Bash both mangle the escapes, and Node reports `Unterminated regexp literal` or `Invalid hexadecimal escape sequence`. Write the script to a `.js` or `.mjs` file and run `node` on that file.
 - Python in terminal sandboxes: Microsoft Store Python execution aliases (`WindowsApps\python.exe`) fail under process isolation with `ResourceUnavailable`. For sandboxed inspection/scripting, use native PowerShell cmdlets (`Select-String`, `ConvertFrom-Json`, `Get-Content`); invoke `python.exe` with sandbox bypass approval or use standalone Python/uv executables.
+- **Antigravity CLI desktop isolation (`WinSta0\exebox-*`):** `run_command` executes on an isolated `WinSta0\exebox-*` desktop even with sandbox bypass; TCP loopback and Docker work, but spawned UIA bridges (`WinGuiMcp.exe`, `LightroomMcp.dll`) return `windows: []` because they cannot enumerate `WinSta0\Default`. Register Windows GUI MCP servers in `~/.gemini/config/mcp_config.json` and reload the harness so they run on the interactive desktop, then verify with `list_windows` or the host MCP's status tool.
 
 ## Windows Notes
 

@@ -68,7 +68,11 @@ Work through the items as in the `step-by-step` skill, one at a time:
 1. **Re-check** the state the decision assumed, only for an item you're about to execute: fetch,
    confirm the target and check whether a PR has already merged. If it changed materially, decide that
    item again. Items you'll leave don't get re-checked.
-2. **Check for other sessions** with `ListAgents` before touching a shared checkout.
+2. **Check for other sessions** before touching a shared checkout or gitignored work/scratch folder:
+   call `ListAgents` (note `agent-mail` may only list remote peers), inspect running local harness
+   processes (`codex`, `claude`, `agy`, editor workers), and compare target output/manifest mtimes
+   against the resumed baseline. Stop immediately if another session wrote to the target after the
+   baseline timestamp.
 3. **Do** the item, keeping the user's uncommitted work out of commits.
 4. **Verify** with a real check. Passing means the check ran on this exact commit.
 5. **Before pushing to a public repository,** scan the added lines for machine paths and identities.
