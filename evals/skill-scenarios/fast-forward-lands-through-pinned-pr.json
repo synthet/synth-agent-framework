@@ -17,11 +17,17 @@
     "# must print \"0 0\"",
     "git branch -d <branch>",
     "git push origin <branch>",
-    "git branch -f <default> origin/<default>",
+    "git branch -f --no-track <default> origin/<default>",
     "**every** run and check on the pushed SHA",
     "hand the merge to `/merge-pr`",
     "`headRefOid` equals `git rev-parse HEAD`",
-    "A hit blocks the push."
+    "A hit blocks the push.",
+    "python -I \"$FF\" plan --repo",
+    "git switch --no-track -c <branch>",
+    "`0 0` proves the refs match.",
+    "zero runs on a repository with workflows is unknown, not green",
+    "Permission to fast-forward a checkout is never permission to push to its default branch.",
+    "Typed alone, it approves only\nthe sync"
   ],
   "must_not_contain": [
     "side_effect_level: read_only",
@@ -30,6 +36,8 @@
     "git reset --hard",
     "or asks to fetch, pull",
     "push -u",
-    "sync-upstream-fork"
+    "sync-upstream-fork",
+    "Wait about five minutes",
+    "land the work that belongs on it.**\nTyping it approves"
   ]
 }
