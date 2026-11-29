@@ -63,5 +63,5 @@ example a web public folder).
 - Shortcuts and app manifests point at the new files; old icon files are removed only if nothing references them.
 - The change goes through the project's normal branch and PR workflow.
 
-The canonical copies of the templates, tokens and renderer live in `synthet/image-scoring-ui` (`icons/`). The
+The canonical copies of the templates, tokens and renderer live in `synthet/synth-brand` (`icons/`). The
 copies here record their source commit; update them together.
