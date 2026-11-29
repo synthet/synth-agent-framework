@@ -79,6 +79,13 @@
       "projects": []
     },
     {
+      "id": "fast-forward",
+      "source": ".claude/skills/fast-forward",
+      "pack": "global",
+      "global": true,
+      "projects": []
+    },
+    {
       "id": "commit-conventions",
       "source": ".claude/skills/commit-conventions",
       "pack": "global",

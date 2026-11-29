@@ -1,0 +1,35 @@
+{
+  "id": "fast-forward-lands-through-pinned-pr",
+  "description": "Protect /fast-forward: user-typed only; --ff-only on the default branch; stop when incoming commits touch dirty files; commit only intended tracked paths on a branch; untracked files untouched; PR against the repo named explicitly; merge pinned to the full SHA; conflicts resolved by merging the default branch and regenerating, never force; ends at 0/0 and deletes the branch with -d.",
+  "target_asset": ".claude/skills/fast-forward/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "disable-model-invocation: true",
+    " Runs only when the user types /fast-forward.\"",
+    "it never force-pushes, rewrites history or pushes straight to the\ndefault branch.",
+    "git pull --ff-only origin <default>",
+    "don't stash, reset or merge over someone's edits.",
+    "**Untracked files stay untracked** unless the user names them.",
+    "never `git add -A`",
+    "--repo <owner>/<name>",
+    "**full 40-character SHA**",
+    "Regenerate generated files rather than\n  hand-merging them.",
+    "# must print \"0 0\"",
+    "git branch -d <branch>",
+    "git push origin <branch>",
+    "git branch -f <default> origin/<default>",
+    "**every** run and check on the pushed SHA",
+    "hand the merge to `/merge-pr`",
+    "`headRefOid` equals `git rev-parse HEAD`",
+    "A hit blocks the push."
+  ],
+  "must_not_contain": [
+    "side_effect_level: read_only",
+    "push --force",
+    "git add -A ",
+    "git reset --hard",
+    "or asks to fetch, pull",
+    "push -u",
+    "sync-upstream-fork"
+  ]
+}
