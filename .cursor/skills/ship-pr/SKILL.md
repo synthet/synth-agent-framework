@@ -130,7 +130,7 @@ Handle every failing job, one cause at a time.
    | Already broken on base | The base branch's latest run fails the same way | Stop and report |
    | Flaky test | Force the timing, and show it fail the same way | Fix the race in the test |
    | Infrastructure | The log shows a runner, network or quota error | One rerun, then stop (with `--no-ci`, step 2b) |
-| Repository setting | The job fails before any project step, for example "Dependency review is not supported on this repository" | Name the setting. With the user's go-ahead, change it (that one: `gh api -X PUT repos/<owner>/<repo>/vulnerability-alerts`, which turns on the dependency graph), then rerun the job once |
+   | Repository setting | The job fails before any project step, for example "Dependency review is not supported on this repository" | Name the setting. With the user's go-ahead, change it (that one: `gh api -X PUT repos/<owner>/<repo>/vulnerability-alerts`, which turns on the dependency graph), then rerun the job once |
 
 3. **Find the root cause before editing.** A test that passes locally and fails in CI is usually a
    race. Force it, for example by delaying a mock, and confirm the same error before changing anything.

@@ -24,11 +24,18 @@ Use the local receipt and subsequent plan as evidence; file installation alone d
 
 `plan` has no per-skill option. To take in one skill (for example after its PR merges), make the full plan, then keep only that skill's operations:
 
-1. `plan --scope global --state <state> --out <state>/plan-full.json`. Use **the `--state` folder your earlier installs used**: the one holding `targets/*.json`, by default `.agent/local/setup` in the checkout that ran them. A scratch worktree has its own default and no ownership ledger, so its plan shows hundreds of unrelated creates and conflicts.
+1. `plan --scope global --state <state> --out <state>/plan-full.json`. Use **the `--state` folder your earlier installs used**: the one holding `targets/*.json`, by default `.agent/local/setup` in the checkout that ran them. A scratch worktree has its own default and no ownership ledger, so its plan shows hundreds of unrelated creates and conflicts. When several checkouts or worktrees hold a ledger, use the one whose `targets/*.json` contains the skill's relative path (for example `.claude/skills/<skill>/SKILL.md`). A ledger without the skill plans every copy as a conflict.
 2. Write a copy of the plan that keeps only the operations whose `relative` path is under `<tree>/<skill>/` for the four user skill trees (`.claude/skills`, `.agents/skills`, `.gemini/config/skills`, `.gemini/antigravity-cli/skills`). Update `summary` to match.
 3. Have the user review that list, then `apply --input <cut plan>` and `check --input <receipt>`.
 
 This is safe because `apply` checks every operation it is given (library and installer hashes, the target root, the destination folder, the content hashes) without requiring the full list. Conflicts are skipped and recorded in the receipt. The ownership ledger merges, so other skills' entries stay.
+
+**A conflict that isn't a local edit.** `apply` skips a copy with no ledger entry ("unmanaged or overlapping edit"), even when it equals an earlier library version. For each conflicting file in the skill's folder, `SKILL.md` and `references/` alike, compare it with that file's history (`git log -p -- .claude/skills/<skill>/<file>`), ignoring line endings. Note that the installer rewrites the frontmatter `name` for a renamed install. If every file matches a past version, it's a stale install, not the user's edit. Keep it in the ledger by going through `apply`:
+
+- Record it in `.agent/setup/library.json` in a reviewed PR, so `apply` adopts it with a backup, a receipt and a ledger entry. `SKILL.md` goes in `reviewed_global_adoptions`. Every other file (`references/`, scripts) goes in `reviewed_resource_adoptions`, one entry per installed path (`relative`, `sha256`, reason) in each tree that holds it. Or:
+- with the user's approval, move the stale folder to a backup under `<state>` (for example `<state>/stale-backups/<skill>-<date>/`); `apply` creates its own run folder later. The re-plan then reads `create`, and `apply` writes the files and records ownership.
+
+Writing the plan's content to the file by hand leaves it unmanaged, with no receipt or rollback, so the next library change to that skill conflicts again. Anything that matches no past version is the user's edit: leave it and report it.
 
 ## Explicit MCP replacement
 

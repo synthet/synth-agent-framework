@@ -51,9 +51,12 @@ alone, and the guard then accepts exactly the boundary commits recorded when it 
 
 1. `ssh -n -o BatchMode=yes <alias> hostname` must print the peer's name. If it asks for a password or
    fails host-key verification, stop: setting up keys and known_hosts is the user's step, not this skill's.
-   If it times out, the alias's `HostName` may be a stale address (DHCP). Try the peer's hostname with the
-   pinned key, `ssh -n -o BatchMode=yes -o HostKeyAlias=<alias> <user>@<HOSTNAME> hostname`, and pass
-   the same options as `--peer`. Fixing `~/.ssh/config` is the user's step.
+   If it times out, the alias's `HostName` may be a stale address (DHCP). To check by hostname with the
+   pinned key, first find the name `known_hosts` holds it under (`ssh-keygen -F <alias>`, then
+   `ssh-keygen -F <old address>`): ssh saves a key under the `HostName` unless `HostKeyAlias` is set.
+   Then run `ssh -n -o BatchMode=yes -o HostKeyAlias=<that name> <user>@<HOSTNAME> hostname`. The helper's
+   `--peer` takes only an alias or `user@host`, with fixed ssh options, so before using the helper the
+   user updates `HostName` in `~/.ssh/config`.
 2. `locate`. If it finds no checkout, the repository isn't cloned there (or lives outside the roots); say so
    rather than searching the peer's disks.
 

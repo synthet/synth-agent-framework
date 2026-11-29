@@ -8,6 +8,14 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `/fast-forward` skill (user-typed only): levels the default branch with `origin` and lands the intended
+  tracked changes through a small PR. It fetches, fast-forwards with `--ff-only`, commits explicitly staged
+  paths on a branch, pushes without `-u`, and merges pinned to the full SHA under the same all-green gate as
+  `/merge-pr`. It ends at 0 ahead, 0 behind and deletes the branch. It never pushes, forces or resets the
+  default branch, and leaves untracked files alone. Its sync mode (the default) runs a stdlib harness,
+  `scripts/fast_forward.py inventory | plan | apply`: rule-based rows (ff, ff-ref, archive-ff, switch,
+  needs-human), apply re-checks the planned evidence, never edits `.git/config` (digest checked) and
+  writes a receipt with undo commands.
 - `repo-inventory` skill: snapshots every checkout under a projects folder with read-only git (remote
   key, default branch and origin SHA, HEAD, branches with ahead/behind/gone/unpushed, worktrees, dirty
   counts, stashes, merge or rebase in progress), exchanges snapshots through the cross-PC share, over

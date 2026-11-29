@@ -72,7 +72,7 @@ Full diagram: [windows-wsl-split.md](../cli-tools-overview/references/windows-ws
 ## Agent-Safe Patterns
 
 - Avoid mixing `D:\` and `/mnt/d/` in one workflow.
-- In Git Bash, prefix `MSYS_NO_PATHCONV=1` to `docker exec`/`docker run` commands that pass container paths (`-w /app`, `/data/...`); otherwise MSYS rewrites them to Windows paths ("Cwd must be an absolute path").
+- In Git Bash, prefix `MSYS_NO_PATHCONV=1` when a non-Windows tool takes a Unix-style path that starts with `/`, since MSYS rewrites it into a Windows path (but see the next bullets: Git's own `-C` then needs `D:/...`). For example, `docker exec`/`docker run` with container paths (`-w /app`, `/data/...`) fails with "Cwd must be an absolute path".
 - Use the same prefix for `git show <ref>:<path>`. MSYS can rewrite the argument into something like `origin\main;.agent\...`, and a pipeline can hide the failure behind a plausible result such as a `0` count. With the prefix set,
   write paths in that command as `D:/...`: MSYS no longer translates `/d/...`, so `git -C /d/...` fails.
 - MSYS rewrites any argument that starts with `/`, including free text: ticket titles, acceptance criteria, commit

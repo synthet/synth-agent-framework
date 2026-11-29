@@ -26,6 +26,7 @@ commands or edit code/config as part of its procedure.
 | cross-pc-ssh | Work in the same repository on a paired Windows PC over SSH: locate the peer checkout by root commit and normalized origin (any drive or root folder), re-verify it before each command, read-only status/ls/cat (secret-looking files refused)/allowlisted git, and a headless `claude -p` (Read/Grep/Glob only) or `codex exec -s read-only` (`--allow-edits` only with user approval). All remote strings travel as base64; paths stay inside the checkout; no key or sshd setup; remote-PowerShell quoting reference; stale-alias and git-prompt notes | L2 | 2026-11-28 |
 | repo-inventory | Compare checkouts of the same repos across PCs: snapshot a projects folder (remote key, default branch and origin SHA, HEAD, branches with ahead/behind/gone/unpushed, worktrees, dirty counts, stashes, in-progress ops) with read-only git, exchange it through the share (`private/host-profile/repos-<host>.json`, atomic), over ssh or as a 16 KB digest, then compare hosts (exit 1 on drift) and print a SAFE / NEEDS HUMAN sync plan it never runs. Repos match by normalized remote plus an alias map for renames | L2 | 2026-11-27 |
 | commit-and-push | Stage, commit, and push with git safety rules; pairs with release-bump (**compiled harness**) | L2 | 2026-11-19 |
+| fast-forward | Level the default branch with origin and land the intended tracked changes: fetch, `--ff-only` pull (stop on overlap with dirty files), commit staged-by-path changes on a short-lived branch, push, PR against the repo's own default branch, merge pinned to the full SHA (merge origin and regenerate on conflict, no force), fast-forward to 0/0, `branch -d`. Untracked files untouched. Sync (default) runs `scripts/fast_forward.py` inventory/plan/apply: ff-only rows only, expected-SHA re-checks, identical untracked copies archived with `--backup-dir`, config digest checked, receipt. User-typed only | L2 | 2026-11-29 |
 | critical-commit-audit | Deep post-commit hunt for high-severity bugs | L2 | 2026-07-01 |
 | eval | Capture task quality signals to agent memory (**compiled harness**) | L2 | 2026-07-21 |
 | export-chat | Export the Cursor agent transcript to Markdown or the clipboard, like Claude Code `/export` | L2 | 2026-10-01 |
@@ -62,7 +63,7 @@ commands or edit code/config as part of its procedure.
 | search-tool-selection | Choose fd vs rg vs ast-grep vs fff MCP vs Graphify vs IDE search (**compiled harness**) | L1 | 2026-07-21 |
 | safe-command-patterns | Bounded output, inspect-before-edit, confirmation gates | L1 | 2026-07-03 |
 | search-and-navigation | rg, fd, bat, tree, navigation | L1 | 2026-07-03 |
-| git-and-diff-workflows | git, gh, bounded diffs | L1 | 2026-11-09 |
+| git-and-diff-workflows | git, gh, bounded diffs | L1 | 2026-11-28 |
 | cli-tools-overview | Router for CLI skills + shared references (install-tiers, agent-environment) | L1 | 2026-07-04 |
 | task-env-package-tools | Task runners, sync/frontmatter/pytest gates (**compiled harness**) | L1 | 2026-07-21 |
 | structural-code-search | ast-grep, semgrep, ctags | L1 | 2026-07-03 |
@@ -118,10 +119,10 @@ specializations remain authoritative. Review notes and trigger cases are in
 | external-gemini-review | Gemini-only external review | L1 | 2026-07-01 |
 | pr-ready-hygiene | Definition-of-done checks and paste-ready PR text | L2 | 2026-07-01 |
 | agent-flow | Core rules for projects tracked by agent-flow (`.agent-flow/`): ready queue, claims, evidence, handoffs | L1 | 2026-11-06 |
-| flow-complete | Finish an agent-flow ticket: DoD, push, PR, handoff, submit for review | L2 | 2026-11-06 |
+| flow-complete | Finish an agent-flow ticket: DoD, push, PR, handoff, submit for review | L2 | 2026-11-28 |
 | flow-land | End-of-session handoff for agent-flow tickets | L1 | 2026-11-06 |
 | flow-loop | Capped autonomous agent-flow ticket loop under a run contract; explicit invocation only | L2 | 2026-11-06 |
-| flow-next | Claim the next ready agent-flow ticket and set up its branch or worktree | L1 | 2026-11-06 |
+| flow-next | Claim the next ready agent-flow ticket and set up its branch or worktree | L1 | 2026-11-28 |
 | flow-plan | Turn a request or spec into agent-flow tickets with dependencies | L1 | 2026-11-27 |
 | flow-review | Review an agent-flow ticket against its acceptance criteria | L2 | 2026-11-06 |
 | flow-status | Read-only agent-flow board summary | L1 | 2026-11-06 |
