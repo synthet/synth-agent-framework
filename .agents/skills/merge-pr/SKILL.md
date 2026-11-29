@@ -263,7 +263,9 @@ why the workflow stopped triggering) or, with no CI, that there is none to run.
 
 ## Never
 
-Leave these for the user, with a paste-ready command where one helps:
+Leave these for the user, with a paste-ready command where one helps. A paste-ready
+`gh pr merge --match-head-commit` takes the full 40-character `headRefOid`; a short SHA is rejected
+("Could not coerce value ... to GitObjectID").
 
 - Merging when any CI job actually ran and failed, or while runs are still pending.
 - Merging past a review that isn't approved, or with admin rights to get past branch protection.

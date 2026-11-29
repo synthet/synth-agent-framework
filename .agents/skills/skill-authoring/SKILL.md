@@ -166,3 +166,7 @@ When improving an existing skill, compare against the previous version and look 
 - [ ] `python scripts/ci/check_agent_frontmatter.py` passes
 - [ ] `.agent/SKILL_INVENTORY.md` updated for new or materially changed skills
 - [ ] AST10 review considerations documented in the PR summary for material changes
+- [ ] PR can't merge because `docs/agent-asset-inventory.md` conflicts with another skill PR: merge
+      `origin/main` into the branch, take either side of that file, run
+      `python scripts/generate_agent_asset_inventory.py` and its `--check`, then push without force. It's
+      generated, so don't hand-merge it.
