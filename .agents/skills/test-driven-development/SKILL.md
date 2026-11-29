@@ -46,6 +46,12 @@ repo has no practical test seam. State the limitation and choose the closest ver
    writes, so broken code fails before it touches anything. Keep fixtures where a wrong path can't
    reach real state: temp folders often sit under the real home folder. Afterwards, check that the
    RED run left nothing outside the fixture.
+   For a guard, refusal or permission check, a refusal test passes just as well on an argument error.
+   Pair each refused call with the same call plus the override and assert it gets past the guard, then
+   run the refusal tests once with the guard disabled: they must fail because the action happened.
+   When the code has fallbacks (capture methods, retries, provider chains), a pass proves only the
+   branch that ran. Assert or log which branch ran, force each one you claim works, or say which ones
+   stayed unverified.
 4. **GREEN — implement the minimum.** Write only enough production code to pass. Do not add
    unrequested options, abstractions, cleanup, or drive-by edits. If the test is hard to write, treat
    that as design feedback and improve the seam.
@@ -114,6 +120,8 @@ Avoid tests that:
 
 - [ ] New behavior has a focused test.
 - [ ] The test failed for the intended reason before implementation.
+- [ ] Guard or refusal tests also fail with the guard disabled, and the override path passes the guard.
+- [ ] For code with fallbacks, each branch claimed as working was the one that ran in some test.
 - [ ] Production code is the minimal change needed to pass.
 - [ ] Targeted and relevant broader tests pass.
 - [ ] No test was weakened to fit the implementation.
