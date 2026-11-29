@@ -31,7 +31,7 @@ Load this when a run crosses PCs, hits CI that looks wrong, or runs under Git Ba
 - Compare with carriage returns stripped (`git diff --ignore-cr-at-eol --numstat`); otherwise every mirror
   regenerated on Windows looks modified. The harness reports line-ending-only edits as a note.
 - A hung `git.exe` (credential helper) outlives a client timeout. The harness starts each git call in its
-  own process group and stops the whole tree on timeout.
+  own process group and, on timeout, tries to stop the whole tree (`taskkill /T` or the process group).
 
 ## Generated snapshots
 

@@ -17,7 +17,7 @@
     "# must print \"0 0\"",
     "git branch -d <branch>",
     "git push origin <branch>",
-    "git branch -f <default> origin/<default>",
+    "git branch -f --no-track <default> origin/<default>",
     "**every** run and check on the pushed SHA",
     "hand the merge to `/merge-pr`",
     "`headRefOid` equals `git rev-parse HEAD`",

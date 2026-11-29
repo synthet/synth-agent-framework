@@ -5,7 +5,7 @@ Commands:
   inventory [--repo DIR]... [--fetch] [--gh] [--timeout 60] [--json]
       Read-only facts per repository: the default branch (origin/HEAD, else main, else master) and its origin
       SHA, the local default branch and where it is checked out, HEAD, ahead/behind, upstream, an operation in
-      progress, tracked changes split into real and line-ending-only edits, untracked files that the incoming
+      progress, tracked changes split into real and line-ending-only edits, untracked or ignored files the incoming
       commits would overwrite (each compared with the incoming blob, path-aware), a stale-build hint and a
       digest of the git configuration files. --fetch runs "git fetch --prune origin" first (in parallel,
       no prompts, per-repo timeout); that is the only write. --gh asks gh whether the current branch's
@@ -287,7 +287,10 @@ def inventory_repo(path: str | Path, timeout: float = 60, use_gh: bool = False,
                                             rec["head_sha"], rec["origin_sha"]).split("\0")))
             rec["incoming_paths"] = len(incoming)
             rec["overlap"] = sorted(t["path"] for t in tracked if t["path"] in incoming or t.get("from") in incoming)
-            rec["collisions"] = [collision(top, u, rec["origin_sha"]) for u in untracked if u in incoming]
+            # Untracked and ignored files alike: a fast-forward overwrites ignored files without asking.
+            indexed = set(filter(None, git(top, "ls-files", "-z").split("\0")))
+            rec["collisions"] = [collision(top, p, rec["origin_sha"]) for p in sorted(incoming)
+                                 if p not in indexed and (top / p).is_file()]
             rec["head_merged"] = bool(rec["head_branch"] and rec["head_branch"] != d
                                       and git_ok(top, "merge-base", "--is-ancestor", rec["head_sha"], rec["origin_sha"]))
             if use_gh and rec["head_branch"] and rec["head_branch"] != d and not rec["head_merged"]:
@@ -470,7 +473,7 @@ def execute(row: dict, now: dict, top: Path, d: str, origin: str, backup_dir: st
     if row["action"] in ("archive-ff", "switch") and row.get("paths"):
         archive(top, row["paths"], backup_dir, out)
     if row["action"] in ("ff", "archive-ff"):
-        git(top, "merge", "--ff-only", "--no-stat", origin, read_only=False)
+        git(top, "merge", "--ff-only", "--no-stat", "--no-overwrite-ignore", origin, read_only=False)
         if rev(top, "HEAD") != origin:
             return {"result": "failed", "reason": "HEAD is not at the origin SHA after the merge"}
         out["undo"].append(f"git -C \"{top}\" merge --ff-only is undone with: git -C \"{top}\" reset --keep {old}")
@@ -482,7 +485,7 @@ def execute(row: dict, now: dict, top: Path, d: str, origin: str, backup_dir: st
         if cur and cur != origin and git_ok(top, "merge-base", "--is-ancestor", cur, origin):
             git(top, "update-ref", "-m", "fast-forward: switch", f"refs/heads/{d}", origin, cur, read_only=False)
             out["undo"].append(f"git -C \"{top}\" update-ref refs/heads/{d} {cur} {origin}")
-        git(top, "switch", "--no-guess", d, read_only=False)
+        git(top, "switch", "--no-guess", "--no-overwrite-ignore", d, read_only=False)
         out["undo"].append(f"git -C \"{top}\" switch {now['head_branch']}")
     return {"result": "ok", "head": rev(top, "HEAD")}
 

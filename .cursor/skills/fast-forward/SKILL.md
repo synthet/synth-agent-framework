@@ -19,8 +19,8 @@ default branch.
 
 | Mode | What it does | Runs when |
 |---|---|---|
-| **sync** (default) | Inventory, plan, fast-forward-only apply (steps 0–2, then 7) | `/fast-forward`, "catch up", "bring my checkouts up to date" |
-| **land** | sync, then commit, push, PR, pinned merge, sync again (steps 3–6) | The request also says commit, push or merge |
+| **sync** (default) | Inventory, plan, fast-forward-only apply (steps 0–2, then 7) | `/fast-forward` alone, or with "catch up" or "bring my checkouts up to date" |
+| **land** | sync, then commit, push, PR, pinned merge, sync again (steps 3–6) | The typed request also says commit, push or merge |
 | cleanup | Not run here: merged branches and worktrees are listed in the report only | Housekeeping, on its own request |
 
 A compound request ("fetch, pull, commit, push, merge, fast-forward") authorizes both modes for this run.
@@ -70,9 +70,9 @@ python -I "$FF" apply --plan <scratch>/ff-plan.json [--backup-dir <folder outsid
 | `noop` | Already level, or nothing this skill may do | – |
 | `ff` | `merge --ff-only` to the fetched SHA in the checkout holding the default branch; unrelated edits stay | apply |
 | `ff-ref` | No worktree holds the default branch: `update-ref` with the expected old SHA | apply |
-| `archive-ff` | Untracked files identical (git-normalized) to incoming ones: backed up, verified, removed, then `ff` | apply, with `--backup-dir` |
+| `archive-ff` | Untracked or ignored files identical (git-normalized) to incoming ones: backed up, verified, removed, then `ff` | apply, with `--backup-dir` |
 | `switch` | The current branch is merged (in origin's history, or with `--gh` a PR merged at this exact head) and clean | apply |
-| `needs-human` | Diverged, local commits, overlapping edits, a different untracked file, the default branch checked out elsewhere, an operation in progress, a fetch that failed or timed out | you, with the user |
+| `needs-human` | Diverged, local commits, overlapping edits, a different untracked or ignored file, the default branch checked out elsewhere, an operation in progress, a fetch that failed or timed out | you, with the user |
 
 - Show the plan table before `apply`. `apply` re-reads every repository first and refuses a row whose
   HEAD, SHAs, holder, tracked changes or collision hashes moved since planning; re-plan instead of forcing.
@@ -91,7 +91,7 @@ git rev-list --left-right --count HEAD...origin/<default>   # "<ahead> <behind>"
   If they do touch them, stop and report the overlap; don't stash, reset or merge over someone's edits.
 - **Ahead (`N 0` or `N M`):** local commits exist on the default branch. Don't push them directly. Move
   them to the step-3 branch, or stop and ask if they aren't clearly the user's. `git switch -c <branch>`
-  keeps the commits and the working tree, then `git branch -f <default> origin/<default>` moves only the
+  keeps the commits and the working tree, then `git branch -f --no-track <default> origin/<default>` moves only the
   default branch's pointer back. Never use `git reset` for this: it can discard the dirty tracked files
   this step allows.
 - **Never** `git pull` without `--ff-only`, and never `--rebase` or `--force` on the default branch.
@@ -154,7 +154,8 @@ git rev-list --left-right --count HEAD...origin/<default>   # must print "0 0"
 git branch -d <branch>                                      # -d, not -D: it must be merged
 ```
 
-`gh pr merge --delete-branch` removes the remote branch, often switches the local checkout, and may
+Compare `python -I "$FF" inventory`'s `config_digest` from before step 3 with one taken now; a change is a drift to
+report, not to repair. `gh pr merge --delete-branch` removes the remote branch, often switches the local checkout, and may
 already have deleted the local branch, so a failing `git branch -d` there is harmless. Check
 `gh pr view <n> --json state,mergeCommit` rather than trusting its exit code.
 

@@ -144,6 +144,32 @@ def test_different_untracked_copy_needs_human(env, tmp_path):
     assert (work / "n.txt").read_bytes() == b"mine\n"
 
 
+@pytest.mark.parametrize("content, expected", [(b"mine\n", "needs-human"), (b"same\n", "archive-ff")])
+def test_ignored_file_counts_as_collision(env, tmp_path, content, expected):
+    work, other = setup(tmp_path)
+    push_new(other, "local.cfg", "same\n")
+    (work / ".git" / "info" / "exclude").write_text("local.cfg\n", encoding="utf-8")
+    (work / "local.cfg").write_bytes(content)
+    assert actions(plan(work, tmp_path)) == [expected]
+    apply(tmp_path, "--backup-dir", str(tmp_path / "bk"))
+    if expected == "needs-human":
+        assert (work / "local.cfg").read_bytes() == content
+
+
+def test_git_timeout_raises_instead_of_waiting(tmp_path):
+    import importlib.util
+    import time
+
+    spec = importlib.util.spec_from_file_location("fast_forward", SCRIPT)
+    assert spec and spec.loader
+    fast_forward = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fast_forward)
+    start = time.monotonic()
+    with pytest.raises(TimeoutError):
+        fast_forward.run([sys.executable, "-c", "import time; time.sleep(30)"], tmp_path, timeout=1)
+    assert time.monotonic() - start < 15
+
+
 def test_dirty_non_overlapping_edit_is_kept(env, tmp_path):
     work, other = setup(tmp_path)
     new = push_new(other, "b.txt")
