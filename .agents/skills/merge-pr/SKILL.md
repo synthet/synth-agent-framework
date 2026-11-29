@@ -207,6 +207,9 @@ Immediately before merging, re-read the PR and confirm:
 - the runs for `<sha>` still show the case from step 2: all green, only the not-started cause, the same
   mix of passed and not-started runs, or, when CI never triggered or there is none, still none.
 
+**Stacked PRs:** after the base PR merges, run `gh pr edit <n> --base main`; unless the parent branch was
+deleted, the child would merge into the merged branch and never reach `main`.
+
 Use the merge method the repository's recent PRs used, pinned to the checked commit:
 
 ```bash

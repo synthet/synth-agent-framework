@@ -40,7 +40,7 @@ commands or edit code/config as part of its procedure.
 | skill-authoring | Create and improve first-party skills with progressive disclosure and eval guidance | L2 | 2026-11-09 |
 | subagent-review | Review-only external CLI orchestration and structured lightweight decisions (`swarm_decide`) via MCP | L1 | 2026-10-25 |
 | systematic-debugging | Evidence-first root-cause debugging with reproduce/minimise/hypothesis/regression loop | L2 | 2026-07-14 |
-| test-driven-development | Red-green-refactor workflow for behavior changes with practical test seams | L2 | 2026-07-14 |
+| test-driven-development | Red-green-refactor workflow for behavior changes with practical test seams | L2 | 2026-11-28 |
 | rust-testing | Cargo/nextest unit tests beside modules | L2 | 2026-08-14 |
 | threat-modeling-agentic-tools | Threat-model MCP/tool abuse and injection | L1 | 2026-07-01 |
 | use-jev | Delegate pending decisions, blocked steps and triage items to Jev in one batched call; act on confident low-risk picks, hand back the rest | L2 | 2026-11-09 |
@@ -52,7 +52,7 @@ commands or edit code/config as part of its procedure.
 | fix-it | Fix the one problem the latest report named: diagnose read-only, back up before overwriting, smallest reversible fix, verify what the user sees, report with an undo path. Triggered by /fix-it or "fix it" after a report | L2 | 2026-11-21 |
 | step-back | Recover the ticket's goal, criteria and scope, review the diff against them in both directions, re-plan via next-steps | L2 | 2026-11-19 |
 | ship-pr | Take one PR from open to merged: fix CI failures at the root cause, wait for green on the exact head commit, merge, verify. User-typed only; `--no-ci` gates locally when CI exists but can't run; remedies for workflows that never ran and repository-setting failures | L2 | 2026-11-28 |
-| merge-pr | Merge one PR without fixing anything: CI already green on the exact head commit; Actions could not start (billing, spending limit, minutes), with the workflow steps replayed locally; a mix of the two; or no CI at all, with the declared checks run locally. Merge pinned to the head commit. User-typed only | L2 | 2026-11-21 |
+| merge-pr | Merge one PR without fixing anything: CI already green on the exact head commit; Actions could not start (billing, spending limit, minutes), with the workflow steps replayed locally; a mix of the two; or no CI at all, with the declared checks run locally. Merge pinned to the head commit. User-typed only | L2 | 2026-11-28 |
 | validate-implementation | Per-AC Verified/Failed/Unknown verdicts with evidence (**compiled harness**) | L2 | 2026-07-19 |
 | verification-before-completion | Evidence-backed completion claims with fresh command proof (**compiled harness**) | L1 | 2026-11-04 |
 
@@ -63,7 +63,7 @@ commands or edit code/config as part of its procedure.
 | search-tool-selection | Choose fd vs rg vs ast-grep vs fff MCP vs Graphify vs IDE search (**compiled harness**) | L1 | 2026-07-21 |
 | safe-command-patterns | Bounded output, inspect-before-edit, confirmation gates | L1 | 2026-07-03 |
 | search-and-navigation | rg, fd, bat, tree, navigation | L1 | 2026-07-03 |
-| git-and-diff-workflows | git, gh, bounded diffs | L1 | 2026-11-09 |
+| git-and-diff-workflows | git, gh, bounded diffs | L1 | 2026-11-28 |
 | cli-tools-overview | Router for CLI skills + shared references (install-tiers, agent-environment) | L1 | 2026-07-04 |
 | task-env-package-tools | Task runners, sync/frontmatter/pytest gates (**compiled harness**) | L1 | 2026-07-21 |
 | structural-code-search | ast-grep, semgrep, ctags | L1 | 2026-07-03 |
@@ -119,10 +119,10 @@ specializations remain authoritative. Review notes and trigger cases are in
 | external-gemini-review | Gemini-only external review | L1 | 2026-07-01 |
 | pr-ready-hygiene | Definition-of-done checks and paste-ready PR text | L2 | 2026-07-01 |
 | agent-flow | Core rules for projects tracked by agent-flow (`.agent-flow/`): ready queue, claims, evidence, handoffs | L1 | 2026-11-06 |
-| flow-complete | Finish an agent-flow ticket: DoD, push, PR, handoff, submit for review | L2 | 2026-11-06 |
+| flow-complete | Finish an agent-flow ticket: DoD, push, PR, handoff, submit for review | L2 | 2026-11-28 |
 | flow-land | End-of-session handoff for agent-flow tickets | L1 | 2026-11-06 |
 | flow-loop | Capped autonomous agent-flow ticket loop under a run contract; explicit invocation only | L2 | 2026-11-06 |
-| flow-next | Claim the next ready agent-flow ticket and set up its branch or worktree | L1 | 2026-11-06 |
+| flow-next | Claim the next ready agent-flow ticket and set up its branch or worktree | L1 | 2026-11-28 |
 | flow-plan | Turn a request or spec into agent-flow tickets with dependencies | L1 | 2026-11-27 |
 | flow-review | Review an agent-flow ticket against its acceptance criteria | L2 | 2026-11-06 |
 | flow-status | Read-only agent-flow board summary | L1 | 2026-11-06 |
