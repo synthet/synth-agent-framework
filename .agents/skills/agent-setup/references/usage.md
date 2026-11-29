@@ -28,9 +28,14 @@ Use the local receipt and subsequent plan as evidence; file installation alone d
 2. Write a copy of the plan that keeps only the operations whose `relative` path is under `<tree>/<skill>/` for the four user skill trees (`.claude/skills`, `.agents/skills`, `.gemini/config/skills`, `.gemini/antigravity-cli/skills`). Update `summary` to match.
 3. Have the user review that list, then `apply --input <cut plan>` and `check --input <receipt>`.
 
-**A conflict that isn't a local edit.** `apply` skips a copy it has no ledger entry for ("unmanaged or overlapping edit"), even when its text equals an earlier library version. Compare it with `git log -p -- .claude/skills/<skill>/SKILL.md`, ignoring line endings. If it matches a past version, it's a stale install, not the user's edit. With the user's approval, copy it into the run's folder, write the plan operation's `content` (base64) to the destination, check its SHA-256 against `after_sha256`, and re-plan until that path reads `unchanged`. Anything that matches no past version is the user's edit: leave it and report it.
-
 This is safe because `apply` checks every operation it is given (library and installer hashes, the target root, the destination folder, the content hashes) without requiring the full list. Conflicts are skipped and recorded in the receipt. The ownership ledger merges, so other skills' entries stay.
+
+**A conflict that isn't a local edit.** `apply` skips a copy with no ledger entry ("unmanaged or overlapping edit"), even when it equals an earlier library version. For each conflicting file in the skill's folder, `SKILL.md` and `references/` alike, compare it with that file's history (`git log -p -- .claude/skills/<skill>/<file>`), ignoring line endings. Note that the installer rewrites the frontmatter `name` for a renamed install. If every file matches a past version, it's a stale install, not the user's edit. Keep it in the ledger by going through `apply`:
+
+- Add its hash to `reviewed_global_adoptions` in `.agent/setup/library.json` in a reviewed PR, so `apply` adopts it with a backup, a receipt and a ledger entry; or
+- with the user's approval, move the stale folder into the run's backup folder. The re-plan then reads `create`, and `apply` writes it and records ownership.
+
+Writing the plan's content to the file by hand leaves it unmanaged, with no receipt or rollback, so the next library change to that skill conflicts again. Anything that matches no past version is the user's edit: leave it and report it.
 
 ## Explicit MCP replacement
 
