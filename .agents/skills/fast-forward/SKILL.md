@@ -1,7 +1,7 @@
 ---
 name: fast-forward
 description: "Bring the default branch of the current repository (or each repository the work touched) level with its remote with a deterministic inventory, plan and fast-forward-only apply (sync), and, when the user also asks to commit, push and merge, land the local work that belongs there (land): commit the intended tracked changes on a short-lived branch, push it, open a PR against the repository's own default branch, merge it pinned to the pushed commit, fast-forward the local default branch to the merge, and delete the branch. Leaves untracked and unrelated files alone. Runs only when the user types /fast-forward."
-capability: "Sync a checkout's default branch with origin and land its intended tracked changes through a pinned PR merge, never by force or a direct push to the default branch."
+capability: "Sync a checkout's default branch with origin, fast-forward only; in land mode, also land its intended tracked changes through a pinned PR merge. Never by force or a direct push to the default branch."
 side_effect_level: remote_write
 approval_required: true
 requires_tools: "python 3.9+ (stdlib only) for scripts/fast_forward.py, git, and gh authenticated for the repository's own remote."
@@ -12,9 +12,10 @@ disable-model-invocation: true
 
 # Fast-forward
 
-`/fast-forward` means: **make my default branch match the remote, and land the work that belongs on it.**
-Typing it approves one commit of the intended tracked changes, one push of a new branch, one PR and its
-merge. It is not standing approval, and it never force-pushes, rewrites history or pushes straight to the
+`/fast-forward` means: **make my default branch match the remote** (sync). Typed alone, it approves only
+the sync: a fetch and fast-forward-only moves. When the typed request also says commit, push or merge
+(land), it also approves one commit of the intended tracked changes, one push of a new branch, one PR and
+its merge. It is not standing approval, and it never force-pushes, rewrites history or pushes straight to the
 default branch.
 
 | Mode | What it does | Runs when |

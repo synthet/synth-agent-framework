@@ -26,7 +26,8 @@
     "git switch --no-track -c <branch>",
     "`0 0` proves the refs match.",
     "zero runs on a repository with workflows is unknown, not green",
-    "Permission to fast-forward a checkout is never permission to push to its default branch."
+    "Permission to fast-forward a checkout is never permission to push to its default branch.",
+    "Typed alone, it approves only\nthe sync"
   ],
   "must_not_contain": [
     "side_effect_level: read_only",
@@ -36,6 +37,7 @@
     "or asks to fetch, pull",
     "push -u",
     "sync-upstream-fork",
-    "Wait about five minutes"
+    "Wait about five minutes",
+    "land the work that belongs on it.**\nTyping it approves"
   ]
 }
