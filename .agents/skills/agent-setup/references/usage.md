@@ -28,6 +28,12 @@ Use the local receipt and subsequent plan as evidence; file installation alone d
 2. Write a copy of the plan that keeps only the operations whose `relative` path is under `<tree>/<skill>/` for the four user skill trees (`.claude/skills`, `.agents/skills`, `.gemini/config/skills`, `.gemini/antigravity-cli/skills`). Update `summary` to match.
 3. Have the user review that list, then `apply --input <cut plan>` and `check --input <receipt>`.
 
+A cut plan can show `conflict` ("unmanaged or overlapping edit") for a skill you never edited. That
+usually means another `--state` folder's ledger owns those files: a machine can collect several, for
+example one in the checkout and one in a long-lived setup worktree. Plan again with each folder that has
+`targets/*.json`. Apply each skill's operations from the ledger where they are clean updates, then
+`check` every receipt. Never force past the conflict.
+
 This is safe because `apply` checks every operation it is given (library and installer hashes, the target root, the destination folder, the content hashes) without requiring the full list. Conflicts are skipped and recorded in the receipt. The ownership ledger merges, so other skills' entries stay.
 
 ## Explicit MCP replacement

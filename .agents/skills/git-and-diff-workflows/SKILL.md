@@ -64,6 +64,14 @@ gitleaks detect --source . --no-git -v 2>/dev/null | head -50
   Either way, confirm `git diff --cached --stat` shows your change before you commit.
 - See [bounded-output-patterns.md](../cli-tools-overview/references/bounded-output-patterns.md).
 
+- **Bringing a checkout up to date:** `git pull --ff-only` fails with "no tracking information" when the
+  branch has no upstream. Run `git fetch origin`, then `git merge --ff-only origin/<default>`; don't set an
+  upstream, because that writes `.git/config`. To move a local `main` that isn't checked out (for example
+  while you're on a feature branch), run `git fetch origin main:main`, which refuses anything but a
+  fast-forward. Afterwards, check whether something runs from this checkout's build output: a global npm
+  link or junction, or a plugin read from the folder. An untracked `dist/` is still the old build, so offer
+  the project's build command.
+
 ## Commands Requiring Confirmation
 
 See [commands-requiring-confirmation.md](../cli-tools-overview/references/commands-requiring-confirmation.md). — especially reset, clean, force-push, filter-repo.

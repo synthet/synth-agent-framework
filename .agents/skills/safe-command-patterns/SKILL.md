@@ -55,6 +55,11 @@ rg "pattern" path/ --max-count 30
 - When **fff MCP** is connected, prefer `ffgrep`/`fffind` for repeated repo search over many shell roundtrips; one-off probes may still use `rg`/`fd`.
 - Never paste secrets into commands or logs.
 - Prefer project scripts from AGENTS.md over invented commands.
+- **A permission classifier refuses a discard** such as `git checkout -- <file>`, `git restore` or
+  `git branch -D`. That can happen even after the user picked the option in a dialog. Use the reversible
+  form for superseded local changes: `git stash push --include-untracked -m "<why>" -- <paths>`. Send each
+  destructive command as its own step, so one refusal doesn't stop the rest. If it's still refused, hand
+  it to the user as a paste-ready `!` command. Never reword it to get past the check.
 
 ## Commands Requiring Confirmation
 
