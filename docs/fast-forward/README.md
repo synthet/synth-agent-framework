@@ -31,8 +31,11 @@ Each of these came up in real sessions:
   or a tree or patch-id comparison against `main`, does.
 - **Noise looks like work.** Line-ending-only changes (empty under `git diff --ignore-cr-at-eol`), and junk
   files with mangled names left by a broken shell redirect, make a clean checkout look dirty.
-- **Another worktree already has `main` checked out**, so `git checkout main` fails. `git fetch origin
-  main:main` advances the local ref without a checkout, and refuses when the move isn't a fast-forward.
+- **Another worktree already has `main` checked out**, so `git checkout main` fails, and so does `git fetch
+  origin main:main` (git refuses to fetch into a branch checked out anywhere). Find that worktree with
+  `git worktree list --porcelain`, run `git fetch origin`, then `git -C <that worktree> merge --ff-only
+  origin/main`. `git fetch origin main:main` is only for a `main` that no worktree has checked out; it
+  refuses a move that isn't a fast-forward.
 - **Fast-forwarding doesn't deploy.** A CLI linked from the checkout (an npm global junction, a plugin read
   from the folder) can keep running an old untracked `dist/` build. The skill should notice the build step
   and offer it, not claim the update is live.
@@ -57,7 +60,8 @@ Same pattern as the other harness skills: a stdlib Python script with `scan`, `p
   - in-progress operations;
   - a linked-build hint: a `build` script plus an untracked `dist/` older than `HEAD`.
 - **plan**: one row per repo with an action and a reason:
-  - `ff`: `merge --ff-only`, or `fetch origin main:main` when `main` isn't checked out;
+  - `ff`: `merge --ff-only origin/<default>` in the worktree that has the default branch checked out, or
+    `fetch origin main:main` when no worktree has it;
   - `switch-and-ff`: the current branch is merged and the tree is clean apart from noise;
   - `rescue-then-ff`: real edits move to a `rescue/<date>-<branch>` branch, never discarded;
   - `needs-human`: diverged, conflicted, unpushed commits, or an unknown untracked file;
