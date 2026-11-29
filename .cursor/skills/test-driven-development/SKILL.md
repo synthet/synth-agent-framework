@@ -86,9 +86,8 @@ Avoid tests that:
 - Keep each red/green step small enough to explain in the final response.
 - If a failing test exposes an unrelated pre-existing issue, narrow the command or document the
   blocker before changing scope.
-- **Proving a test catches a regression** (break the fix, expect red): check that the mutated code
-  compiled and that the failure is that test's assertion. A compile error proves nothing. Mutate in a
-  scratch copy, or restore the file and confirm `git status` is clean before you claim the result.
+- **Proving a test catches a regression:** the mutated code must compile and fail on that test's assertion
+  (a compile error proves nothing); restore it and confirm `git status` is clean before claiming the result.
 
 ## Red flags
 
