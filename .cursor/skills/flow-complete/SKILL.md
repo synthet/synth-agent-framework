@@ -31,4 +31,5 @@ risk_class: medium
    ```
 6. **Submit.** Run `agent-flow submit <id>`. It re-runs the DoD and moves the ticket to `review`.
    - `GATE_FAILED` tells you exactly what is missing. Fix it and submit again.
+   - Confirm it printed `Submitted for review` before asking for a review. `INVALID_TRANSITION` (the ticket is still `ready` because a dependency blocks it, or the lease lapsed) means re-claim or clear the blocker, then submit again. A reviewer started earlier can't record a verdict, and a second one duplicates the review.
 7. Report the PR URL and the ticket state. Do **not** approve your own ticket. A reviewer does that: `flow-review`, the `flow-reviewer` agent, the swarm, or a human.

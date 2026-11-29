@@ -62,6 +62,13 @@ gitleaks detect --source . --no-git -v 2>/dev/null | head -50
   separate temporary worktree. Don't stash: `git stash` + `git stash pop` drops what you staged, including
   `git rm` deletions, so the next commit can come out empty. If you must stash, use `git stash pop --index`.
   Either way, confirm `git diff --cached --stat` shows your change before you commit.
+- **Moving uncommitted changes to another branch or worktree:** write the patch with
+  `git diff --output=<file>`, then `git apply --3way <file>`. Agent shells merge stderr into stdout, so a
+  piped `git diff > file` can pick up CRLF warnings and fail with "corrupt patch".
+- **"Untracked working tree files would be overwritten" on a switch:** the branch now tracks files you
+  have untracked copies of. Back them up outside the repo, confirm each copy with `cmp`, and copy again if
+  a live writer (a tracker export, a running app) changed one meanwhile. Only then remove them and
+  switch. Never `git clean` or `switch --force`: the untracked copy can hold the only local data.
 - See [bounded-output-patterns.md](../cli-tools-overview/references/bounded-output-patterns.md).
 
 ## Commands Requiring Confirmation

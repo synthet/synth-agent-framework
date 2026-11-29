@@ -25,6 +25,7 @@ Arguments: `$ARGUMENTS`, either a ticket id or filters like `--label agent-ok --
 4. **Set up the workspace on the returned `branch`.**
    - Single agent: `git switch -c <branch>`, or `git switch <branch>` if it already exists.
    - Parallel agents: `agent-flow worktree create <id>`, then work inside the printed path. Worktrees are created one at a time.
+   - Before editing, `git fetch` and `git merge --ff-only origin/<base>` in the worktree, and diff against `origin/<base>`. The worktree starts from the local base branch, which can be many commits behind, and diffs against it look far larger than the change.
 5. **Load the context.** Run `agent-flow show <id>` and read:
    - the spec,
    - the scope paths,
