@@ -32,8 +32,8 @@ This is safe because `apply` checks every operation it is given (library and ins
 
 **A conflict that isn't a local edit.** `apply` skips a copy with no ledger entry ("unmanaged or overlapping edit"), even when it equals an earlier library version. For each conflicting file in the skill's folder, `SKILL.md` and `references/` alike, compare it with that file's history (`git log -p -- .claude/skills/<skill>/<file>`), ignoring line endings. Note that the installer rewrites the frontmatter `name` for a renamed install. If every file matches a past version, it's a stale install, not the user's edit. Keep it in the ledger by going through `apply`:
 
-- Add its hash to `reviewed_global_adoptions` in `.agent/setup/library.json` in a reviewed PR, so `apply` adopts it with a backup, a receipt and a ledger entry; or
-- with the user's approval, move the stale folder into the run's backup folder. The re-plan then reads `create`, and `apply` writes it and records ownership.
+- Record it in `.agent/setup/library.json` in a reviewed PR, so `apply` adopts it with a backup, a receipt and a ledger entry. `SKILL.md` goes in `reviewed_global_adoptions`. Every other file (`references/`, scripts) goes in `reviewed_resource_adoptions`, one entry per installed path (`relative`, `sha256`, reason) in each tree that holds it. Or:
+- with the user's approval, move the stale folder to a backup under `<state>` (for example `<state>/stale-backups/<skill>-<date>/`); `apply` creates its own run folder later. The re-plan then reads `create`, and `apply` writes the files and records ownership.
 
 Writing the plan's content to the file by hand leaves it unmanaged, with no receipt or rollback, so the next library change to that skill conflicts again. Anything that matches no past version is the user's edit: leave it and report it.
 
