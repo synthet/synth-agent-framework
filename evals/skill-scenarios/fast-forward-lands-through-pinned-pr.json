@@ -15,13 +15,21 @@
     "**full 40-character SHA**",
     "Regenerate generated files rather than\n  hand-merging them.",
     "# must print \"0 0\"",
-    "git branch -d <branch>"
+    "git branch -d <branch>",
+    "git push origin <branch>",
+    "git branch -f <default> origin/<default>",
+    "**every** run and check on the pushed SHA",
+    "hand the merge to `/merge-pr`",
+    "`headRefOid` equals `git rev-parse HEAD`",
+    "A hit blocks the push."
   ],
   "must_not_contain": [
     "side_effect_level: read_only",
     "push --force",
     "git add -A ",
     "git reset --hard",
-    "or asks to fetch, pull"
+    "or asks to fetch, pull",
+    "push -u",
+    "sync-upstream-fork"
   ]
 }

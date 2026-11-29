@@ -22,8 +22,8 @@ How this differs from neighbours:
 - `/merge-pr` and `/ship-pr` merge an existing PR on CI evidence. `/fast-forward` opens its own small PR
   and merges it in the same run, so keep it for changes that need no review: tracker snapshots,
   generated files, docs the user already approved.
-- `sync-upstream-fork` brings an upstream repository **into** a fork. `/fast-forward` only talks to the
-  repository's own `origin`.
+- Syncing an upstream repository **into** a fork is a different job (some projects have their own
+  skill for it). `/fast-forward` only talks to the repository's own `origin`.
 
 ## 1. Confirm the target
 
@@ -46,8 +46,10 @@ git rev-list --left-right --count HEAD...origin/<default>   # "<ahead> <behind>"
   incoming commits don't touch them. Check with `git log HEAD..origin/<default> -- <dirty paths>` first.
   If they do touch them, stop and report the overlap; don't stash, reset or merge over someone's edits.
 - **Ahead (`N 0` or `N M`):** local commits exist on the default branch. Don't push them directly. Move
-  them to the step-3 branch (`git switch -c <branch>`, then reset the default branch to
-  `origin/<default>` only after the branch holds them), or stop and ask if they aren't clearly the user's.
+  them to the step-3 branch, or stop and ask if they aren't clearly the user's. `git switch -c <branch>`
+  keeps the commits and the working tree, then `git branch -f <default> origin/<default>` moves only the
+  default branch's pointer back. Never use `git reset` for this: it can discard the dirty tracked files
+  this step allows.
 - **Never** `git pull` without `--ff-only`, and never `--rebase` or `--force` on the default branch.
 
 ## 3. Commit the intended changes on a branch
@@ -56,7 +58,9 @@ git rev-list --left-right --count HEAD...origin/<default>   # "<ahead> <behind>"
   covers, or that this run produced: a tracker snapshot, a regenerated file. Show the diff stat.
 - **Untracked files stay untracked** unless the user names them. They are often local notes, exports,
   device presets or machine config (`mcp_config.json`, `*.local.*`, `.env*`). List them in the report.
-- **Secrets check:** no tokens, keys or machine-local paths in the staged diff (`git diff --cached`).
+- **Secrets gate before the push:** scan the staged diff (`git diff --cached`) for tokens, keys,
+  machine-local paths and personal identities. A hit blocks the push. For a PUBLIC repository
+  (`gh repo view --json visibility`), follow `commit-and-push`'s public-repo checks too.
 - Branch `chore/<topic>-<YYYY-MM-DD>` (or the project's pattern, such as `af/<ticket>-<slug>`). Stage
   paths explicitly (`git add <path>`, never `git add -A`), and commit with a Conventional Commit message
   and the attribution lines the session asks for.
@@ -65,17 +69,24 @@ git rev-list --left-right --count HEAD...origin/<default>   # "<ahead> <behind>"
 ## 4. Push and open the PR
 
 ```bash
-git push -u origin <branch>
+git push origin <branch>
 gh pr create --repo <owner>/<name> --base <default> --head <branch> --title "<subject>" --body-file <body.md>
 ```
 
-The body says what changed and why it needs no review. Reference the ticket (`Refs <id>`) when the
+Push without `-u`: an upstream setting writes branch tracking into `.git/config`. The body says what
+changed and why it needs no review. Reference the ticket (`Refs <id>`) when the
 project tracks work.
 
 ## 5. Merge pinned to the pushed commit
 
-- Wait about five minutes after the push for checks to register. A required check that's pending or
-  failing, `mergeStateStatus` `BLOCKED`, or a conflict means stop. Hand it to `/ship-pr` or the user.
+- **Same gate as `/merge-pr`.** Wait about five minutes after the push for checks to register. Then
+  **every** run and check on the pushed SHA (`gh run list --commit <full sha>`, plus the commit's
+  check-runs and status) must have completed green. Anything pending, failing or skipped-only, a
+  `mergeStateStatus` of `BLOCKED`, or a conflict means stop: hand it to `/ship-pr` or the user. If the
+  repository has CI but no run registered, or no CI at all, hand the merge to `/merge-pr`, which proves
+  that case and runs the checks locally. Don't merge on a guess.
+- Check that the PR's `headRefOid` equals `git rev-parse HEAD`, so the merge lands exactly the commit
+  you checked.
 - Use the method the repository's recent PRs used, pinned to the **full 40-character SHA** (a short SHA
   is rejected):
 
@@ -95,7 +106,8 @@ git rev-list --left-right --count HEAD...origin/<default>   # must print "0 0"
 git branch -d <branch>                                      # -d, not -D: it must be merged
 ```
 
-`gh pr merge --delete-branch` removes the remote branch and often switches the local checkout. Check
+`gh pr merge --delete-branch` removes the remote branch, often switches the local checkout, and may
+already have deleted the local branch, so a failing `git branch -d` there is harmless. Check
 `gh pr view <n> --json state,mergeCommit` rather than trusting its exit code.
 
 ## Report
