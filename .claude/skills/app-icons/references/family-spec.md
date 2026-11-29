@@ -3,7 +3,7 @@
 One visual family for every app, tool and web UI in the fleet. It is the family already shipped by the
 Synth forks of Zed and Warp (`synthet/zed` `assets/ICONS.md`, masters in
 `assets/branding/jetbrains-darcula-concepts/`). Templates, tokens, project masters and the renderer live in
-this skill's `templates/` and `scripts/` (canonical copy: synthet/image-scoring-ui `icons/`).
+this skill's `templates/` and `scripts/` (canonical copy: synthet/synth-brand `icons/`).
 
 ## Rules
 
@@ -24,13 +24,13 @@ this skill's `templates/` and `scripts/` (canonical copy: synthet/image-scoring-
 
 | App | Project | Mark | Masters |
 |---|---|---|---|
-| Vexlum Scoring | image-scoring hub and pipeline | bold V | [`icons/projects/vexlum-scoring`](https://github.com/synthet/image-scoring-ui/tree/main/icons/projects/vexlum-scoring) |
-| Driftara Gallery | image-scoring-gallery | Driftara D with a 2x2 photo grid | [`icons/projects/driftara-gallery`](https://github.com/synthet/image-scoring-ui/tree/main/icons/projects/driftara-gallery) |
-| Driftara Video | video-gallery | Driftara D with a play mark | [`icons/projects/driftara-video`](https://github.com/synthet/image-scoring-ui/tree/main/icons/projects/driftara-video) |
-| AI Quotas | ai-quotas | 270° gauge ring with a centre dot | [`icons/projects/ai-quotas`](https://github.com/synthet/image-scoring-ui/tree/main/icons/projects/ai-quotas) |
-| Vexlum Mobile | image-scoring-mobile | label tag with a punched hole | [`icons/projects/vexlum-mobile`](https://github.com/synthet/image-scoring-ui/tree/main/icons/projects/vexlum-mobile) |
-| Eye Quality Model | image-scoring-model | almond eye with a pupil | [`icons/projects/eye-quality-model`](https://github.com/synthet/image-scoring-ui/tree/main/icons/projects/eye-quality-model) |
-| Design Tokens | image-scoring-ui | three stepped bars | [`icons/projects/design-tokens`](https://github.com/synthet/image-scoring-ui/tree/main/icons/projects/design-tokens) |
+| Vexlum Scoring | image-scoring hub and pipeline | bold V | [`icons/projects/vexlum-scoring`](https://github.com/synthet/synth-brand/tree/main/icons/projects/vexlum-scoring) |
+| Driftara Gallery | image-scoring-gallery | Driftara D with a 2x2 photo grid | [`icons/projects/driftara-gallery`](https://github.com/synthet/synth-brand/tree/main/icons/projects/driftara-gallery) |
+| Driftara Video | video-gallery | Driftara D with a play mark | [`icons/projects/driftara-video`](https://github.com/synthet/synth-brand/tree/main/icons/projects/driftara-video) |
+| AI Quotas | ai-quotas | 270° gauge ring with a centre dot | [`icons/projects/ai-quotas`](https://github.com/synthet/synth-brand/tree/main/icons/projects/ai-quotas) |
+| Vexlum Mobile | image-scoring-mobile | label tag with a punched hole | [`icons/projects/vexlum-mobile`](https://github.com/synthet/synth-brand/tree/main/icons/projects/vexlum-mobile) |
+| Eye Quality Model | image-scoring-model | almond eye with a pupil | [`icons/projects/eye-quality-model`](https://github.com/synthet/synth-brand/tree/main/icons/projects/eye-quality-model) |
+| Design Tokens | image-scoring-ui | three stepped bars | [`icons/projects/design-tokens`](https://github.com/synthet/synth-brand/tree/main/icons/projects/design-tokens) |
 | Zed, Warp | synthet/zed, synthet/warp | labyrinth Z, two-panel mark | in those forks (reference implementation) |
 
 Sub-brands share a base shape and differ by an inner glyph (Driftara: the D).

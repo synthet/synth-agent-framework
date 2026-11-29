@@ -1,4 +1,4 @@
-"""Vendored from synthet/image-scoring-ui icons/render_icons.py at 4037217 (canonical copy there).
+"""Vendored from synthet/synth-brand icons/render_icons.py at 6bee61c (canonical copy there); paths adapted to this skill.
 
 Render a project's Synth-family app icon and favicons from its vector masters.
 
