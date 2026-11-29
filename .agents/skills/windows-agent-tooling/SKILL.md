@@ -75,6 +75,9 @@ Full diagram: [windows-wsl-split.md](../cli-tools-overview/references/windows-ws
 - In Git Bash, prefix `MSYS_NO_PATHCONV=1` to `docker exec`/`docker run` commands that pass container paths (`-w /app`, `/data/...`); otherwise MSYS rewrites them to Windows paths ("Cwd must be an absolute path").
 - Use the same prefix for `git show <ref>:<path>`. MSYS can rewrite the argument into something like `origin\main;.agent\...`, and a pipeline can hide the failure behind a plausible result such as a `0` count. With the prefix set,
   write paths in that command as `D:/...`: MSYS no longer translates `/d/...`, so `git -C /d/...` fails.
+- MSYS rewrites any argument that starts with `/`, including free text: ticket titles, acceptance criteria, commit
+  messages (`/ws` became `C:/Program Files/Git/ws` in a stored ticket). Pass such text through a file
+  (`--body-file`, `-F`), prefix `MSYS_NO_PATHCONV=1`, or don't start the argument with `/`.
 - From Git Bash, `powershell -NoProfile -Command "... $_ ..."` lets bash expand `$_` and other `$vars` inside the double quotes before PowerShell parses them, which causes parser errors. Use the harness PowerShell tool, single-quote the command (`-Command '...'`), or put it in a `.ps1` file and run it with `-File`.
 - **PowerShell 5.1 UTF-8 BOM on config edits:** Whenever generating a PowerShell snippet for a user to edit JSON, TOML, or YAML configs (where Windows' default terminal may be Windows PowerShell 5.1 rather than `pwsh` 7), back up the file first and write via `[IO.File]::WriteAllText($p, $text, [Text.UTF8Encoding]::new($false))` instead of `Set-Content -Encoding utf8` (which writes a UTF-8 BOM that breaks strict JSON loaders); verify by re-parsing with `ConvertFrom-Json`.
 - See [bounded-output-patterns.md](../cli-tools-overview/references/bounded-output-patterns.md).

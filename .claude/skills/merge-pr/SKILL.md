@@ -209,6 +209,17 @@ Immediately before merging, re-read the PR and confirm:
 
 Use the merge method the repository's recent PRs used, pinned to the checked commit:
 
+**Stacked PRs.** Before merging, list open PRs whose base is this PR's head branch:
+`gh pr list --base <head-branch> --state open`. If there are any:
+
+- Merge without `--delete-branch`. Deleting the branch a child PR is based on closes that child; it
+  does not retarget it. Retarget each child with `gh pr edit <child> --base <base>`, then delete the
+  branch.
+- After a squash merge, each child conflicts with the base: git no longer sees the parent's commits
+  as shared. Merge the base into the child, check that the result's tree equals the reviewed head
+  (`git diff <base> <reviewed-head>` is empty when the base holds exactly the parent's tree), and
+  gate the new head again. Prefer merge commits for a stack when the repository allows them.
+
 ```bash
 gh pr merge <n> --merge --delete-branch --match-head-commit <sha>
 ```
