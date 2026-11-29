@@ -27,6 +27,11 @@ argument run code on the peer.
 
 ## Launching a CLI on the peer
 
+- **git must not prompt.** Over SSH there is no one to answer a credential prompt, and the call waits
+  forever (one fetch hung for hours, and stopping it later was refused). Set `$env:GIT_TERMINAL_PROMPT='0'`
+  and `$env:GCM_INTERACTIVE='never'` in the script, and give every git call a timeout. A missing credential
+  then fails at once and can be reported.
+
 - Resolve it with `Get-Command <cli> -CommandType Application` (.exe/.cmd). Under `-NoProfile` a bare
   `codex` resolves to npm's `codex.ps1`, which the default execution policy blocks. PowerShell then
   prints an error but **still exits 0**, so the failure looks like an empty answer.
