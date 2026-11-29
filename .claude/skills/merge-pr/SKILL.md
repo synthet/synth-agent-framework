@@ -201,6 +201,10 @@ Any failing step: stop and report it with its output. Don't fix it here; that's 
 
 Immediately before merging, re-read the PR and confirm:
 
+- **`mergeable` or `mergeStateStatus` reads `UNKNOWN`?** GitHub is still recomputing, which is common
+  for a few minutes after another PR merged into the same base. Poll about every 10 seconds for up to
+  5 minutes, then decide on the settled value. `UNKNOWN` is neither a conflict nor a pass, so never merge on it.
+
 - the head is still `<sha>`, with no new commits;
 - it is mergeable with no conflicts, `mergeStateStatus` is not `BLOCKED`, and no review has changed;
 - the checks outside Actions still show nothing failing or pending;
