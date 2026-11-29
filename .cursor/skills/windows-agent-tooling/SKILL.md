@@ -89,6 +89,11 @@ See [commands-requiring-confirmation.md](../cli-tools-overview/references/comman
   terminals: follow [CLI resolution and host context](references/cli-resolution.md). Inspect
   shell overrides and installation ownership before reinstalling or proposing policy changes.
 - Docker not running: start Docker Desktop before compose commands.
+- Windows PowerShell 5.1 started from a PowerShell 7 session (or an SSH shell that inherited one) keeps
+  PS7's `PSModulePath`, so built-in cmdlets such as `Get-FileHash`, `Select-String` and
+  `Get-ExecutionPolicy` fail with "the module could not be loaded". At the top of a 5.1 script, reset it:
+  `$env:PSModulePath = "$HOME\Documents\WindowsPowerShell\Modules;$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot\system32\WindowsPowerShell\v1.0\Modules"`,
+  or call the .NET API directly (`[IO.File]::ReadAllText`, `[Security.Cryptography.SHA256]`).
 - `node -e` with a regex, backslashes or nested quotes: PowerShell and Git Bash both mangle the escapes, and Node reports `Unterminated regexp literal` or `Invalid hexadecimal escape sequence`. Write the script to a `.js` or `.mjs` file and run `node` on that file.
 - Python in terminal sandboxes: Microsoft Store Python execution aliases (`WindowsApps\python.exe`) fail under process isolation with `ResourceUnavailable`. For sandboxed inspection/scripting, use native PowerShell cmdlets (`Select-String`, `ConvertFrom-Json`, `Get-Content`); invoke `python.exe` with sandbox bypass approval or use standalone Python/uv executables.
 - **Antigravity CLI desktop isolation (`WinSta0\exebox-*`):** `run_command` executes on an isolated `WinSta0\exebox-*` desktop even with sandbox bypass; TCP loopback and Docker work, but spawned UIA bridges (`WinGuiMcp.exe`, `LightroomMcp.dll`) return `windows: []` because they cannot enumerate `WinSta0\Default`. Register Windows GUI MCP servers in `~/.gemini/config/mcp_config.json` and reload the harness so they run on the interactive desktop, then verify with `list_windows` or the host MCP's status tool.

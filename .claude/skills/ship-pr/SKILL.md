@@ -60,6 +60,12 @@ and passed,** even when the checks already look green. A new commit on the PR re
      - **CI exists but didn't run.** The base or head branch has workflow files, recent base commits
        have check runs or commit statuses, or branch protection requires checks. Stop and report:
        the workflow may skip these paths, or be disabled or broken. With `--no-ci`, go to step 2b.
+       If `gh api repos/<owner>/<repo>/actions/runs` reports `total_count` 0 while Actions is enabled
+       and the workflows are active, the repository has never registered a run (seen in a repo whose
+       workflows arrived in its first push). Turning Actions off and on (Settings → Actions, or
+       `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=false`, then `enabled=true`
+       with `allowed_actions=all`) and pushing a new commit starts them. It is a repository setting, so
+       ask the user first.
      - **The repository has no CI.** Neither branch has workflow files, and neither the head commit
        nor the base branch's latest commits have any check runs or commit statuses. Go to step 2a,
        which takes the place of the watch.
@@ -124,6 +130,7 @@ Handle every failing job, one cause at a time.
    | Already broken on base | The base branch's latest run fails the same way | Stop and report |
    | Flaky test | Force the timing, and show it fail the same way | Fix the race in the test |
    | Infrastructure | The log shows a runner, network or quota error | One rerun, then stop (with `--no-ci`, step 2b) |
+| Repository setting | The job fails before any project step, for example "Dependency review is not supported on this repository" | Name the setting. With the user's go-ahead, change it (that one: `gh api -X PUT repos/<owner>/<repo>/vulnerability-alerts`, which turns on the dependency graph), then rerun the job once |
 
 3. **Find the root cause before editing.** A test that passes locally and fails in CI is usually a
    race. Force it, for example by delaying a mock, and confirm the same error before changing anything.
