@@ -46,6 +46,8 @@ PROMPT = """... {items} ..."""     # demand EXACT one-line-per-answer output, no
 def items(manifest): return [{"key": "g12", "files": [...], "text": "(3 frames: A, B, C)"}]
 def parse(text): return {key: value}          # tolerant regexes, see pitfalls
 # optional: jev_batches(manifest, votes), jev_collect(batch, answers), analyze(manifest, votes, jev, out_dir)
+# optional: WORKDIR = "<dir>"            claude/codex/agy run there (e.g. a scrubbed blind folder)
+# optional: def batches(items, n): ...   your own grouping (e.g. one call per pose) instead of chunks of n
 ```
 
 ## 3. Run
