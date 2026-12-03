@@ -8,6 +8,8 @@ A panel is described by a *spec module* (a .py file) that exposes:
     def parse(text) -> dict        judge raw output -> {key: value}; missing keys = not answered
     # optional
     AGENT_HINT: dict               extra line per agent (default: "view every image before answering")
+    WORKDIR: str                   working directory for the claude, codex and agy calls (default: inherited)
+    def batches(items, n) -> list  group items into calls (default: consecutive chunks of n)
     def jev_batches(manifest, votes) -> list   [{"keys": [...], "state": {...}, "questions": {...}}]
     def jev_collect(batch, answers) -> dict    one Jev response -> {key: value}
     def analyze(manifest, votes, jev, out_dir) -> None
@@ -28,6 +30,7 @@ import asyncio
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -64,8 +67,13 @@ def panel_dir(spec, manifest: Path) -> Path:
 
 def _cursor_cmd() -> list[str]:
     # agent.cmd goes through cmd.exe, which mangles | < > in the prompt; call node directly.
-    vers = Path(os.environ["LOCALAPPDATA"]) / "cursor-agent" / "versions"
-    d = max(vers.iterdir())
+    local = os.environ.get("LOCALAPPDATA")
+    vers = Path(local) / "cursor-agent" / "versions" if local else None
+    runnable = [d for d in (vers.iterdir() if vers and vers.is_dir() else [])
+                if (d / "node.exe").is_file() and (d / "index.js").is_file()]
+    if not runnable:
+        raise SystemExit("cursor judge needs a cursor-agent install under %LOCALAPPDATA%; drop it with --agents")
+    d = max(runnable, key=lambda p: [int(n) for n in re.findall(r"\d+", p.name)])  # numeric, not string order
     return [str(d / "node.exe"), str(d / "index.js")]
 
 
@@ -90,24 +98,25 @@ def render_items(batch, attached: bool) -> str:
 
 def call(spec, agent: str, batch) -> str:
     hint = getattr(spec, "AGENT_HINT", {}).get(agent, DEFAULT_HINT)
+    workdir = getattr(spec, "WORKDIR", None)
     dirs = sorted({str(Path(f).parent) for it in batch for f in it["files"]})
     if agent == "codex":
         cmd = ["codex.cmd" if os.name == "nt" else "codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only"]
         for it in batch:
             for f in it["files"]:
                 cmd += ["-i", f]
-        return run_cmd(cmd + ["-"], spec.PROMPT.format(items=render_items(batch, True)))
+        return run_cmd(cmd + ["-"], spec.PROMPT.format(items=render_items(batch, True)), cwd=workdir)
     prompt = spec.PROMPT.format(items=render_items(batch, False)) + "\n" + hint
     if agent == "claude":
         cmd = ["claude", "-p", "--allowedTools", "Read"]
         for d in dirs:
             cmd += ["--add-dir", d]
-        return run_cmd(cmd, prompt + "\nUse the Read tool to view each image file.")
+        return run_cmd(cmd, prompt + "\nUse the Read tool to view each image file.", cwd=workdir)
     if agent == "agy":
         cmd = ["agy"]
         for d in dirs:
             cmd += ["--add-dir", d]
-        return run_cmd(cmd + ["-p", prompt])
+        return run_cmd(cmd + ["-p", prompt], cwd=workdir)
     if agent == "cursor":
         return run_cmd([*_cursor_cmd(), "-p", "--trust", "--mode", "ask", "--output-format", "text", prompt],
                        cwd=dirs[0])
@@ -151,7 +160,7 @@ def cmd_run(spec, manifest, a):
             got = spec.parse(txt)
             print(f"===== {ag}: parsed {len(got)}/{min(a.batch, len(items))}\n{txt[-1500:]}\n-> {json.dumps(got)[:800]}")
         return
-    bs = batches(items, a.batch)
+    bs = getattr(spec, "batches", batches)(items, a.batch)
     (pdir / "batches.json").write_text(json.dumps({"batch": a.batch, "keys": [[i["key"] for i in b] for b in bs]}),
                                        encoding="utf-8")
     with ThreadPoolExecutor(len(agents)) as pool:
