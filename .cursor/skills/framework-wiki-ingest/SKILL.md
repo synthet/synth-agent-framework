@@ -47,5 +47,5 @@ Read `docs/OKF_ADOPTION.md` and `docs/WIKI_SCHEMA.md` for OKF metadata and conve
 ```markdown
 ## [2026-04-13] ingest | IAA Models Survey 2025
 
-Ingested survey paper on image aesthetic assessment models. Created [IAA_MODELS_SURVEY_2025.md](reports/IAA_MODELS_SURVEY_2025.md). Updated: [MODELS_SUMMARY.md](technical/MODELS_SUMMARY.md) (added survey refs), [INDEX.md](INDEX.md). Raw source: [docs/raw/iaa_survey_2025.pdf](raw/iaa_survey_2025.pdf).
+Ingested survey paper on image aesthetic assessment models. Created [IAA_MODELS_SURVEY_2025.md](reports/IAA_MODELS_SURVEY_2025.md). Updated: [MODELS_SUMMARY.md](technical/MODELS_SUMMARY.md) (added survey refs), INDEX.md. Raw source: [docs/raw/iaa_survey_2025.pdf](raw/iaa_survey_2025.pdf).
 ```

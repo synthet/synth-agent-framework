@@ -13,7 +13,7 @@ the approved ones into specs, skills, commands, subagents, or rules. The value i
 source — it is deciding what this repo is *missing* and refusing the rest.
 
 **Not this command:** knowledge a human will read belongs in the wiki —
-[`/wiki-ingest`](wiki-ingest.md) produces docs pages. `/mine` produces executable agent assets. A
+[`/wiki-ingest`](../framework-wiki-ingest/SKILL.md) produces docs pages. `/mine` produces executable agent assets. A
 rich source can justify both; say which parts go where.
 
 ## Inputs
@@ -49,9 +49,9 @@ If a candidate cannot be stated as something an agent would *do differently*, it
 
 ## Step 3 — Check against what already exists
 
-Before proposing anything, read [`.agent/SKILL_INVENTORY.md`](../../.agent/SKILL_INVENTORY.md),
-[`.claude/commands/`](.), [`.claude/rules/`](../rules/), and
-[`docs/agent-asset-inventory.md`](../../docs/agent-asset-inventory.md).
+Before proposing anything, read `.agent/SKILL_INVENTORY.md`,
+[`.claude/commands/`](.), `.claude/rules/`, and
+`docs/agent-asset-inventory.md`.
 
 This de-duplication pass is the point of the command. A candidate table where everything is new
 usually means this step was skipped.
@@ -66,21 +66,21 @@ Show the table and wait for the user to pick. Do not write assets in this step.
 
 Rejection reasons must be concrete ("`graphify-knowledge-graph` already answers structural queries
 and there are no cross-session claims to reconcile"), never "out of scope". Per
-[`.claude/rules/karpathy-coding.md`](../rules/karpathy-coding.md), reject speculative infrastructure
+`.claude/rules/karpathy-coding.md`, reject speculative infrastructure
 and say so explicitly — an idea being good in its source is not evidence this repo needs it.
 
 ## Step 5 — Route each approved candidate
 
 | Candidate shape | Asset |
 |-----------------|-------|
-| Product or feature outcome to build | [`/spec`](spec.md) → `specs/<slug>.md` |
+| Product or feature outcome to build | [`/spec`](../framework-spec/SKILL.md) → `specs/<slug>.md` |
 | Reusable procedure with a recognizable trigger | Skill, via `skill-authoring` |
 | Workflow the user starts against a named target | Command in `.claude/commands/` |
 | Bounded delegated role needing its own context | Subagent in `.claude/agents/` |
 | Always-on constraint, a few lines at most | Rule in `.claude/rules/` — **high bar**, only a handful exist |
 | Long tables, schemas, provider detail | `references/` under an existing skill |
-| Deterministic steps repeated every run | Harness, via [`/compile-skill`](compile-skill.md) |
-| Knowledge a human reads | [`/wiki-ingest`](wiki-ingest.md) |
+| Deterministic steps repeated every run | Harness, via [`/compile-skill`](../framework-compile-skill/SKILL.md) |
+| Knowledge a human reads | [`/wiki-ingest`](../framework-wiki-ingest/SKILL.md) |
 | One-off signal about this session | `eval` / `/log-session` |
 
 Prefer enriching an existing asset over adding one. A new asset needs a trigger surface no current
@@ -103,7 +103,7 @@ python -m pytest tests/test_agent_frontmatter.py tests/test_sync_assistant_trees
 ```
 
 Add a row to `.agent/SKILL_INVENTORY.md` for any new or materially changed skill, refresh
-**Last reviewed**, and apply [`.agent/SKILL_CHANGE_AST10_REVIEW.md`](../../.agent/SKILL_CHANGE_AST10_REVIEW.md).
+**Last reviewed**, and apply `.agent/SKILL_CHANGE_AST10_REVIEW.md`.
 
 ## Done when
 

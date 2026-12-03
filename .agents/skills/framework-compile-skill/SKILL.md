@@ -10,14 +10,14 @@ disable-model-invocation: true
 
 Use when a procedural skill has crystallized and the agent keeps paying the reasoning tax to
 re-derive the same steps. Compiles the fixed parts into `scripts/harness.py` and shrinks `SKILL.md`
-to a thin bootloader. Pattern and current inventory: [`.agent/SKILL_COMPILATION.md`](../../.agent/SKILL_COMPILATION.md).
+to a thin bootloader. Pattern and current inventory: `.agent/SKILL_COMPILATION.md`.
 
 ## Inputs
 
 - Target skill: `.claude/skills/<name>/SKILL.md`. If the user did not name one, list uncompiled
   candidates with the stability evidence you have and ask — do not pick silently.
 - Evidence of stability: repeated transcripts running the same procedure, or a row in
-  [`.agent/SKILL_INVENTORY.md`](../../.agent/SKILL_INVENTORY.md) with real usage.
+  `.agent/SKILL_INVENTORY.md` with real usage.
 
 ## Readiness gate
 
@@ -52,7 +52,7 @@ the main way this pattern fails.
 - Stdlib only; resolve the repo root as `Path(__file__).resolve().parents[4]` — no hardcoded paths.
 - Read-only by default; writes require an explicit `--apply` (mirror `release-bump`).
 - Support `--json` for agents; print human summary otherwise. Errors to stderr, non-zero exit.
-- Put logic two or more harnesses share in [`scripts/skill_harness/`](../../scripts/skill_harness/)
+- Put logic two or more harnesses share in `scripts/skill_harness/`
   and import it — do not copy parsers between harnesses.
 - The harness never commits, pushes, tags, or exports outside the repo.
 
@@ -65,7 +65,7 @@ keep only: when to use, **Invoke** (copy-pasteable commands), **LLM judgment slo
 
 ## Step 4 — Test
 
-Add fixture tests to [`tests/test_skill_harnesses.py`](../../tests/test_skill_harnesses.py) covering
+Add fixture tests to `tests/test_skill_harnesses.py` covering
 the shared helper directly and the harness end-to-end via `--json`. Assert behavioral parity with
 the prose procedure on at least one realistic fixture — that is the evidence the compile was lossless.
 
@@ -80,7 +80,7 @@ python -m pytest tests/test_skill_harnesses.py -q
 
 Then update `.agent/SKILL_COMPILATION.md` (new row in the compiled table),
 `.agent/SKILL_INVENTORY.md` (mark **compiled harness**, refresh **Last reviewed**), and apply
-[`.agent/SKILL_CHANGE_AST10_REVIEW.md`](../../.agent/SKILL_CHANGE_AST10_REVIEW.md).
+`.agent/SKILL_CHANGE_AST10_REVIEW.md`.
 
 ## Done when
 

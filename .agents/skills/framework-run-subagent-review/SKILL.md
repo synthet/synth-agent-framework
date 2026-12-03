@@ -4,7 +4,7 @@ description: "Explicit framework workflow: run-subagent-review"
 disable-model-invocation: true
 ---
 
-# Run external sub-agent review (MCP)
+# /run-subagent-review — Run external sub-agent review (MCP)
 
 Delegate a **review-only** task to one or more external CLIs via **synthet-agent-swarm** MCP.
 
@@ -52,4 +52,4 @@ When two agents ran:
 
 ## Related
 
-- Skill: `subagent-review` · Subagent: `external-cli-reviewer` · [AGENTS.md](../../AGENTS.md)
+- Skill: `subagent-review` · Subagent: `external-cli-reviewer` · AGENTS.md

@@ -21,7 +21,7 @@ this runs across the always-loaded instruction surface.
 ## Inputs
 
 - **Targets** (default) — every file that loads into agent context regardless of task:
-  [`CLAUDE.md`](../../CLAUDE.md), [`AGENTS.md`](../../AGENTS.md), [`.claude/rules/*`](../rules/), and
+  `CLAUDE.md`, `AGENTS.md`, `.claude/rules/*`, and
   the `.agent/` governance files those two reference. Add a path to narrow or extend the set.
 - **Model generation** (optional) — the generation you are auditing against. Without it, audit
   against the current one and say which that is.

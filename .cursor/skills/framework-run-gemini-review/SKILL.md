@@ -4,7 +4,7 @@ description: "Explicit framework workflow: run-gemini-review"
 disable-model-invocation: true
 ---
 
-# Run Gemini review (MCP)
+# /run-gemini-review — Run Gemini review (MCP)
 
 Delegate a **review-only** task to **Gemini CLI** through the **synthet-agent-swarm** MCP server. Do **not** run `gemini -p` directly in the terminal unless the user explicitly asks to bypass the orchestrator.
 

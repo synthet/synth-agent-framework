@@ -4,7 +4,7 @@ description: "Explicit framework workflow: check-subagents"
 disable-model-invocation: true
 ---
 
-# Check external CLI sub-agents
+# /check-subagents — Check external CLI sub-agents
 
 Detect which external coding CLIs are available on PATH via the **synthet-agent-swarm** MCP server.
 
@@ -36,4 +36,4 @@ Report availability of **codex**, **gemini**, and **claude** before delegating a
 
 ## Related
 
-- Skill: `subagent-review` · Rule: `external-cli-subagents.mdc` · [AGENTS.md](../../AGENTS.md)
+- Skill: `subagent-review` · Rule: `external-cli-subagents.mdc` · AGENTS.md
