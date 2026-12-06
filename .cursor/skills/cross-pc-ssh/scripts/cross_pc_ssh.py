@@ -41,6 +41,9 @@ CACHE = Path(os.environ.get("CROSS_PC_SSH_CACHE") or Path.home() / ".cache" / "c
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
 MAX_ENCODED = 7000  # cmd.exe caps a command line at 8191 characters; only the fixed bootstrap goes there
 EXIT_IDENTITY = 3
+# ssh's own message when the TCP connection to the peer fails (not an auth or host-key failure).
+CONNECT_FAILED = re.compile(r"connect to host \S+ port \d+: (Connection timed out|Connection refused|"
+                            r"No route to host|Network is unreachable)", re.I)
 # Read-only agent: only these built-in tools exist in the session (so the peer's allow rules can't add Bash, Edit
 # or Write), and no MCP servers start.
 CLAUDE_READ_ONLY = ["--permission-mode", "dontAsk", "--strict-mcp-config", "--tools", "Read,Grep,Glob"]
@@ -352,13 +355,47 @@ def ssh_argv(peer: str) -> list[str]:
     return ["ssh", *SSH_OPTS, peer, "powershell -NoProfile -NonInteractive -EncodedCommand " + encode(BOOT)]
 
 
+def resolved_host(peer: str) -> str | None:
+    """The HostName that ssh resolves the alias to (`ssh -G`, which does not connect), or None."""
+    try:
+        r = subprocess.run(["ssh", "-G", peer], capture_output=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    for line in r.stdout.decode("utf-8", "replace").splitlines():
+        key, _, value = line.partition(" ")
+        if key.lower() == "hostname" and value.strip():
+            return value.strip()
+    return None
+
+
+def connect_hint(peer: str) -> str:
+    host = resolved_host(peer)
+    if not host:
+        return ""
+    return (f"{peer} resolves to {host} (ssh -G {peer}). If the peer has a new address, HostName in "
+            "~/.ssh/config is stale; updating it is the user's step.")
+
+
 def ssh(peer: str, script: str, timeout: int = 120, capture: bool = True):
     # The script goes on stdin, which then closes, so a nested ssh inside the session can't wait on it.
     try:
-        return subprocess.run(ssh_argv(peer), input=base64.b64encode(script.encode("utf-8")),
-                              capture_output=capture, timeout=timeout)
+        r = subprocess.run(ssh_argv(peer), input=base64.b64encode(script.encode("utf-8")),
+                           capture_output=capture, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise UsageError(f"ssh to {peer} timed out after {timeout}s")
+    if r.returncode == 255:
+        # A stale alias address looks like a bare connect timeout; name where the alias points.
+        if capture and CONNECT_FAILED.search(r.stderr.decode("utf-8", "replace")):
+            hint = connect_hint(peer)
+            if hint:
+                r.stderr = r.stderr.rstrip() + b"\n" + hint.encode("utf-8") + b"\n"
+        elif not capture:
+            hint = connect_hint(peer)
+            if hint:
+                print(f"ssh {peer} exited 255. If it could not connect: {hint}", file=sys.stderr)
+    return r
 
 
 def agent_body(harness: str, allow_edits: bool, prompt: str) -> str:

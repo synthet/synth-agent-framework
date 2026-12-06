@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import unittest
+from unittest import mock
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location("cross_pc_ssh", Path(__file__).with_name("cross_pc_ssh.py"))
@@ -312,6 +313,61 @@ class LocalPowerShell(unittest.TestCase):
 
     def test_exit_code_survives_bootstrap(self):
         self.assertEqual(self.run_ps("exit 3")[0], 3)
+
+
+class ConnectHint(unittest.TestCase):
+    """A connect failure names where the alias points, so a stale HostName is obvious."""
+
+    TIMEOUT = b"ssh: connect to host 192.0.2.9 port 22: Connection timed out\r\n"
+
+    def fake_run(self, ssh_g: subprocess.CompletedProcess | Exception):
+        calls = []
+
+        def run(argv, **_kwargs):
+            calls.append(argv)
+            if argv[:2] == ["ssh", "-G"]:
+                if isinstance(ssh_g, Exception):
+                    raise ssh_g
+                return ssh_g
+            return subprocess.CompletedProcess(argv, 255, b"", self.TIMEOUT)
+        return run, calls
+
+    def test_timeout_names_the_resolved_host(self):
+        run, calls = self.fake_run(subprocess.CompletedProcess(
+            ["ssh", "-G", "pc2"], 0, b"user me\nhostname 192.0.2.9\nport 22\n", b""))
+        with mock.patch.object(cps.subprocess, "run", run):
+            r = cps.ssh("pc2", "exit 0")
+        self.assertEqual(r.returncode, 255)
+        err = cps.clean_err(r.stderr)
+        self.assertIn("Connection timed out", err)
+        self.assertIn("pc2 resolves to 192.0.2.9", err)
+        self.assertIn("~/.ssh/config", err)
+        self.assertIn(["ssh", "-G", "pc2"], calls)
+
+    def test_refused_is_a_connect_failure_too(self):
+        self.TIMEOUT = b"ssh: connect to host 192.0.2.9 port 22: Connection refused\r\n"
+        run, _ = self.fake_run(subprocess.CompletedProcess(["ssh", "-G", "pc2"], 0, b"hostname 192.0.2.9\n", b""))
+        with mock.patch.object(cps.subprocess, "run", run):
+            r = cps.ssh("pc2", "exit 0")
+        self.assertIn("pc2 resolves to 192.0.2.9", cps.clean_err(r.stderr))
+
+    def test_failing_ssh_g_leaves_the_error_unchanged(self):
+        for failure in (subprocess.CompletedProcess(["ssh", "-G", "pc2"], 255, b"", b"bad config"),
+                        OSError("no ssh"), subprocess.TimeoutExpired(["ssh", "-G", "pc2"], 10)):
+            with self.subTest(failure=type(failure).__name__):
+                run, _ = self.fake_run(failure)
+                with mock.patch.object(cps.subprocess, "run", run):
+                    r = cps.ssh("pc2", "exit 0")
+                self.assertEqual(r.returncode, 255)
+                self.assertEqual(r.stderr, self.TIMEOUT)
+
+    def test_other_ssh_errors_get_no_hint(self):
+        self.TIMEOUT = b"me@pc2: Permission denied (publickey).\r\n"
+        run, calls = self.fake_run(subprocess.CompletedProcess(["ssh", "-G", "pc2"], 0, b"hostname 192.0.2.9\n", b""))
+        with mock.patch.object(cps.subprocess, "run", run):
+            r = cps.ssh("pc2", "exit 0")
+        self.assertEqual(r.stderr, self.TIMEOUT)
+        self.assertNotIn(["ssh", "-G", "pc2"], calls)
 
 
 if __name__ == "__main__":

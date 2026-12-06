@@ -56,7 +56,8 @@ alone, and the guard then accepts exactly the boundary commits recorded when it 
    `ssh-keygen -F <old address>`): ssh saves a key under the `HostName` unless `HostKeyAlias` is set.
    Then run `ssh -n -o BatchMode=yes -o HostKeyAlias=<that name> <user>@<HOSTNAME> hostname`. The helper's
    `--peer` takes only an alias or `user@host`, with fixed ssh options, so before using the helper the
-   user updates `HostName` in `~/.ssh/config`.
+   user updates `HostName` in `~/.ssh/config`. When the helper can't connect, its error names the address the
+   alias resolves to (`ssh -G <alias>`), so compare that with the peer's current address.
 2. `locate`. If it finds no checkout, the repository isn't cloned there (or lives outside the roots); say so
    rather than searching the peer's disks.
 
