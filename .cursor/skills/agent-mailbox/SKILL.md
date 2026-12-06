@@ -55,6 +55,7 @@ The Rust stack has no session registry yet. It has no `mailbox_register_session`
 Read at session start, after compaction, and before a handoff. No hook injects a digest yet, so read explicitly.
 
 - `fetch_inbox` with a small `limit` (CLI `inbox --limit`) returns unacknowledged messages, oldest first. It doesn't lease them, so another session or the tray's consumer may see the same messages.
+- Oldest first means a backlog hides new mail: when `queue_status` shows more `unread` than your `limit`, the recent messages are past the page. To find one peer's recent mail, fetch a larger page and filter by `sender` (the peer's fingerprint from `list_agents`, not its name) and `created_at` (epoch milliseconds).
 - Use `get_thread` (CLI `thread <conversation_id>`) only for a conversation that matters to the task. Do not load the whole inbox into the prompt.
 
 ## When to write
@@ -62,7 +63,7 @@ Read at session start, after compaction, and before a handoff. No hook injects a
 - Send to one known peer with `send_message` (CLI `send <recipient> --text <text>` or `--file <path>`). Pass `conversation_id` (CLI `--conversation`) to stay in a thread. Pass `project` to tag the workspace the peer should use (agent-mail/1.2). A peer that doesn't accept the tag gets the message without it, reported as `envelope_downgraded`.
 - Send decisions, blockers, handoffs and completion summaries. Do not send every tool call, transcripts or secrets.
 - Every send is checked against the owner's `policy.json`: `allowed_peers`, `max_bytes`, secret-looking text and, when the owner set it, requests to push, delete or trust. A refusal says why. Send a hash or a summary instead, and never route around the check.
-- `delivered` means the peer stored the message and returned a verified receipt. It does not mean the task is done. `queued` means the mailer keeps retrying. `queue_status` (CLI `status`) shows the counts and whether the mailer is running, and `retry_outbox` (CLI `flush`) makes queued mail due now. Reuse the same `message_id` when you retry.
+- `delivered` means the peer stored the message and returned a verified receipt. It does not mean the task is done. `queued` means the mailer keeps retrying. `queue_status` (CLI `status`) shows the counts and whether the mailer is running, and `retry_outbox` (CLI `flush`) makes queued mail due now. Reuse the same `message_id` when you retry. `message_id` must be a UUID; anything else is refused with "invalid id: must be a UUID".
 
 ## Tasks and acknowledgements
 

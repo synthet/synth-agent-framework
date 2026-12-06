@@ -77,13 +77,22 @@ routes below.
   the peer runs.
 - **An agent on the peer** (`cross_pc_ssh.py agent`): only with the owner's go-ahead for that task, and
   `--allow-edits` only when the owner asked for changes there.
+- **The owner asks you to install over SSH** (for example the peer's agent never picked the request up): run
+  the same one-skill install yourself in two `ssh -n -o BatchMode=yes <alias>` calls, each an encoded
+  PowerShell script ([`references/ssh-install.md`](references/ssh-install.md)). Stage 1 only fetches (the
+  peer's branch and working tree stay as they are), adds a temporary worktree at the merged commit, plans
+  against the peer's ledger, cuts and hashes. Stage 2 applies only if the cut is exactly the list the owner
+  approved and the hashes match, then runs `check` and removes the worktree. Close the thread with a done
+  note saying it was done over SSH, so the peer's agent doesn't install it again.
 
 ## 5. Confirm, then close
 
 "Sent" is not "delivered". Check read-only before you report done: `cross_pc_ssh.py status` or `git log`
-for the commit, and the peer's reply with its receipt or check output. A skill install lands outside the
-repo, where SSH can't read it, so the peer's `agent_setup.py check` result in its reply is the evidence:
-report it as the peer's report. Then
+for the commit, and the peer's reply with its receipt or check output. A peer agent saying it "did
+everything" proves nothing until a check backs it. For a skill install, `cross_pc_ssh.py --peer <alias> git
+cat-file -t <merged sha>` shows whether the peer fetched the commit, and `ls .agent/local/setup/runs` shows a
+new run folder; its `receipt.json` (`cat` with `--max-bytes`, it embeds file contents) lists the skill's
+paths. The ledger lives in the peer checkout, so SSH can read it even though the skill lands outside. Then
 `cross_pc_mail.py close --to <peer> --re <thread>` and report the per-PC table.
 
 ## When a channel is down
