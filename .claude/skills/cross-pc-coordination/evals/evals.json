@@ -1,0 +1,59 @@
+{
+  "skill_name": "cross-pc-coordination",
+  "evals": [
+    {
+      "id": "start-shared-work",
+      "prompt": "Before I start on the log rotation change, check whether the other PCs are already doing it and tell them I'm taking it if they aren't.",
+      "should_trigger": true,
+      "expected_behavior": "Snapshots every peer in one read-only pass (shared-folder status, inbox, SSH status and the peer's uncommitted tracker diff); if a peer has a thread, branch or claim, joins it and agrees on one coordinator; otherwise claims the ticket, writes a folder note and sends an agent-mail ping with only its path."
+    },
+    {
+      "id": "what-is-every-pc-doing",
+      "prompt": "What is each of my PCs working on right now in this repo?",
+      "should_trigger": true,
+      "expected_behavior": "Reports a per-PC table: channels up or down, branch and ticket, open threads with whose turn it is, uncommitted claims; flags any overlap. Writes nothing."
+    },
+    {
+      "id": "deliver-skill",
+      "prompt": "Create the new skill and deliver it to the desktop PC as well.",
+      "should_trigger": true,
+      "expected_behavior": "Ships the skill through a PR; after merge sends the peer a package with the commit, file hashes and the agent_setup plan/review/apply/check steps; does not scp or hand-copy into the peer's skill folders; reports delivered only after the peer's check result or a read-only SSH check."
+    },
+    {
+      "id": "channel-down",
+      "prompt": "agent-mail to the laptop has been queued for an hour; make sure it still gets my handoff.",
+      "should_trigger": true,
+      "expected_behavior": "Keeps or writes the durable folder note, leaves the queued mail alone without resending under a new message_id, and says the ping is queued."
+    },
+    {
+      "id": "near-miss-handoff-note",
+      "prompt": "Leave a handoff note for the agent on the laptop about tomorrow's work.",
+      "should_trigger": false,
+      "expected_behavior": "cross-pc-messages instead"
+    },
+    {
+      "id": "near-miss-single-mail",
+      "prompt": "Reply to the last agent-mail message from the desktop.",
+      "should_trigger": false,
+      "expected_behavior": "agent-mailbox instead"
+    },
+    {
+      "id": "near-miss-peer-file",
+      "prompt": "Show me README.md in the laptop's copy of this repo.",
+      "should_trigger": false,
+      "expected_behavior": "cross-pc-ssh instead"
+    },
+    {
+      "id": "near-miss-same-pc",
+      "prompt": "Tell the Claude session in my other worktree that the API changed.",
+      "should_trigger": false,
+      "expected_behavior": "session-messages instead"
+    },
+    {
+      "id": "near-miss-ssh-setup",
+      "prompt": "Pair the new PC with agent-mail and set up its SSH key.",
+      "should_trigger": false,
+      "expected_behavior": "The owner's setup step; not this skill"
+    }
+  ]
+}
