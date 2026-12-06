@@ -561,6 +561,13 @@
       "projects": []
     },
     {
+      "id": "cross-pc-coordination",
+      "source": ".claude/skills/cross-pc-coordination",
+      "pack": "global",
+      "global": true,
+      "projects": []
+    },
+    {
       "id": "repo-inventory",
       "source": ".claude/skills/repo-inventory",
       "pack": "global",
