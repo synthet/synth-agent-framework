@@ -77,6 +77,9 @@ All notable changes to this framework are documented here. The format follows
   releases live under the share's `private/guides/cross-pc-sync/v<N>/`. It still reads
   `~/.config/cross-pc-mail.json` and `CROSS_PC_SHARE`. `new` refuses a topic that ends in a date, which
   used to get a second date and split the thread. Every skill that named the old skill or script is updated.
+- `cross-pc-sync` and `repo-inventory` look for the share under `Synth Sync` (home, `C:/`, `D:/`) before
+  `Resilio Sync`, because the share folder is renamed with the move to Synth Sync. Without `CROSS_PC_SHARE`
+  or a config file they would otherwise lose the share.
 - `cross-pc-coordination`: `send_message` needs a UUID `message_id`, topics carry no date, and
   `cross_pc_ssh.py status` exiting 2 with "no checkout" means the peer has nothing to receive.
 - `commit-and-push`: the leak scan before a public push must block the push. A hit exits non-zero, and
