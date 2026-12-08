@@ -1,7 +1,7 @@
 ---
 name: decide-with-agents
 description: Use when a decision, a research question or a plan approval should be settled by investigation rather than by asking the user, e.g. "run a sub-agent researcher to decide", "review by fable sub-agent to decide", "research the open questions", "approve the plan", "run reviewers then use jev", or when an open choice needs evidence before Jev can call it. Runs independent sub-agents (agent type chosen by task kind, model by complexity), checks what they claim, then lets Jev make the final call in one batched request and records a receipt.
-capability: "Settle decisions, research questions and plan approvals: brief sub-agents by task kind (Explore/Plan/general-purpose/flow-reviewer) and complexity (Fable/Opus/Sonnet), verify their findings, resolve with one Jev call, act or hand owner-only items back, record provenance."
+capability: "Settle decisions, research questions and plan approvals: brief sub-agents by task kind (Explore/Plan/general-purpose/web-fetch/flow-reviewer) and complexity (Fable/Opus/Sonnet), verify their findings, resolve with one Jev call, act or hand owner-only items back, record provenance."
 side_effect_level: remote_write
 approval_required: false
 requires_tools: "Agent tool (sub-agents with subagent_type and model overrides); MCP jev-rw-systemone (jev_system_one) or jev-engineering."
@@ -43,7 +43,8 @@ as the Agent tool's `subagent_type`.
 | Measure, recompute from raw data, run a script, or judge images and sheets | `general-purpose` | GPU seconds per frame; recount records; tie-break judge on contact sheets |
 | Read a named public page (licence, model card, docs URL) | `web-fetch` | What licence does this checkpoint ship under |
 
-`Explore` and `Plan` can't edit files, which suits the read-only brief. Use `general-purpose` only when the
+`Explore` and `Plan` have no file-edit tools, which suits the read-only brief; they can still run shell
+commands, so the brief's limits still apply. Use `general-purpose` only when the
 question needs commands that write scratch output, or when no row fits. In a harness without these types, use its
 closest read-only agent, or its default agent with the read-only brief.
 
