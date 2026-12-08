@@ -73,6 +73,12 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `cross-pc-messages` is renamed `cross-pc-sync` (v5): the helper is `scripts/cross_pc_sync.py` and
+  releases live under the share's `private/guides/cross-pc-sync/v<N>/`. It still reads
+  `~/.config/cross-pc-mail.json` and `CROSS_PC_SHARE`. `new` refuses a topic that ends in a date, which
+  used to get a second date and split the thread. Every skill that named the old skill or script is updated.
+- `cross-pc-coordination`: `send_message` needs a UUID `message_id`, topics carry no date, and
+  `cross_pc_ssh.py status` exiting 2 with "no checkout" means the peer has nothing to receive.
 - `commit-and-push`: the leak scan before a public push must block the push. A hit exits non-zero, and
   a warning followed by `scan; git push` is not a gate.
 - `test-driven-development`: when a bug writes to the wrong place, the RED run performs that write.

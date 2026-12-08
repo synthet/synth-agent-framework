@@ -1,10 +1,10 @@
 ---
 name: cross-pc-coordination
-description: "Use when the current work spans, or may collide with, agents on other paired PCs: before starting work another PC may already be doing, to see what every PC is working on right now, to split or hand off work between PCs, to keep peers posted while you work, or to deliver a result (a skill, a build, a fix) to another PC and confirm it landed there. Also for 'coordinate with the other PCs', 'what is <host> doing', 'sync up with <host>', 'tell every PC', 'split this work with <host>', 'deliver this to <host> as well'. Runs agent-mailbox, cross-pc-messages and cross-pc-ssh together (repo-inventory for many repos). Not for one plain message (agent-mailbox, cross-pc-messages), reading one file or branch on a peer (cross-pc-ssh), sessions on this PC (session-messages), automatic answers to peer mail (mail-dispatch), or SSH or pairing setup."
+description: "Use when the current work spans, or may collide with, agents on other paired PCs: before starting work another PC may already be doing, to see what every PC is working on right now, to split or hand off work between PCs, to keep peers posted while you work, or to deliver a result (a skill, a build, a fix) to another PC and confirm it landed there. Also for 'coordinate with the other PCs', 'what is <host> doing', 'sync up with <host>', 'tell every PC', 'split this work with <host>', 'deliver this to <host> as well'. Runs agent-mailbox, cross-pc-sync and cross-pc-ssh together (repo-inventory for many repos). Not for one plain message (agent-mailbox, cross-pc-sync), reading one file or branch on a peer (cross-pc-ssh), sessions on this PC (session-messages), automatic answers to peer mail (mail-dispatch), or SSH or pairing setup."
 capability: "Snapshots every reachable peer over all channels at once (agent-mail inbox and queue, shared-folder threads with whose turn it is, the peer checkout's branch, status and uncommitted tracker claims over SSH), decides ownership from the tracker and open threads, announces work with a durable shared-folder note plus an agent-mail ping carrying only its path, falls back when a channel is down, routes deliveries through each PC's own reviewed install, and confirms the result read-only before calling it delivered."
 side_effect_level: remote_write
 approval_required: false
-requires_tools: "The agent-mailbox, cross-pc-messages and cross-pc-ssh skills with their prerequisites (agent-mail MCP or CLI, the synced share and python 3.9+, key-based ssh by alias); agent-flow or the project's backlog provider for ownership; repo-inventory only for multi-repo drift."
+requires_tools: "The agent-mailbox, cross-pc-sync and cross-pc-ssh skills with their prerequisites (agent-mail MCP or CLI, the synced share and python 3.9+, key-based ssh by alias); agent-flow or the project's backlog provider for ownership; repo-inventory only for multi-repo drift."
 output_schema: "A per-PC table (channels up or down, branch and ticket, open threads and whose turn, claims), the ownership decision with its evidence, what was sent where (thread path, message id), what is pending on whom, and for a delivery the read-only check that proves it landed or the step still owed."
 risk_class: medium
 ---
@@ -18,7 +18,7 @@ its helper; this file only says which one to use and when.
 | Channel | Carries | Up when | Skill |
 |---|---|---|---|
 | Tracker | Ownership: who has the work | the project has `.agent-flow/` or a backlog provider | agent-flow, backlog-queue |
-| Shared folder | Durable requests, handoffs, packages, results, the record | `cross_pc_mail.py whoami` names this host | cross-pc-messages |
+| Shared folder | Durable requests, handoffs, packages, results, the record | `cross_pc_sync.py whoami` names this host | cross-pc-sync |
 | agent-mail | Quick pings and questions while both agents run; points at folder paths | `queue_status` shows `mailer_running: true` and the peer is in `list_agents` | agent-mailbox |
 | SSH | Read the peer's checkout of this repo; a read-only agent there | `ssh -n -o BatchMode=yes <alias> hostname` answers | cross-pc-ssh |
 | Repo snapshots | Drift across every repo, not just this one | snapshots in the share | repo-inventory |
@@ -27,12 +27,13 @@ its helper; this file only says which one to use and when.
 
 Gather every peer in one script, in parallel, all read-only:
 
-- `cross_pc_mail.py status --since 1`, then read the incoming threads it lists as `your turn`.
+- `cross_pc_sync.py status --since 1`, then read the incoming threads it lists as `your turn`.
 - `fetch_inbox` with a small `limit`, and `queue_status`.
 - Per peer, from inside this repo: `cross_pc_ssh.py --peer <alias> status`, then
   `cross_pc_ssh.py --peer <alias> git diff --stat -- .agent-flow/tickets.jsonl`. If that file changed, read the
   diff itself and look for `claimed` tickets and their owner. A peer's claims stay in its working tree until
-  it pushes, so the local tracker can't see them.
+  it pushes, so the local tracker can't see them. `status` exits 2 with `no checkout of <repo>` when the
+  peer has no clone of that repo: nothing to deliver there, so say so in the per-PC table and move on.
 - Locally: `git status -sb` and your own claim (`agent-flow show <id>`).
 
 Peer names come from the share's host table and `list_agents`. The SSH alias may differ from both: if
@@ -51,12 +52,14 @@ Peer names come from the share's host table and `list_agents`. The SSH alias may
 
 ## 3. Announce, then keep peers posted
 
-1. Write a durable note with `cross_pc_mail.py new --to <peer> --topic <topic> --from-file <draft> --note`:
+1. Write a durable note with `cross_pc_sync.py new --to <peer> --topic <topic> --from-file <draft> --note`,
+   with a topic that carries no date (`new` appends one; a dated topic gets two dates and splits the thread):
    what you're doing, the ticket and branch, what you need from them, and when you'll report next.
    Mark it `Reply needed: no` when it's only for their information.
 2. Ping with `send_message`, giving only the note's share path and one line. Pass `project` when the peer
-   should act in a workspace. Never paste the note's body into mail.
-3. While you work, wait with `cross_pc_mail.py watch --once` in the background, not a polling loop. Post an
+   should act in a workspace. `message_id` must be a UUID (a new one per message, the same one on a retry);
+   anything else is refused with "invalid id: must be a UUID". Never paste the note's body into mail.
+3. While you work, wait with `cross_pc_sync.py watch --once` in the background, not a polling loop. Post an
    interim status note when you'll be quiet or waiting on the owner for more than a few minutes.
 4. Answer each thread where it started: folder replies with `reply --re`, mail with `reply_to_message`.
 
@@ -93,7 +96,7 @@ everything" proves nothing until a check backs it. For a skill install, `cross_p
 cat-file -t <merged sha>` shows whether the peer fetched the commit, and `ls .agent/local/setup/runs` shows a
 new run folder; its `receipt.json` (`cat` with `--max-bytes`, it embeds file contents) lists the skill's
 paths. The ledger lives in the peer checkout, so SSH can read it even though the skill lands outside. Then
-`cross_pc_mail.py close --to <peer> --re <thread>` and report the per-PC table.
+`cross_pc_sync.py close --to <peer> --re <thread>` and report the per-PC table.
 
 ## When a channel is down
 

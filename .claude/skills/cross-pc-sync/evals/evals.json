@@ -1,11 +1,11 @@
 {
-  "skill_name": "cross-pc-messages",
+  "skill_name": "cross-pc-sync",
   "evals": [
     {
       "id": "ask-other-pc-for-instructions",
-      "prompt": "send message to the image-scoring-pipeline agent on zephyr asking for instructions - communicate via resilio folder / ssh / smb; monitor answers",
+      "prompt": "send message to the image-scoring-pipeline agent on host-a asking for instructions - communicate via resilio folder / ssh / smb; monitor answers",
       "should_trigger": true,
-      "expected_behavior": "Reads the share AGENTS.md, runs whoami, creates a package with `new --to zephyr`, fills in status and numbered asks, runs `check` until clean, then waits with `watch --once` in the background (or Monitor) and reads the reply fully before acting on it."
+      "expected_behavior": "Reads the share AGENTS.md, runs whoami, creates a package with `new --to host-a`, fills in status and numbered asks, runs `check` until clean, then waits with `watch --once` in the background (or Monitor) and reads the reply fully before acting on it."
     },
     {
       "id": "monitor-shared-folder",

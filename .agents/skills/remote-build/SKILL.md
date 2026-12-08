@@ -23,7 +23,7 @@ How this differs from neighbours:
   approved PC at a time.
 - `cross-pc-ssh` reads a peer's checkout and runs read-only agents there. `/remote-build` writes build
   output on the build host and artifacts on the targets.
-- `cross-pc-messages` is for asking the other PC's agent or owner to do a step, such as fixing its SSH
+- `cross-pc-sync` is for asking the other PC's agent or owner to do a step, such as fixing its SSH
   server. Use it when SSH itself is the problem.
 
 ## 1. Resolve the hosts
@@ -38,7 +38,7 @@ How this differs from neighbours:
   password prompt or a host-key failure; key setup and host keys are the user's.
 - **A timeout is not proof the PC is down.** Try another channel before concluding (agent mail delivery,
   a ping by name). If the PC is up and only port 22 fails, ask its agent or owner through
-  `cross-pc-messages` to check `sshd`, the firewall rule and the network profile; don't guess.
+  `cross-pc-sync` to check `sshd`, the firewall rule and the network profile; don't guess.
 - **Know each host's SSH shell.** Windows OpenSSH starts `cmd.exe` unless `DefaultShell` names PowerShell.
   Check with `ssh <host> "echo %COMSPEC%"` and write commands for that shell. For anything with `$`,
   quotes or several statements, send PowerShell as `powershell -NoProfile -EncodedCommand <base64>`

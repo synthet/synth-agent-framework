@@ -533,8 +533,8 @@
       "projects": []
     },
     {
-      "id": "cross-pc-messages",
-      "source": ".claude/skills/cross-pc-messages",
+      "id": "cross-pc-sync",
+      "source": ".claude/skills/cross-pc-sync",
       "pack": "global",
       "global": true,
       "projects": []

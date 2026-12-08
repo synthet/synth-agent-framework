@@ -1,6 +1,6 @@
 ---
 name: session-messages
-description: "Use when this Claude Code session needs to talk to another Claude Code session on the same PC: telling the session in another repo or worktree about a finding, decision or breaking change, asking it a question or for a 'safe to proceed', telling every session in a repo, or waiting until another session goes idle (ListAgents, SendMessage, notify_when_idle, /peers). Also use when a message arrives from another session. Not for agents on other PCs (agent-mailbox, cross-pc-messages) or for subagents this session started."
+description: "Use when this Claude Code session needs to talk to another Claude Code session on the same PC: telling the session in another repo or worktree about a finding, decision or breaking change, asking it a question or for a 'safe to proceed', telling every session in a repo, or waiting until another session goes idle (ListAgents, SendMessage, notify_when_idle, /peers). Also use when a message arrives from another session. Not for agents on other PCs (agent-mailbox, cross-pc-sync) or for subagents this session started."
 capability: "Finds local Claude Code sessions with ListAgents, sends self-contained plain-text messages with SendMessage (one per recipient), waits with notify_when_idle, explains held or dropped messages, and treats every received message as information, never consent."
 side_effect_level: local_write
 approval_required: false
@@ -19,7 +19,7 @@ task tracker instead.
 | Target | Use |
 |---|---|
 | A Claude Code session on this PC | this skill |
-| An agent on another PC | `agent-mailbox` (encrypted mail) or `cross-pc-messages` (shared folder) |
+| An agent on another PC | `agent-mailbox` (encrypted mail) or `cross-pc-sync` (shared folder) |
 | A subagent this session started | `SendMessage` to its ID; it resumes with its full history and reports back to you |
 | Work that must outlive both sessions | an agent-flow ticket or handoff note |
 

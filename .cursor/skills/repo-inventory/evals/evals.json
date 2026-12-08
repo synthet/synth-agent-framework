@@ -35,7 +35,7 @@
       "id": "near-miss-handoff",
       "prompt": "Leave a handoff note for the agent on the other PC about tomorrow's work.",
       "should_trigger": false,
-      "expected_behavior": "cross-pc-messages or agent-mailbox instead."
+      "expected_behavior": "cross-pc-sync or agent-mailbox instead."
     }
   ]
 }
