@@ -1,10 +1,10 @@
 ---
 name: decide-with-agents
-description: Use when a decision, a research question or a plan approval should be settled by investigation rather than by asking the user, e.g. "run a sub-agent researcher to decide", "review by fable sub-agent to decide", "research the open questions", "approve the plan", "run reviewers then use jev", or when an open choice needs evidence before Jev can call it. Runs independent sub-agents (model chosen by task complexity), checks what they claim, then lets Jev make the final call in one batched request and records a receipt.
-capability: "Settle decisions, research questions and plan approvals: brief sub-agents by complexity (Fable/Opus/Sonnet), verify their findings, resolve with one Jev call, act or hand owner-only items back, record provenance."
+description: Use when a decision, a research question or a plan approval should be settled by investigation rather than by asking the user, e.g. "run a sub-agent researcher to decide", "review by fable sub-agent to decide", "research the open questions", "approve the plan", "run reviewers then use jev", or when an open choice needs evidence before Jev can call it. Runs independent sub-agents (agent type chosen by task kind, model by complexity), checks what they claim, then lets Jev make the final call in one batched request and records a receipt.
+capability: "Settle decisions, research questions and plan approvals: brief sub-agents by task kind (Explore/Plan/general-purpose/flow-reviewer) and complexity (Fable/Opus/Sonnet), verify their findings, resolve with one Jev call, act or hand owner-only items back, record provenance."
 side_effect_level: remote_write
 approval_required: false
-requires_tools: "Agent tool (sub-agents with a model override); MCP jev-rw-systemone (jev_system_one) or jev-engineering."
+requires_tools: "Agent tool (sub-agents with subagent_type and model overrides); MCP jev-rw-systemone (jev_system_one) or jev-engineering."
 output_schema: "Per decision: investigation summary with evidence, Jev answer and confidence, action taken or item handed back, receipt path."
 risk_class: medium
 ---
@@ -30,7 +30,24 @@ Owner-only items stay with the owner unless the owner delegated them. Those are 
 frozen artifact, licences, spending, deletes and merges to the default branch. Delegated items are recorded as
 delegated (step 6).
 
-## 2. Pick the sub-agent model by task complexity
+## 2. Pick the agent type by task kind, then the model by complexity
+
+Don't default to `general-purpose`. Each question gets the narrowest agent type that can answer it; pass it
+as the Agent tool's `subagent_type`.
+
+| Task kind | Agent type | Examples |
+|---|---|---|
+| Review a ticket against its acceptance criteria (agent-flow projects) | `agent-flow:flow-reviewer` | Approve or reject a ticket; re-review after a fix |
+| Locate or trace facts in code and files: where something is defined, which files or repos reference it, what a path or config resolves to | `Explore` (say "very thorough" for a cross-module trace) | Where does the fork keep release compliance; which call sites collide on a Windows identity; does this checkpoint exist |
+| Weigh a design, policy or approach trade-off, approve a plan, or judge whether a change is safe | `Plan` | Default timeout policy; which repo holds the icon masters; is this deploy script safe to run |
+| Measure, recompute from raw data, run a script, or judge images and sheets | `general-purpose` | GPU seconds per frame; recount records; tie-break judge on contact sheets |
+| Read a named public page (licence, model card, docs URL) | `web-fetch` | What licence does this checkpoint ship under |
+
+`Explore` and `Plan` can't edit files, which suits the read-only brief. Use `general-purpose` only when the
+question needs commands that write scratch output, or when no row fits. In a harness without these types, use its
+closest read-only agent, or its default agent with the read-only brief.
+
+Then pick the model:
 
 | Task | Model | Examples |
 |---|---|---|
@@ -40,7 +57,6 @@ delegated (step 6).
 
 - Use one agent per independent question. Batch questions into one agent when they share the same evidence.
 - Pass the model with the Agent tool's `model` override.
-- For acceptance reviews in agent-flow projects, use `agent-flow:flow-reviewer`.
 - Run agents in the background when other work can proceed. Never predict their results.
 
 ## 3. Brief the agent

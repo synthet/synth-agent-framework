@@ -73,6 +73,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `decide-with-agents` picks the sub-agent type by task kind: `Explore` to locate or trace facts, `Plan`
+  for trade-offs and plan approval, `general-purpose` only to measure, run scripts or judge images,
+  `web-fetch` for a named page and `agent-flow:flow-reviewer` for ticket reviews. Session history showed
+  every other spawn going to `general-purpose`.
 - `commit-and-push`: the leak scan before a public push must block the push. A hit exits non-zero, and
   a warning followed by `scan; git push` is not a gate.
 - `test-driven-development`: when a bug writes to the wrong place, the RED run performs that write.
