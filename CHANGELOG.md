@@ -77,6 +77,8 @@ All notable changes to this framework are documented here. The format follows
   releases live under the share's `private/guides/cross-pc-sync/v<N>/`. It still reads
   `~/.config/cross-pc-mail.json` and `CROSS_PC_SHARE`. `new` refuses a topic that ends in a date, which
   used to get a second date and split the thread. Every skill that named the old skill or script is updated.
+- The `agent-mailbox` skill is renamed `cross-pc-message`. Only the skill changes: the Rust `agent-mail`
+  binaries, its MCP server and the synthet-agent-mailbox repo keep their names.
 - `cross-pc-sync` and `repo-inventory` look for the share under `Synth Sync` (home, `C:/`, `D:/`) before
   `Resilio Sync`, because the share folder is renamed with the move to Synth Sync. Without `CROSS_PC_SHARE`
   or a config file they would otherwise lose the share.

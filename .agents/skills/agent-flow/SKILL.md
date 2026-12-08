@@ -64,4 +64,4 @@ Your actor id looks like `claude:1a2b3c4d`. If the hooks are installed they inje
 - `flow-land` — end-of-session wrap-up.
 
 ## Cross-machine handoffs
-If the synthet-agent-mailbox `agent-mailbox` skill is available, publish blockers and handoffs there as well. agent-flow can also notify the mailbox automatically (`mailbox.enabled` in `.agent-flow/config.json`).
+If the synthet-agent-mailbox `cross-pc-message` skill is available, publish blockers and handoffs there as well. agent-flow can also notify the mailbox automatically (`mailbox.enabled` in `.agent-flow/config.json`).
