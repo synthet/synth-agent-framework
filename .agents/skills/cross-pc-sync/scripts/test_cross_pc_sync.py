@@ -204,6 +204,11 @@ def test_new_from_file_is_atomic_and_checked(share, tmp_path, capsys):
     assert "pong" in (share / "alpha-to-beta" / "hello-2026-11-18" / "README.md").read_text(encoding="utf-8")
 
 
+def test_synth_sync_locations_are_tried_before_resilio():
+    names = [c.split("/")[-1] for c in mail.CANDIDATES]
+    assert names.index("Synth Sync") < names.index("Resilio Sync")
+
+
 def test_new_refuses_a_topic_that_ends_in_a_date(share):
     # new appends the date, so "sync-2026-12-08" would become "sync-2026-12-08-<today>" and split the thread.
     with pytest.raises(SystemExit, match="Leave the date out"):

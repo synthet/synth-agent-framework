@@ -48,7 +48,7 @@ python -I $R plan                                         # per-host steps: SAFE
    to a temp file and renames it over the previous one. That file belongs to its host, and only that host
    replaces it. This is the one exception to the cross-pc-sync "only add files" rule. `compare` and
    `plan` with no inputs read that folder. The share root comes from `--share-root`, `CROSS_PC_SHARE`,
-   `~/.config/cross-pc-mail.json`, then the usual Resilio/Syncthing folders. The host id comes from
+   `~/.config/cross-pc-mail.json`, then the usual Synth Sync/Resilio/Syncthing folders. The host id comes from
    `--host`, `CROSS_PC_HOST`, then `COMPUTERNAME` lowercased, matched to the share's host table.
 2. **Live over ssh.** `compare --ssh <peer> [--local]` runs the snapshot on the peer and reads its stdout.
    `--local` adds a fresh snapshot of this PC. The peer needs this skill installed. The default remote

@@ -29,7 +29,7 @@ Commands:
   verify                      running + installed copies vs the share's newest v<N>/SHA256SUMS; exit 1 on drift
 
 Share root: --root, env CROSS_PC_SHARE, ~/.config/cross-pc-mail.json {"root": "..."}, then common
-Resilio/Syncthing locations. Host id: --host, env CROSS_PC_HOST, then COMPUTERNAME/HOSTNAME lowercased.
+Synth Sync/Resilio/Syncthing locations. Host id: --host, env CROSS_PC_HOST, then COMPUTERNAME/HOSTNAME lowercased.
 """
 from __future__ import annotations
 
@@ -72,7 +72,8 @@ PLACEHOLDERS = [
     ("placeholder", re.compile(r"<one sentence: why this message exists>|<what the receiver must not do")),
     ("empty-list-item", re.compile(r"^\s*(?:\d+\.|-)\s*$")),
 ]
-CANDIDATES = ("~/Resilio Sync", "C:/Resilio Sync", "D:/Resilio Sync", "~/Sync", "~/Syncthing")
+CANDIDATES = ("~/Synth Sync", "C:/Synth Sync", "D:/Synth Sync",
+              "~/Resilio Sync", "C:/Resilio Sync", "D:/Resilio Sync", "~/Sync", "~/Syncthing")
 CONFIG = Path("~/.config/cross-pc-mail.json")
 
 SECRET_PATTERNS = [

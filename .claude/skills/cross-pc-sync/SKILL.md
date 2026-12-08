@@ -1,6 +1,6 @@
 ---
 name: cross-pc-sync
-description: "Use when agents on two or more PCs talk through a shared synced folder (Resilio Sync, Syncthing, OneDrive, an SMB share) with one-way <from>-to-<to> message folders: sending a request or handoff to another PC, replying, checking whose turn it is, or waiting for and monitoring the other PC's answer. Also use for 'message the agent on <host>', 'ask the other machine', 'check the Resilio folder', 'monitor resilio'. Not for Slack/email/GitHub messages, or for live agent-mail chat unless files or a durable record are involved."
+description: "Use when agents on two or more PCs talk through a shared synced folder (Synth Sync, Resilio Sync, Syncthing, OneDrive, an SMB share) with one-way <from>-to-<to> message folders: sending a request or handoff to another PC, replying, checking whose turn it is, or waiting for and monitoring the other PC's answer. Also use for 'message the agent on <host>', 'ask the other machine', 'check the Resilio folder', 'monitor resilio'. Not for Slack/email/GitHub messages, or for live agent-mail chat unless files or a durable record are involved."
 capability: "Resolves the share and this host, lists threads per peer with whose turn it is (including cross-topic replies, fyi notes and done threads), sends checked drafts atomically, creates canonically named follow-ups and done markers with the standard header, lints the share layout read-only, waits for new incoming files (one-shot or streaming), scans outgoing text for secrets and unfilled placeholders, and verifies every PC runs the same release. Only adds files, except archive: a dry run by default that moves only this host's own finished threads into the private archive with a manifest."
 side_effect_level: remote_write
 approval_required: false
@@ -23,7 +23,7 @@ python $M lint --mine       # read-only: names, big files, stray entries in your
 ```
 
 The share root comes from `--root`, then `CROSS_PC_SHARE`, then `~/.config/cross-pc-mail.json`
-(`{"root": "..."}`), then the common Resilio/Syncthing locations. The host id comes from `--host`, then
+(`{"root": "..."}`), then the common Synth Sync/Resilio/Syncthing locations. The host id comes from `--host`, then
 `CROSS_PC_HOST`, then `COMPUTERNAME`, matched against the share's host table. If either fails, say so and ask.
 Don't guess a folder.
 
