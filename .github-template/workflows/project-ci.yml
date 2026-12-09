@@ -15,7 +15,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-${CI_SETUP}
+
+      # Stack setup steps (filled in by bootstrap; none for most stacks)${CI_SETUP}
       - name: Build
         run: ${BUILD_CMD}
 

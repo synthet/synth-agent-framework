@@ -155,6 +155,14 @@ def test_non_python_project_ci_has_no_python_setup(tmp_path: Path) -> None:
     assert "${" not in project_ci
 
 
+def test_unfilled_project_ci_template_keeps_the_setup_slot_in_a_comment() -> None:
+    # The project template ships this file unfilled until init_project.py runs; a bare
+    # ${CI_SETUP} line inside steps: is invalid YAML, so GitHub would reject the workflow.
+    template = (bootstrap.FRAMEWORK_ROOT / ".github-template" / "workflows" / "project-ci.yml").read_text(encoding="utf-8")
+    slot = next(line for line in template.splitlines() if "${CI_SETUP}" in line)
+    assert slot.lstrip().startswith("#")
+
+
 def test_ci_workflows_can_be_intentionally_skipped(tmp_path: Path) -> None:
     target = run_bootstrap(tmp_path, "python", ["--no-include-ci"])
 
