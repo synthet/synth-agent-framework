@@ -92,7 +92,10 @@ for the commit, and the peer's reply with its receipt or check output. A peer ag
 everything" proves nothing until a check backs it. For a skill install, `cross_pc_ssh.py --peer <alias> git
 cat-file -t <merged sha>` shows whether the peer fetched the commit, and `ls .agent/local/setup/runs` shows a
 new run folder; its `receipt.json` (`cat` with `--max-bytes`, it embeds file contents) lists the skill's
-paths. The ledger lives in the peer checkout, so SSH can read it even though the skill lands outside. Then
+paths. The ledger lives in the peer checkout, so SSH can read it even though the skill lands outside. For a
+build or binary, matching file hashes aren't enough: the running process must be newer than the file. Its
+`Get-Process <name>` StartTime must be later than the installed exe's `Get-Item` LastWriteTime. Replacing the
+files doesn't restart a running tray or daemon, so the old build keeps running beside the new files. Then
 `cross_pc_mail.py close --to <peer> --re <thread>` and report the per-PC table.
 
 ## When a channel is down
