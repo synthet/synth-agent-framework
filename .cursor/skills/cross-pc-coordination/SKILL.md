@@ -77,7 +77,13 @@ routes below.
   rather than switching or pulling that checkout. Name the merged commit, the skill's files and their SHA-256,
   and ask in `Reply in:` for the `check` output and the receipt path.
 - **Builds:** `/remote-build`, only when the owner types it. **Repos that are behind:** a repo-inventory plan
-  the peer runs.
+  the peer runs. If the owner asks you to fast-forward them over SSH instead, send **one** encoded PowerShell
+  script per peer, built like [`references/ssh-install.md`](references/ssh-install.md), not a git command per
+  call: every `ssh` call is its own permission prompt, and a script waiting on unanswered prompts runs out its
+  wall clock. Per repo, the script skips a checkout that is not on its default branch, runs `git fetch origin`
+  and `git merge --ff-only origin/<default>` (a refusal is reported, never forced, stashed or reset), and prints
+  HEAD before and after, the origin commit and the `.git/config` hash before and after. Then confirm each repo
+  with `cross_pc_ssh.py status`.
 - **An agent on the peer** (`cross_pc_ssh.py agent`): only with the owner's go-ahead for that task, and
   `--allow-edits` only when the owner asked for changes there.
 - **The owner asks you to install over SSH** (for example the peer's agent never picked the request up): run

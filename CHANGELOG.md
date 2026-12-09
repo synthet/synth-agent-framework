@@ -103,6 +103,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `cross-pc-ssh`: parallel runs no longer crash in the location cache. Each process writes its own temp file,
+  and a failed cache write no longer fails the command. The skill now says why an agent on the peer can't fetch
+  (expired claude login, codex `workspace-write` without network). `cross-pc-coordination` gives a one-call
+  SSH script for fast-forwarding a peer's repos when the owner asks, since each ssh call is its own prompt.
 - `cross-pc-messages` v4: `new --print` no longer crashes on a cp1252 console; `new` and `reply` refuse
   an empty or untitled draft; the skill warns that an unquoted heredoc can mangle a draft. Folds in the
   2026-11-19 agent-mail rollout lessons (agent-mailbox, mail-dispatch: install and upgrade steps never
