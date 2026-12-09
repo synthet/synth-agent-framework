@@ -1743,6 +1743,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scope", choices=["all", "global", "projects"], default="all")
     parser.add_argument("--overlay", type=Path, help="local JSON manifest of extra user-level skills kept outside the library")
     args = parser.parse_args(argv)
+    if args.action in {"apply", "check", "rollback"}:
+        if args.out:
+            parser.error(f"--out is not used by {args.action}; apply writes its receipt under {args.state / 'runs'} and prints the path")
+        if args.input and not args.input.is_file():
+            parser.error(f"--input file not found: {args.input}")
     if args.action == "inventory":
         report = inventory(args.projects_root, args.user_root)
         output = args.out or args.state / "inventory.json"

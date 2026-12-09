@@ -743,3 +743,25 @@ def test_old_receipts_without_a_snapshot_leave_the_ledger_alone(tmp_path):
     run = setup.apply_operations([operation], state, [target])
     result = setup.rollback(run, [target])
     assert setup.restore_ownership(state, run, result['restored']) == 0
+
+
+@pytest.mark.parametrize('action', ['apply', 'check', 'rollback'])
+def test_out_is_refused_where_the_receipt_lives_under_state(tmp_path, capsys, action):
+    plan = tmp_path / 'plan.json'
+    plan.write_text('{}', encoding='utf-8')
+    with pytest.raises(SystemExit) as exc:
+        setup.main([action, '--input', str(plan), '--out', str(tmp_path / 'receipt.json'), '--state', str(tmp_path / 'state')])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert '--out' in err and str(tmp_path / 'state') in err
+    assert not (tmp_path / 'state').exists()
+
+
+@pytest.mark.parametrize('action', ['apply', 'check', 'rollback'])
+def test_missing_input_file_is_a_one_line_error(tmp_path, capsys, action):
+    missing = tmp_path / 'nope.json'
+    with pytest.raises(SystemExit) as exc:
+        setup.main([action, '--input', str(missing)])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert 'Traceback' not in err and str(missing) in err
