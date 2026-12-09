@@ -94,6 +94,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- Python project starter: the seeded `project-ci.yml` now sets up Python 3.11 and installs ruff and pytest
+  before linting (the first run used to fail with `ruff: command not found`), and lints only `src` and
+  `tests` instead of the copied agent scaffolding. Other stacks' workflows are unchanged.
 - `cross-pc-messages` v4: `new --print` no longer crashes on a cp1252 console; `new` and `reply` refuse
   an empty or untitled draft; the skill warns that an unquoted heredoc can mangle a draft. Folds in the
   2026-11-19 agent-mail rollout lessons (agent-mailbox, mail-dispatch: install and upgrade steps never
