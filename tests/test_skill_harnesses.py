@@ -197,6 +197,7 @@ def test_commit_and_push_dry_run() -> None:
     data = json.loads(proc.stdout)
     assert data["committed"] is False
     assert data["pushed"] is False
+    assert any("git diff --cached --stat" in n and "git add" in n for n in data["notes"])
 
 
 def test_commit_refuses_without_execute() -> None:

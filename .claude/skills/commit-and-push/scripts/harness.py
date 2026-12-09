@@ -75,6 +75,8 @@ def main(argv: list[str] | None = None) -> int:
         "pushed": False,
         "notes": [
             "LLM slot: draft Conventional Commit subject/body (imperative, why not file list).",
+            "Hand-staged commits: never silence git add errors in a chain with git commit; check that "
+            "git diff --cached --stat lists exactly the intended files before committing.",
             "Human: do not --execute/--commit/--push unless the user explicitly asked to ship.",
             "Default is dry-run inspect only.",
         ],
