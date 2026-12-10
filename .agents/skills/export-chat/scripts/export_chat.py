@@ -4,7 +4,7 @@
 Finds the newest transcript for the workspace in the selected harness store, renders
 user/assistant text plus full tool-call inputs, and writes it to a file or the clipboard.
 The header carries ``Harness``, ``Transcript``, ``Workspace`` and ``Resume`` lines so
-``/resume-task`` (harvest.py ``--md``) can attribute the export. Stdlib only so the skill
+``/flow-resume`` (harvest.py ``--md``) can attribute the export. Stdlib only so the skill
 can be copied to any user-level skills directory and run from any project.
 
 Stores (read-only):

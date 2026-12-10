@@ -97,5 +97,5 @@ soundness Noul), re-ask **once** with the new fact. Never act on an infeasible p
 ## Related
 
 - `use-jev`: thresholds, hard limits and provenance wording.
-- `flow-review`, `agent-flow:flow-reviewer`: acceptance reviews in agent-flow projects.
+- `task-review`, `agent-flow:flow-reviewer`: acceptance reviews in agent-flow projects.
 - `subagent-review`: external Codex, Gemini or swarm judges.

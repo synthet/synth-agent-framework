@@ -29,7 +29,7 @@
       "id": "near-miss-tickets",
       "prompt": "Import specs/ORDERS/tasks.md into the tracker.",
       "should_trigger": false,
-      "expected_behavior": "flow-plan (already-grounded T-n tasks)."
+      "expected_behavior": "task-plan (already-grounded T-n tasks)."
     }
   ]
 }
