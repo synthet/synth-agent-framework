@@ -92,6 +92,8 @@ See [commands-requiring-confirmation.md](../cli-tools-overview/references/comman
   terminals: follow [CLI resolution and host context](references/cli-resolution.md). Inspect
   shell overrides and installation ownership before reinstalling or proposing policy changes.
 - Docker not running: start Docker Desktop before compose commands.
+- Garbled output from native tools (`schtasks`, `taskkill`, `netsh`) on a non-English Windows console is the OEM code
+  page, such as 866 on a Russian system. Run `chcp.com 65001` in the same shell first, then re-run the command.
 - Windows PowerShell 5.1 started from a PowerShell 7 session (or an SSH shell that inherited one) keeps
   PS7's `PSModulePath`, so built-in cmdlets such as `Get-FileHash`, `Select-String` and
   `Get-ExecutionPolicy` fail with "the module could not be loaded". At the top of a 5.1 script, reset it:

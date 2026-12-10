@@ -16,6 +16,9 @@ risk_class: high
 ## 1. Write the run contract first
 This follows the synthet-code-framework `autonomous-run-contract`. State it to the user and get a yes:
 - **Scope:** tickets labelled `--label` (default `agent-ok`). Nothing else.
+- **Fresh scope:** before you add the label to a ticket or arm the loop, check that the work isn't already done or claimed on
+  another PC: open tracker-export PRs, and each peer's `git diff -- .agent-flow/tickets.jsonl` (cross-pc-ssh). Why: a PC's
+  tracker only learns about other PCs' work when their export lands, so a merged ticket can still show as `ready` here.
 - **Budget:** at most `--max` tickets (default 3). If the hooks are installed, the Stop hook also caps continuations.
 - **Stop conditions:**
   - the ready queue is empty,

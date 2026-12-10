@@ -44,6 +44,9 @@ repo-local skills.
 
 - Do not disable or weaken tests to go green.
 - Do not run workspace-wide test suites when a single crate or filter is enough.
+- After you restore or copy a source file back (`git checkout`, `git restore`, a copy that keeps the old mtime), Cargo can
+  reuse the stale build and the test runs old code. `touch` the file or run `cargo clean -p <crate>` before re-running.
+  A test that should fail on the old code proves the rebuild happened.
 - Format/clippy stay on the lint skill (`cargo fmt --check`, `cargo clippy`).
 
 ## Verification Checklist
