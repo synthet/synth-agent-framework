@@ -1240,6 +1240,10 @@
       "sha256": "d93a90deda1a459f4bd0344749ee6c4a532146f7f03820c7b29d02093960e24e",
       "canonical": ".cursor"
     },
+    "image-scoring-pipeline": {
+      "sha256": "f99d58a05508b823b268513b3190080cd682705bfd6ffa847cf895e06ee44cd2",
+      "canonical": ".cursor"
+    },
     "jev-mcp": {
       "sha256": "09dd44d77b6b9c2986dd7f8e0a08a9ad045ed70d00b8ac809f4a2546d24458f8",
       "canonical": ".claude"
