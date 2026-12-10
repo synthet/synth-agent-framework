@@ -29,7 +29,7 @@ Commands:
   verify                      running + installed copies vs the share's newest v<N>/SHA256SUMS; exit 1 on drift
 
 Share root: --root, env CROSS_PC_SHARE, ~/.config/cross-pc-mail.json {"root": "..."}, then common
-Resilio/Syncthing locations. Host id: --host, env CROSS_PC_HOST, then COMPUTERNAME/HOSTNAME lowercased.
+Synth Sync/Resilio/Syncthing locations. Host id: --host, env CROSS_PC_HOST, then COMPUTERNAME/HOSTNAME lowercased.
 """
 from __future__ import annotations
 
@@ -44,9 +44,9 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "4"  # equals the share's private/guides/cross-pc-messages/v<N>/; bump on any change
+VERSION = "5"  # equals the share's private/guides/cross-pc-sync/v<N>/; bump on any change
 SKILL_DIR = Path(__file__).resolve().parents[1]
-RELEASES = Path("private/guides/cross-pc-messages")  # relative to the share root
+RELEASES = Path("private/guides/cross-pc-sync")  # relative to the share root
 # Global skill trees, as installed by the framework's agent_setup.py.
 INSTALL_TREES = ("~/.claude/skills", "~/.agents/skills", "~/.gemini/config/skills", "~/.gemini/antigravity-cli/skills")
 PAIR = re.compile(r"^([a-z0-9][a-z0-9-]*?)-to-([a-z0-9][a-z0-9-]*)$")
@@ -72,7 +72,8 @@ PLACEHOLDERS = [
     ("placeholder", re.compile(r"<one sentence: why this message exists>|<what the receiver must not do")),
     ("empty-list-item", re.compile(r"^\s*(?:\d+\.|-)\s*$")),
 ]
-CANDIDATES = ("~/Resilio Sync", "C:/Resilio Sync", "D:/Resilio Sync", "~/Sync", "~/Syncthing")
+CANDIDATES = ("~/Synth Sync", "C:/Synth Sync", "D:/Synth Sync",
+              "~/Resilio Sync", "C:/Resilio Sync", "D:/Resilio Sync", "~/Sync", "~/Syncthing")
 CONFIG = Path("~/.config/cross-pc-mail.json")
 
 SECRET_PATTERNS = [
@@ -150,7 +151,7 @@ def find_host(arg: str | None, known: dict[str, str]) -> str:
     want = raw.strip().lower()
     if want in known:
         return want
-    for hid, machine in known.items():  # match the Machine column, e.g. "STRIX (desktop, ...)"
+    for hid, machine in known.items():  # match the Machine column, e.g. "HOST-B (desktop, ...)"
         if machine.lower().split(" (")[0].strip() == want:
             return hid
     sys.exit(f"Host {raw!r} is not in the share's host table {sorted(known)}. Pass --host or set CROSS_PC_HOST.")
@@ -269,7 +270,7 @@ def cmd_whoami(args) -> int:
     if args.json:
         print(json.dumps(out, indent=1))
     else:
-        print(f"cross_pc_mail v{VERSION} sha256 {out['sha256'][:12]}")
+        print(f"cross_pc_sync v{VERSION} sha256 {out['sha256'][:12]}")
         print(f"share: {out['root']}\nhost:  {out['host']} {out['machine']}")
         for k in out["peers"]:
             print(f"  {k}: out {c['outgoing'].get(k, '-')}\n  {'':{len(k)}}  in  {c['incoming'].get(k, '-')}")
@@ -467,6 +468,8 @@ def cmd_new(args) -> int:
     c = context(args)
     if not TOPIC.match(args.topic):
         sys.exit("Topic must be lowercase words joined by hyphens, e.g. gpu-runner-setup.")
+    if re.search(r"\d{4}-\d{2}-\d{2}$", args.topic):  # a dated topic gets a second date and splits the thread
+        sys.exit("Leave the date out of --topic: new appends it (--date, default today).")
     box = outbox(c, args.to)
     name = f"{args.topic}-{args.date or dt.date.today().isoformat()}"
     target = box / (f"{name}.md" if args.note else name)

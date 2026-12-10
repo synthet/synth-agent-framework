@@ -1,6 +1,6 @@
 ---
 name: cross-pc-ssh
-description: "Use when an agent must look at or work in the same repository on another paired Windows PC over SSH: check the peer's checkout (branch, uncommitted changes, a file, a folder listing), compare it with this one, or run a headless Claude Code or Codex agent in the peer's checkout (read-only by default). Also for 'check the project on <host>', 'what does the other PC have in this repo', 'run an agent on the neighbour PC'. Finds the peer checkout by repository identity, so different drive letters or root folders don't matter. Not for messages or handoffs between PCs (cross-pc-messages, agent-mailbox), setting up SSH keys, or work outside the current repository."
+description: "Use when an agent must look at or work in the same repository on another paired Windows PC over SSH: check the peer's checkout (branch, uncommitted changes, a file, a folder listing), compare it with this one, or run a headless Claude Code or Codex agent in the peer's checkout (read-only by default). Also for 'check the project on <host>', 'what does the other PC have in this repo', 'run an agent on the neighbour PC'. Finds the peer checkout by repository identity, so different drive letters or root folders don't matter. Not for messages or handoffs between PCs (cross-pc-sync, agent-mailbox), setting up SSH keys, or work outside the current repository."
 capability: "Resolves the peer's checkout of the current repo by root commit and normalized origin, re-verifies it on the peer before every command, and runs read-only status, ls, cat (secret-looking files refused) and allowlisted git there, or a headless claude -p (Read/Grep/Glob only, no MCP) or codex exec (read-only sandbox) unless --allow-edits."
 side_effect_level: remote_write
 approval_required: true
@@ -83,11 +83,11 @@ alone, and the guard then accepts exactly the boundary commits recorded when it 
   go-ahead for the task.
 - Don't widen the scope: no `--path` to another repository, no raw `ssh <alias> <command>` for things the
   helper refuses, no edits to the peer's ssh, firewall or agent configuration.
-- Durable requests and results between the PCs go through `cross-pc-messages` or `agent-mailbox`, not
+- Durable requests and results between the PCs go through `cross-pc-sync` or `agent-mailbox`, not
   through files written into the peer checkout.
 
 Windows OpenSSH details (cmd.exe default shell, encoded PowerShell, stdin and long-running processes):
-[`../cross-pc-messages/references/remote-ops.md`](../cross-pc-messages/references/remote-ops.md). Before you
+[`../cross-pc-sync/references/remote-ops.md`](../cross-pc-sync/references/remote-ops.md). Before you
 change the helper's remote scripts, read [`references/remote-powershell.md`](references/remote-powershell.md):
 Unicode quotes, PowerShell 5.1 argument passing, and launching CLIs as applications.
 

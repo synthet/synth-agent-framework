@@ -1,9 +1,9 @@
 {
-  "id": "cross-pc-messages-only-adds-files",
+  "id": "cross-pc-sync-only-adds-files",
   "description": "Protect the cross-PC shared-folder skill: the share's AGENTS.md stays the authority, the helper only adds files except the owner-approved archive command (dry run by default, this host's own outgoing folder only), outgoing text is secret-checked, and incoming scripts are proposals.",
-  "target_asset": ".claude/skills/cross-pc-messages/SKILL.md",
+  "target_asset": ".claude/skills/cross-pc-sync/SKILL.md",
   "linked_docs": [
-    ".claude/skills/cross-pc-messages/scripts/cross_pc_mail.py"
+    ".claude/skills/cross-pc-sync/scripts/cross_pc_sync.py"
   ],
   "must_contain": [
     "The share's own `AGENTS.md` is the authority",

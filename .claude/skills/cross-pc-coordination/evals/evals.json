@@ -29,7 +29,7 @@
       "id": "near-miss-handoff-note",
       "prompt": "Leave a handoff note for the agent on the laptop about tomorrow's work.",
       "should_trigger": false,
-      "expected_behavior": "cross-pc-messages instead"
+      "expected_behavior": "cross-pc-sync instead"
     },
     {
       "id": "near-miss-single-mail",

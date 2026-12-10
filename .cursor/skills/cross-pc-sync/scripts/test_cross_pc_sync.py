@@ -1,4 +1,4 @@
-"""Tests for cross_pc_mail.py. No network; each test builds a throwaway share under tmp_path."""
+"""Tests for cross_pc_sync.py. No network; each test builds a throwaway share under tmp_path."""
 from __future__ import annotations
 
 import importlib.util
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-_spec = importlib.util.spec_from_file_location("cross_pc_mail", Path(__file__).with_name("cross_pc_mail.py"))
+_spec = importlib.util.spec_from_file_location("cross_pc_sync", Path(__file__).with_name("cross_pc_sync.py"))
 mail = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mail)
 
@@ -45,18 +45,18 @@ def test_whoami_resolves_host_and_folders(share, capsys):
 
 
 def test_manifest_and_verify_detect_drift(share, tmp_path, monkeypatch, capsys):
-    skill = tmp_path / "src" / "cross-pc-messages"
+    skill = tmp_path / "src" / "cross-pc-sync"
     (skill / "scripts").mkdir(parents=True)
     (skill / "SKILL.md").write_text("skill\n", encoding="utf-8")
-    (skill / "scripts" / "cross_pc_mail.py").write_text("print(1)\n", encoding="utf-8")
-    installed = tmp_path / "home" / "skills" / "cross-pc-messages"
+    (skill / "scripts" / "cross_pc_sync.py").write_text("print(1)\n", encoding="utf-8")
+    installed = tmp_path / "home" / "skills" / "cross-pc-sync"
     (installed / "scripts").mkdir(parents=True)
     # The installer rewrites Markdown (e.g. appends a line to SKILL.md); scripts are copied as-is.
     (installed / "SKILL.md").write_text("skill\nResolve helper paths from this skill directory.\n", encoding="utf-8")
-    (installed / "scripts" / "cross_pc_mail.py").write_text("print(1)\n", encoding="utf-8")
+    (installed / "scripts" / "cross_pc_sync.py").write_text("print(1)\n", encoding="utf-8")
     monkeypatch.setattr(mail, "SKILL_DIR", skill)
     monkeypatch.setattr(mail, "INSTALL_TREES", (str(tmp_path / "home" / "skills"),))
-    release = share / "private" / "guides" / "cross-pc-messages" / f"v{mail.VERSION}"
+    release = share / "private" / "guides" / "cross-pc-sync" / f"v{mail.VERSION}"
     release.mkdir(parents=True)
     with pytest.raises(SystemExit):
         mail.main(["verify"])  # no manifest yet
@@ -65,18 +65,18 @@ def test_manifest_and_verify_detect_drift(share, tmp_path, monkeypatch, capsys):
     assert mail.main(["verify"]) == 0
     out = capsys.readouterr().out
     assert f"same v{mail.VERSION} (non-Markdown files)  source" in out and f"same v{mail.VERSION}  {installed}" in out
-    (installed / "scripts" / "cross_pc_mail.py").write_text("print(2)\n", encoding="utf-8")
+    (installed / "scripts" / "cross_pc_sync.py").write_text("print(2)\n", encoding="utf-8")
     assert mail.main(["verify"]) == 1
-    assert f"DRIFT v{mail.VERSION}  {installed}  scripts/cross_pc_mail.py" in capsys.readouterr().out
+    assert f"DRIFT v{mail.VERSION}  {installed}  scripts/cross_pc_sync.py" in capsys.readouterr().out
 
 
 def test_verify_ignores_line_endings_but_not_content(share, tmp_path, monkeypatch, capsys):
     """One PC installs from an LF tree, the other from a CRLF (autocrlf) checkout of the same commit."""
-    files = {"SKILL.md": b"skill\nline two\n", "scripts/cross_pc_mail.py": b"print(1)\nprint(2)\n",
+    files = {"SKILL.md": b"skill\nline two\n", "scripts/cross_pc_sync.py": b"print(1)\nprint(2)\n",
              "assets/logo.bin": b"\x00\r\n\x01"}  # binary: hashed as-is
     trees = {}
     for name, eol in (("lf", b"\n"), ("crlf", b"\r\n")):
-        d = tmp_path / name / "skills" / "cross-pc-messages"
+        d = tmp_path / name / "skills" / "cross-pc-sync"
         for rel, data in files.items():
             (d / rel).parent.mkdir(parents=True, exist_ok=True)
             (d / rel).write_bytes(data if rel.endswith(".bin") else data.replace(b"\n", eol))
@@ -87,12 +87,12 @@ def test_verify_ignores_line_endings_but_not_content(share, tmp_path, monkeypatc
     crlf_sums = capsys.readouterr().out
     assert mail.main(["manifest", str(trees["lf"])]) == 0
     assert capsys.readouterr().out == crlf_sums  # same manifest from either checkout
-    release = share / "private" / "guides" / "cross-pc-messages" / f"v{mail.VERSION}"
+    release = share / "private" / "guides" / "cross-pc-sync" / f"v{mail.VERSION}"
     release.mkdir(parents=True)
     (release / "SHA256SUMS").write_text(crlf_sums, encoding="utf-8")
     assert mail.main(["verify"]) == 0
     assert capsys.readouterr().out.count(f"same v{mail.VERSION}") == 2
-    (trees["crlf"] / "scripts" / "cross_pc_mail.py").write_bytes(b"print(1)\r\nprint(3)\r\n")
+    (trees["crlf"] / "scripts" / "cross_pc_sync.py").write_bytes(b"print(1)\r\nprint(3)\r\n")
     assert mail.main(["verify"]) == 1
     assert "DRIFT" in capsys.readouterr().out
 
@@ -202,6 +202,18 @@ def test_new_from_file_is_atomic_and_checked(share, tmp_path, capsys):
     draft.write_text("# hi\n- **Purpose:** say hello\n1. Reply with pong.\n", encoding="utf-8")
     assert mail.main(["new", "--to", "beta", "--topic", "hello", "--date", "2026-11-18", "--from-file", str(draft)]) == 0
     assert "pong" in (share / "alpha-to-beta" / "hello-2026-11-18" / "README.md").read_text(encoding="utf-8")
+
+
+def test_synth_sync_locations_are_tried_before_resilio():
+    names = [c.split("/")[-1] for c in mail.CANDIDATES]
+    assert names.index("Synth Sync") < names.index("Resilio Sync")
+
+
+def test_new_refuses_a_topic_that_ends_in_a_date(share):
+    # new appends the date, so "sync-2026-12-08" would become "sync-2026-12-08-<today>" and split the thread.
+    with pytest.raises(SystemExit, match="Leave the date out"):
+        mail.main(["new", "--to", "beta", "--topic", "hello-2026-11-17", "--date", "2026-11-18", "--print"])
+    assert not list((share / "alpha-to-beta").iterdir())
 
 
 def test_new_print_survives_a_cp1252_console(share):

@@ -1,6 +1,6 @@
 ---
-name: cross-pc-messages
-description: "Use when agents on two or more PCs talk through a shared synced folder (Resilio Sync, Syncthing, OneDrive, an SMB share) with one-way <from>-to-<to> message folders: sending a request or handoff to another PC, replying, checking whose turn it is, or waiting for and monitoring the other PC's answer. Also use for 'message the agent on <host>', 'ask the other machine', 'check the Resilio folder', 'monitor resilio'. Not for Slack/email/GitHub messages, or for live agent-mail chat unless files or a durable record are involved."
+name: cross-pc-sync
+description: "Use when agents on two or more PCs talk through a shared synced folder (Synth Sync, Resilio Sync, Syncthing, OneDrive, an SMB share) with one-way <from>-to-<to> message folders: sending a request or handoff to another PC, replying, checking whose turn it is, or waiting for and monitoring the other PC's answer. Also use for 'message the agent on <host>', 'ask the other machine', 'check the Resilio folder', 'monitor resilio'. Not for Slack/email/GitHub messages, or for live agent-mail chat unless files or a durable record are involved."
 capability: "Resolves the share and this host, lists threads per peer with whose turn it is (including cross-topic replies, fyi notes and done threads), sends checked drafts atomically, creates canonically named follow-ups and done markers with the standard header, lints the share layout read-only, waits for new incoming files (one-shot or streaming), scans outgoing text for secrets and unfilled placeholders, and verifies every PC runs the same release. Only adds files, except archive: a dry run by default that moves only this host's own finished threads into the private archive with a manifest."
 side_effect_level: remote_write
 approval_required: false
@@ -16,14 +16,14 @@ A synced folder is a slow but durable channel between PCs: every file you add ap
 This skill adds the routine and a helper. Read that file first, every session.
 
 ```bash
-M="<this skill's directory>/scripts/cross_pc_mail.py"   # e.g. under ~/.claude/skills or ~/.agents/skills
+M="<this skill's directory>/scripts/cross_pc_sync.py"   # e.g. under ~/.claude/skills or ~/.agents/skills
 python $M whoami            # share root, this host id, peers, incoming/outgoing folders
 python $M status            # threads changed in 14 days: "your turn" / "waiting on <peer>" (--since 0 = all)
 python $M lint --mine       # read-only: names, big files, stray entries in your own folders (no --mine: whole share)
 ```
 
 The share root comes from `--root`, then `CROSS_PC_SHARE`, then `~/.config/cross-pc-mail.json`
-(`{"root": "..."}`), then the common Resilio/Syncthing locations. The host id comes from `--host`, then
+(`{"root": "..."}`), then the common Synth Sync/Resilio/Syncthing locations. The host id comes from `--host`, then
 `CROSS_PC_HOST`, then `COMPUTERNAME`, matched against the share's host table. If either fails, say so and ask.
 Don't guess a folder.
 
@@ -84,7 +84,8 @@ Lifecycle: **open → done → archived.**
 Draft locally, then send in one step. A file created in the share syncs at once, so a half-filled template
 reaches the other PC before you finish it.
 
-1. `python $M new --to <peer> --topic <lowercase-hyphen-topic> --print > draft.md` prints the header
+1. `python $M new --to <peer> --topic <lowercase-hyphen-topic> --print > draft.md` (no date in the topic:
+   `new` appends it and refuses a topic that ends in one) prints the header
    template (From / For / Purpose / Reply in / Don't). Write the draft in your scratch space:
    - what is already done, with evidence (commit, file counts, hashes, exact errors);
    - numbered asks, each one answerable;
@@ -158,7 +159,7 @@ topics.
 ## Same version on every PC
 
 Every PC runs the same release. The source is this skill in the framework repo. A release is a merged
-commit, and the share holds its manifest at `private/guides/cross-pc-messages/v<N>/SHA256SUMS` (with
+commit, and the share holds its manifest at `private/guides/cross-pc-sync/v<N>/SHA256SUMS` (with
 `RELEASE.md`). `VERSION` in the script equals `<N>`, and a published `v<N>/` is never edited.
 
 - `python $M whoami --json` reports `version` and the script's `sha256`.

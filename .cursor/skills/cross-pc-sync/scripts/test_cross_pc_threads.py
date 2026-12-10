@@ -1,4 +1,4 @@
-"""v3 thread protocol tests for cross_pc_mail.py: naming grammar, lint, close and archive.
+"""v3 thread protocol tests for cross_pc_sync.py: naming grammar, lint, close and archive.
 
 Stdlib unittest only (run: python -I -m unittest discover -s <scripts dir> -p "test_cross_pc_threads.py").
 Each test builds a throwaway share in a temp folder with synthetic hosts alpha and beta.
@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_spec = importlib.util.spec_from_file_location("cross_pc_mail_v3", Path(__file__).with_name("cross_pc_mail.py"))
+_spec = importlib.util.spec_from_file_location("cross_pc_sync_v3", Path(__file__).with_name("cross_pc_sync.py"))
 mail = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mail)
 

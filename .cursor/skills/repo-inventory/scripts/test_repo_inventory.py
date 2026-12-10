@@ -80,6 +80,13 @@ def run_main(argv) -> tuple[int, str, str]:
 
 # ---------------------------------------------------------------- pure logic
 
+class ShareCandidates(unittest.TestCase):
+    def test_synth_sync_locations_are_tried_before_resilio(self):
+        # setUpModule blanks ri.CANDIDATES to keep the real share out; check the module's own list.
+        names = [c.split("/")[-1] for c in _saved_attrs["CANDIDATES"]]
+        self.assertLess(names.index("Synth Sync"), names.index("Resilio Sync"))
+
+
 class RemoteKeys(unittest.TestCase):
     def test_https_ssh_and_scp_forms_agree(self):
         forms = ["https://github.com/Acme/Widget.git", "https://github.com/acme/widget",
