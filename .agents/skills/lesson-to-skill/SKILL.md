@@ -106,5 +106,6 @@ Ship generated mirrors with the canonical source.
 
 - [`skill-authoring`](../skill-authoring/SKILL.md) — how to write the asset well
 - [`/mine`](../../commands/mine.md) — same output, external source
+- [`retro`](../retro/SKILL.md) — finds lessons across several sessions and hands them here
 - [`agent-memory`](../agent-memory/SKILL.md) — where non-durable session signals go
 - [`karpathy-guidelines`](../karpathy-guidelines/SKILL.md) — keep the resulting diff surgical

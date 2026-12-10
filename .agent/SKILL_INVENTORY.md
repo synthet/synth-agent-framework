@@ -1,6 +1,6 @@
 # Skill inventory — ${PROJECT_NAME}
 
-**Last reviewed:** 2026-11-29. Companion to [SKILL_CHANGE_AST10_REVIEW.md](SKILL_CHANGE_AST10_REVIEW.md)
+**Last reviewed:** 2026-12-09. Companion to [SKILL_CHANGE_AST10_REVIEW.md](SKILL_CHANGE_AST10_REVIEW.md)
 and [SKILL_COMPILATION.md](SKILL_COMPILATION.md).
 Update this file (new row or **Last reviewed** date) in the same PR as any skill change.
 
@@ -33,6 +33,7 @@ commands or edit code/config as part of its procedure.
 | export-chat | Export the Cursor agent transcript to Markdown or the clipboard, like Claude Code `/export` | L2 | 2026-10-01 |
 | karpathy-guidelines | Deliberate coding checklist: assumptions, simplicity, surgical diffs, verifiable goals | L2 | 2026-07-14 |
 | lesson-to-skill | Turn session corrections, mistakes, and repetitions into enriched or new agent assets | L2 | 2026-07-25 |
+| retro | Consolidate several sessions (this conversation, exported transcripts, peer notes, trackers) into one retro: lessons, decisions, action items by owner, tasks, open questions, themes. Re-checks each open item against live state, writes one document, files deduped backlog tickets with no machine detail, hands lessons to lesson-to-skill. No helper script | L2 | 2026-12-09 |
 | elaborate-spec | Ground an external spec or roadmap in the repo: prior-work search, area explorers, first-hand verification, per-item specs, tasks, checker (`scripts/spec_checks.py`) and a T-n agent-flow import table | L2 | 2026-11-27 |
 | mcp-server-design | Design MCP servers with safe transport, discoverable tools, pagination, and validation | L1 | 2026-07-14 |
 | synthet-repos | Map a task to the public synthet repository that owns it | L1 | 2026-11-07 |

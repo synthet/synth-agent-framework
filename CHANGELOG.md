@@ -8,6 +8,12 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `retro` skill: consolidates this conversation, exported transcripts, peer notes and trackers into one
+  retrospective: lessons with routes, decisions, action items by owner, tasks, open questions and recurring
+  themes. Every open item is re-checked against live state first (open, resolved, superseded or
+  unverified). It writes one document, files new work as deduped backlog tickets that carry no machine
+  names or paths, and hands lessons to `lesson-to-skill`. Large transcripts go to one Explore subagent
+  each, with a fixed extraction brief.
 - `/fast-forward` skill (user-typed only): levels the default branch with `origin` and lands the intended
   tracked changes through a small PR. It fetches, fast-forwards with `--ff-only`, commits explicitly staged
   paths on a branch, pushes without `-u`, and merges pinned to the full SHA under the same all-green gate as

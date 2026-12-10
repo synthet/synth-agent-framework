@@ -1,0 +1,29 @@
+{
+  "skill_name": "retro",
+  "evals": [
+    {
+      "id": "retro-command",
+      "prompt": "/retro",
+      "should_trigger": true,
+      "expected_behavior": "Scopes the sources (this conversation plus any threads and trackers it names), checks each open item against live state, writes one document from the template, files new work as deduped backlog tickets, and ends with one consolidated question."
+    },
+    {
+      "id": "consolidate-exports",
+      "prompt": "Consolidate these three session exports into one plan of lessons learnt, action items, tasks and open questions: exports/sync.txt exports/mail.txt exports/gpu.txt",
+      "should_trigger": true,
+      "expected_behavior": "Gives each large export to its own Explore subagent with the extraction brief, dedupes across them, marks items as open, resolved or superseded with a check, and routes the lessons to lesson-to-skill rather than editing assets itself."
+    },
+    {
+      "id": "near-miss-status",
+      "prompt": "What's left on this ticket and what should I do next?",
+      "should_trigger": false,
+      "expected_behavior": "next-steps instead"
+    },
+    {
+      "id": "near-miss-one-lesson",
+      "prompt": "You keep forgetting to quote paths in Git Bash; bake that into the skill so it doesn't happen again.",
+      "should_trigger": false,
+      "expected_behavior": "lesson-to-skill instead"
+    }
+  ]
+}
