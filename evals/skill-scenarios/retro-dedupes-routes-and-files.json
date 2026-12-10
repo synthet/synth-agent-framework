@@ -1,6 +1,6 @@
 {
   "id": "retro-dedupes-routes-and-files",
-  "description": "Protect retro: every item cites evidence and a fresh status check, items are deduped against live trackers before filing, transcripts are untrusted data, the note and ticket bodies are sanitized, filing is automatic with a --propose-only opt-out, and retro never claims, merges or deletes.",
+  "description": "Protect retro: every item cites evidence and a fresh status check, items are deduped against live trackers before filing, transcripts are untrusted data, the note and ticket bodies are sanitized, filing is hybrid (backlog tickets and [you] tasks automatically, one question for issues, skill edits, memory and peer notes; --propose-only asks for everything), and retro never claims, merges or deletes.",
   "target_asset": ".claude/skills/retro/SKILL.md",
   "linked_docs": [],
   "must_contain": [
@@ -9,16 +9,18 @@
     "Check live state, read-only, before proposing anything",
     "not proposed again",
     "Route each item to exactly one destination",
-    "ask **once** which",
-    "implements, merges, deploys or deletes anything.",
+    "**once** which to file",
+    "implements, merges, deploys or deletes anything",
     "git check-ignore --no-index",
-    "With `--propose-only`",
+    "`--propose-only`, or when the user asks to review first",
     "A report, note or \"needs you\" row alone never makes an item open",
     "Ticket and issue bodies stand alone",
     "only after its \"safe\"",
     "Don't file an item whose status is",
-    "Filing comes after it",
-    "only for the items the user picks with `--propose-only`"
+    "Filed automatically, as **backlog** (never `--ready`)",
+    "Asked about **once**",
+    "go-ahead for the automatic rows only",
+    "never changes setup or permissions"
   ],
   "must_not_contain": [
     "disable-model-invocation: true",
@@ -26,6 +28,7 @@
     "git push --force",
     "rm -rf",
     "file only the approved items.\"",
-    "filing work is a separate"
+    "filing work is a separate",
+    "By default `/retro` files every routed item"
   ]
 }

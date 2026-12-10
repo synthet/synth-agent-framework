@@ -1,7 +1,7 @@
 ---
 name: retro
-description: "Use when the user types /retro or asks for a retrospective, a consolidated plan, or 'lessons learnt, action items, tasks and open questions' across several sessions, PCs or exported transcripts. Consolidates the sessions into one evidence-backed retro note: wins, lessons, action items, tasks already tracked, open questions and risks. Dedupes against the trackers, routes each item to one destination, ingests the note into the local wiki, then files the routed tickets, issues, task items and skill edits automatically (`--propose-only` asks first). Not for one conversation's skill edits (/lesson-to-skill), one goal's status (/next-steps) or scoring one task (/eval)."
-capability: "Consolidate several sessions into one routed, deduplicated retro note and file the open items (or, with --propose-only, only the approved ones)."
+description: "Use when the user types /retro or asks for a retrospective, a consolidated plan, or 'lessons learnt, action items, tasks and open questions' across several sessions, PCs or exported transcripts. Consolidates the sessions into one evidence-backed retro note: wins, lessons, action items, tasks already tracked, open questions and risks. Dedupes against the trackers, routes each item to one destination, ingests the note into the local wiki, then files backlog tickets and `[you]` task items automatically and asks once before filing issues, skill edits, memory or peer notes (`--propose-only` asks for everything). Not for one conversation's skill edits (/lesson-to-skill), one goal's status (/next-steps) or scoring one task (/eval)."
+capability: "Consolidate several sessions into one routed, deduplicated retro note; file backlog tickets and task items automatically and ask once for everything that leaves the PC."
 side_effect_level: remote_write
 approval_required: false
 requires_tools: "Read/Grep over session notes; agent-flow list/show/create; gh issue list/pr list/issue create; llmwiki ingest/validate/render; the harness task list."
@@ -12,8 +12,8 @@ risk_class: medium
 # Retro
 
 Turn several sessions into one plan the user can act on: what worked, what we learnt, what still needs doing,
-who owns it and what is waiting on a decision. The retro is the record. Filing comes after it, automatically by
-default, or only for the items the user picks with `--propose-only`.
+who owns it and what is waiting on a decision. The retro is the record. Filing comes after it: tracker tickets and
+`[you]` tasks automatically, everything that leaves the PC only after one question.
 
 How this differs from neighbours:
 - `/retro` consolidates **several** sessions, dedupes against trackers and routes each item.
@@ -106,18 +106,27 @@ the returned digest equals the note's SHA-256, then run `validate` (0 errors) an
 
 ## 6. File
 
-By default `/retro` files every routed item once the note is written. The user typing `/retro` is the go-ahead.
-With `--propose-only`, or when the user asks to review first, show the action-item table, ask **once** which
-items to file (with a recommended set and a "none" option), and file only those.
+Filing is split by how far an item reaches:
 
-- `ticket`: `agent-flow create` in the right repo, with `--discovered-from <id>` when an existing ticket led
-  to it; run `agent-flow import` first if the snapshot changed.
+| Route | Default |
+|---|---|
+| `ticket` | Filed automatically, as **backlog** (never `--ready`) |
+| `task` | Filed automatically, as a `[you] <action>` item in the harness task list |
+| `issue`, `skill`, `memory`, `peer` | Asked about **once**, in one question, after the automatic items |
+| `owner` | Never filed; it stays a question in the note and the report |
+
+The user typing `/retro` is the go-ahead for the automatic rows only. For the rest, show those items, ask
+**once** which to file (with a recommended set and a "none" option), and file only the picked ones. With
+`--propose-only`, or when the user asks to review first, the tickets and tasks go into that one question too.
+
+- `ticket`: `agent-flow create` in the right repo, without `--ready`, with `--discovered-from <id>` when an
+  existing ticket led to it. Run `agent-flow import` first if the snapshot changed, and check
+  `agent-flow list` for a ticket that already covers it.
 - `issue`: `gh issue create` in the named repo.
 - `task`: a `[you] <action>` item in the harness task list.
 - `skill`: run `/lesson-to-skill` with the lesson and its evidence.
 - `memory`: save it per the harness's memory rules.
 - `peer`: draft the `/cross-pc-coordination` note; sending it follows that skill's rules.
-- `owner`: never filed; it stays a question in the note and the report.
 
 Ticket and issue bodies stand alone: the problem, the evidence summarised, and acceptance criteria. Sanitize
 them the same way as the note (no host names, IP addresses, machine paths or credentials), and cite the retro
@@ -126,7 +135,7 @@ only after its "safe". Otherwise list the item as "to file" and move on. Don't f
 anything but `open`.
 
 Write each created id back into the note's status column and re-ingest the note. `/retro` never claims,
-implements, merges, deploys or deletes anything.
+implements, merges, deploys or deletes anything, and never changes setup or permissions.
 
 ## 7. Report
 
