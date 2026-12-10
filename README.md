@@ -122,3 +122,11 @@ Dev dependencies: `pip install -r requirements-dev.txt`.
 - A `cookiecutter` wrapper or GitHub "template repository" publishing.
 - Language-specific test/lint runner skills (each project supplies its own).
 - Auto-generating the MCP tool inventory (the marker convention ships; the generator does not).
+
+## License
+
+Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
+
+Two skills, `accidental-data-loss-prevention` and `managing-python-dependencies`, are adapted from
+[GoogleCloudPlatform/data-agent-kit-plugin](https://github.com/GoogleCloudPlatform/data-agent-kit-plugin)
+and stay under the Apache License 2.0 only.
