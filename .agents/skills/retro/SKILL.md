@@ -1,11 +1,11 @@
 ---
 name: retro
 description: "Use when the user types /retro or asks for a retrospective, a consolidated plan, or 'lessons learnt, action items, tasks and open questions' across several sessions, PCs or exported transcripts. Consolidates the sessions into one evidence-backed retro note: wins, lessons, action items, tasks already tracked, open questions and risks. Dedupes against the trackers, routes each item to one destination, ingests the note into the local wiki, then files backlog tickets and `[you]` task items automatically and asks once before filing issues, skill edits, memory or peer notes (`--propose-only` asks for everything). Not for one conversation's skill edits (/lesson-to-skill), one goal's status (/next-steps) or scoring one task (/eval)."
-capability: "Consolidate several sessions into one routed, deduplicated retro note; file backlog tickets and task items automatically and ask once for everything that leaves the PC."
+capability: "Consolidate several sessions into one routed, deduplicated retro note; file backlog tickets and [you] task items automatically and ask once before filing issues, skill edits, memory or peer notes."
 side_effect_level: remote_write
 approval_required: false
 requires_tools: "Read/Grep over session notes; agent-flow list/show/create; gh issue list/pr list/issue create; llmwiki ingest/validate/render; the harness task list."
-output_schema: "Retro note (Sources, Wins, Lessons learnt, Action items table, Tasks already tracked, Open questions and decisions, Risks, Dropped), its wiki source id, a per-route count table, and the ids it filed (or, with --propose-only, one question)."
+output_schema: "Retro note (Sources, Wins, Lessons learnt, Action items table, Tasks already tracked, Open questions and decisions, Risks, Dropped), its wiki source id, a per-route count table, the ids it filed automatically, and one question for the issue, skill, memory and peer items (with --propose-only, for every item)."
 risk_class: medium
 ---
 
@@ -13,7 +13,7 @@ risk_class: medium
 
 Turn several sessions into one plan the user can act on: what worked, what we learnt, what still needs doing,
 who owns it and what is waiting on a decision. The retro is the record. Filing comes after it: tracker tickets and
-`[you]` tasks automatically, everything that leaves the PC only after one question.
+`[you]` tasks automatically; issues, skill edits, memory and peer notes only after one question.
 
 How this differs from neighbours:
 - `/retro` consolidates **several** sessions, dedupes against trackers and routes each item.
@@ -115,7 +115,7 @@ Filing is split by how far an item reaches:
 | `issue`, `skill`, `memory`, `peer` | Asked about **once**, in one question, after the automatic items |
 | `owner` | Never filed; it stays a question in the note and the report |
 
-The user typing `/retro` is the go-ahead for the automatic rows only. For the rest, show those items, ask
+`owner` items are never filed. The user typing `/retro` is the go-ahead for the automatic rows only. For the rest, show those items, ask
 **once** which to file (with a recommended set and a "none" option), and file only the picked ones. With
 `--propose-only`, or when the user asks to review first, the tickets and tasks go into that one question too.
 
@@ -146,9 +146,10 @@ implements, merges, deploys or deletes anything, and never changes setup or perm
 |---|---|---|
 | ticket | 4 | scf-ab123, scf-cd456 |
 | task | 2 | [you] items added |
-| owner | 2 | questions for you |
+| issue, skill, memory, peer | 3 | asked once: issue #812 filed, 1 skill edit sent to /lesson-to-skill, 1 declined |
+| owner | 2 | never filed; questions for you |
 
-**Waiting on you:** <one line per owner decision>
+**Waiting on you:** <the one filing question, if still open; one line per owner decision>
 ```
 
 Keep the report short; the note holds the detail.

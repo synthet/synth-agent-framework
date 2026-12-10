@@ -20,7 +20,12 @@
     "Filed automatically, as **backlog** (never `--ready`)",
     "Asked about **once**",
     "go-ahead for the automatic rows only",
-    "never changes setup or permissions"
+    "never changes setup or permissions",
+    "| `task` | Filed automatically",
+    "| `issue`, `skill`, `memory`, `peer` | Asked about **once**",
+    "`owner` items are never filed.",
+    "the tickets and tasks go into that one question too",
+    "issues, skill edits, memory and peer notes only after one question"
   ],
   "must_not_contain": [
     "disable-model-invocation: true",
@@ -29,6 +34,8 @@
     "rm -rf",
     "file only the approved items.\"",
     "filing work is a separate",
-    "By default `/retro` files every routed item"
+    "By default `/retro` files every routed item",
+    "everything that leaves the PC",
+    "(or, with --propose-only, one question)"
   ]
 }
