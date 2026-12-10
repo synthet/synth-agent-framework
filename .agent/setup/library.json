@@ -505,6 +505,13 @@
       "projects": []
     },
     {
+      "id": "retro",
+      "source": ".claude/skills/retro",
+      "pack": "global",
+      "global": true,
+      "projects": []
+    },
+    {
       "id": "build",
       "source": ".claude/skills/build",
       "pack": "global",
