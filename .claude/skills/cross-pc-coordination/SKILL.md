@@ -105,6 +105,10 @@ files doesn't restart a running tray or daemon, so the old build keeps running b
 - **Folder not syncing** (your file never shows in the peer's reply, or `*.!sync` partials stay): ask over
   agent-mail whether the peer sees the path. Don't move the share.
 - **SSH unreachable:** ownership and state come from the peer's own notes. Say they are unverified.
+- **A link dropped:** before you diagnose the network or a stuck process, check whether either PC slept. Look for sleep
+  and wake events in the Windows System log (`Get-WinEvent -FilterHashtable @{LogName='System';
+  ProviderName='Microsoft-Windows-Kernel-Power','Microsoft-Windows-Power-Troubleshooter'} -MaxEvents 20`). A drop that
+  matches a sleep window and reconnects after wake isn't a bug.
 - **Everything down:** stop and tell the owner which checks failed. Don't guess what the peer is doing.
 
 ## Gates
