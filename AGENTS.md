@@ -127,6 +127,7 @@ that was not obvious from the error message. Keep entries short: date, symptom, 
 | 2026-10-11 | Sync drift appeared after tests | Imported skill helpers created interpreter caches | Exclude `__pycache__`, `.pyc` and `.pyo` from mirrors and comparisons |
 | 2026-10-24 | Claude Code UserPromptSubmit hook timed out after 3s | `pwsh` + Python startup on Windows takes 2.5-3.5s under system load | Raised hook timeouts to 15s in `~/.claude/settings.json` and `install_config.py` |
 | 2026-10-24 | Antigravity PreToolUse hook failed with exit status 1 | GUI desktop process environment lacks terminal PATH containing `uv` | Invoke `.venv\Scripts\python.exe` directly rather than bare `uv run` in hook specs |
+| 2026-12-08 | `python -m pytest` fails: no module named pytest | No global dev dependencies and no project venv on the PC | Run `uv run --no-project --with-requirements requirements-dev.txt python -m pytest tests -q` |
 
 ## AI workspace assets
 
