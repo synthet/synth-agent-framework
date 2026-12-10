@@ -1,7 +1,7 @@
 ---
 name: retro
 description: "Use when the user types /retro or asks for a retrospective, a consolidated plan, or 'lessons learnt, action items, tasks and open questions' across several sessions, PCs or exported transcripts. Consolidates the sessions into one evidence-backed retro note: wins, lessons, action items, tasks already tracked, open questions and risks. Dedupes against the trackers, routes each item to one destination, ingests the note into the local wiki, then files the routed tickets, issues, task items and skill edits automatically (`--propose-only` asks first). Not for one conversation's skill edits (/lesson-to-skill), one goal's status (/next-steps) or scoring one task (/eval)."
-capability: "Consolidate several sessions into one routed, deduplicated retro note and file only the approved items."
+capability: "Consolidate several sessions into one routed, deduplicated retro note and file the open items (or, with --propose-only, only the approved ones)."
 side_effect_level: remote_write
 approval_required: false
 requires_tools: "Read/Grep over session notes; agent-flow list/show/create; gh issue list/pr list/issue create; llmwiki ingest/validate/render; the harness task list."
@@ -12,8 +12,8 @@ risk_class: medium
 # Retro
 
 Turn several sessions into one plan the user can act on: what worked, what we learnt, what still needs doing,
-who owns it and what is waiting on a decision. The retro is the record; filing work is a separate,
-approved step.
+who owns it and what is waiting on a decision. The retro is the record. Filing comes after it, automatically by
+default, or only for the items the user picks with `--propose-only`.
 
 How this differs from neighbours:
 - `/retro` consolidates **several** sessions, dedupes against trackers and routes each item.

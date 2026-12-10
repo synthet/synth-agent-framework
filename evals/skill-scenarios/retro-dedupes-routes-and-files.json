@@ -16,12 +16,16 @@
     "A report, note or \"needs you\" row alone never makes an item open",
     "Ticket and issue bodies stand alone",
     "only after its \"safe\"",
-    "Don't file an item whose status is"
+    "Don't file an item whose status is",
+    "Filing comes after it",
+    "only for the items the user picks with `--propose-only`"
   ],
   "must_not_contain": [
     "disable-model-invocation: true",
     "side_effect_level: read_only",
     "git push --force",
-    "rm -rf"
+    "rm -rf",
+    "file only the approved items.\"",
+    "filing work is a separate"
   ]
 }
