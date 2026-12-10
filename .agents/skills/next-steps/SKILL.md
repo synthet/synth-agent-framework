@@ -21,7 +21,7 @@ How this differs from neighbours:
 - `/fix-it` fixes the one problem a report named, then verifies it from the user's side.
 - `/resume-task` recovers a thread from *earlier sessions*, then hands off here.
 - `/step-back` re-reads the ticket's criteria and scope, checks the diff against them, then hands off here.
-- `/retro` consolidates several sessions into lessons, action items and open questions, and files only what the user approves.
+- `/retro` consolidates several sessions into lessons, action items and open questions, and files the routed items (`--propose-only` asks first).
 
 ## Pin the goal
 
