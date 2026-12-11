@@ -2,7 +2,8 @@
 """Write Claude and Cursor plugin manifests that point at the existing trees.
 
 ``.claude/`` remains the source of truth for skills, commands, agents, and rules.
-This script does not copy those files. Claude loads ``.claude`` by its default
+This script does not copy those files. The ``flow`` plugin's skills are generated
+from ``.claude/skills/flow-*`` by ``sync_assistant_trees.py``. Claude loads ``.claude`` by its default
 layout. Cursor loads ``.cursor`` and sets ``mcpServers`` so a local
 ``.cursor/mcp.json`` is not packaged with the plugin.
 """
@@ -21,6 +22,11 @@ DESCRIPTION = (
     "from the synthet code framework."
 )
 REPOSITORY = "https://github.com/synthet/synthet-code-framework"
+FLOW = "flow"
+FLOW_DESCRIPTION = (
+    "Stateless conversation loop: status, next, plan, loop, go, check, fix, "
+    "retro and resume, from the conversation alone."
+)
 
 
 def version(root: Path) -> str:
@@ -38,6 +44,12 @@ def documents(root: Path) -> dict[str, dict]:
         "repository": REPOSITORY,
         "keywords": ["sdlc", "skills", "agents"],
     }
+    flow_plugin = {
+        **claude_plugin,
+        "name": FLOW,
+        "description": FLOW_DESCRIPTION,
+        "keywords": ["workflow", "status", "plan", "retro"],
+    }
     cursor_plugin = {
         **claude_plugin,
         "mcpServers": {},
@@ -51,7 +63,12 @@ def documents(root: Path) -> dict[str, dict]:
                 "name": NAME,
                 "source": "./.claude",
                 "description": DESCRIPTION,
-            }
+            },
+            {
+                "name": FLOW,
+                "source": "./plugins/flow",
+                "description": FLOW_DESCRIPTION,
+            },
         ],
     }
     cursor_market = {
@@ -69,6 +86,7 @@ def documents(root: Path) -> dict[str, dict]:
     return {
         ".claude/.claude-plugin/plugin.json": claude_plugin,
         ".cursor/.cursor-plugin/plugin.json": cursor_plugin,
+        "plugins/flow/.claude-plugin/plugin.json": flow_plugin,
         ".claude-plugin/marketplace.json": claude_market,
         ".cursor-plugin/marketplace.json": cursor_market,
     }

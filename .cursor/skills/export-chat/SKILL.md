@@ -1,6 +1,6 @@
 ---
 name: export-chat
-description: Use when the user types /export or /export-chat, or asks to export, save, dump, copy, or share the current chat, conversation, or agent transcript as a file or to the clipboard. Renders Claude Code, Codex, Cursor, Google Antigravity and Grok transcripts (user/assistant text plus full tool-call inputs) to Markdown that /resume-task can read back. Also use to export an earlier chat by id.
+description: Use when the user types /export or /export-chat, or asks to export, save, dump, copy, or share the current chat, conversation, or agent transcript as a file or to the clipboard. Renders Claude Code, Codex, Cursor, Google Antigravity and Grok transcripts (user/assistant text plus full tool-call inputs) to Markdown that /flow-resume can read back. Also use to export an earlier chat by id.
 capability: "Export a Claude Code, Codex, Cursor, Antigravity or Grok chat transcript for the current workspace to a Markdown file or the clipboard."
 side_effect_level: local_write
 approval_required: false
@@ -50,7 +50,7 @@ Other flags:
 - `--raw` keeps injected wrapper tags (`<system_reminder>`, `<user_info>`, `<ADDITIONAL_METADATA>`, …). By default only the user's own text (`<user_query>`, `<USER_REQUEST>`) is kept.
 - `--<harness>-home` overrides a store root.
 
-## Output format (read by /resume-task)
+## Output format (read by /flow-resume)
 
 ```
 # Chat export
@@ -64,7 +64,7 @@ Other flags:
 ## User / ## Assistant sections, **Tool: <name>** + fenced input, --- between turns
 ```
 
-`/resume-task` reads these files with `--md`. It attributes them to the harness, takes the project from
+`/flow-resume` reads these files with `--md`. It attributes them to the harness, takes the project from
 `Workspace`, rebuilds the resume command and records files from edit-tool inputs.
 
 ## LLM judgment slots

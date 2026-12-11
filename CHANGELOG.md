@@ -6,6 +6,26 @@ All notable changes to this framework are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: the conversation-loop skills are one family, `flow-<verb>`, and also ship as the Claude Code
+  plugin `flow` (`/flow:<verb>`).** They keep no state and work from the conversation, earlier transcripts
+  and the task list. Renamed: `next-steps` → `flow-status`, `step-by-step` → `flow-loop`, `step-back` →
+  `flow-check`, `go` → `flow-go`, `fix-it` → `flow-fix`, `retro` → `flow-retro`, `resume-task` →
+  `flow-resume`. New: `flow-next` (do one step, verify, stop) and `flow-plan` (write the plan into the task
+  list, no execution). `flow-retro` gains a this-conversation scope that lists open questions, gaps and
+  action items and asks before filing anything. The old names are removed, not aliased.
+- **Breaking: the agent-flow skill copies are now `task-<verb>`**, matching agent-flow's plugin rename to
+  `task` (`/task:<verb>`): `flow-next`, `flow-work`, `flow-plan`, `flow-status`, `flow-loop`, `flow-review`,
+  `flow-land` and `flow-complete` become `task-*`, refreshed from agent-flow, plus `task-triage` and
+  `task-request-review`.
+- `sync_assistant_trees.py` generates `plugins/flow/skills/<verb>` from `.claude/skills/flow-*` (bare
+  names, `/flow:<verb>` links) and checks it with `--check`. `build_plugin_manifests.py` writes the `flow`
+  plugin manifest and lists it in the marketplace.
+- `agent_setup.py`: a library entry with `plugin` set is not installed into `~/.claude/skills`, and an
+  earlier copy there is pruned, so Claude doesn't list a plugin skill twice. Old ids stay in the library as
+  `pack: retired`, `global: false` entries, so installs remove the old copies.
+
 ### Added
 
 - `/fast-forward` skill (user-typed only): levels the default branch with `origin` and lands the intended
