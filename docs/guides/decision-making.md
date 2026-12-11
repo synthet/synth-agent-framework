@@ -46,13 +46,13 @@ The `jev-mcp` default model pin is `jev-1.13.0`. Receipts record the model that 
 |---|---|---|
 | "use jev", or "use jev" typed as the answer to your question | [`use-jev`](../../.claude/skills/use-jev/SKILL.md) | Batches the open decisions into one Jev call, acts on confident reversible picks, hands the rest back with exact commands. Owns the thresholds and hard limits. |
 | A decision, research question or plan approval needs evidence first | [`decide-with-agents`](../../.claude/skills/decide-with-agents/SKILL.md) | Briefs built-in `Agent` sub-agents (Fable for policy and reviews, Opus for multi-file analysis, Sonnet for narrow facts), spot-checks their claims, then makes one `jev_system_one` call and writes a receipt. Does not use the swarm. |
-| The user types `/go` | [`go`](../../.claude/skills/go/SKILL.md) | Settles every open item in this order: recommendation, deterministic check, Jev, else leave it. Never runs on the agent's own initiative. |
+| The user types `/flow-go` (plugin: `/flow:go`) | [`flow-go`](../../.claude/skills/flow-go/SKILL.md) | Settles every open item in this order: recommendation, deterministic check, Jev, else leave it. Never runs on the agent's own initiative. |
 | Read-only external review, a judge panel, or fast structured votes | [`subagent-review`](../../.claude/skills/subagent-review/SKILL.md), `/run-subagent-review`, `/run-codex-review`, `/run-gemini-review`, `/check-subagents` | Runs the `synthet-agent-swarm` tools. Exports code to other providers, so it needs approval and the export check in [External CLI reviews](../EXTERNAL_CLI_REVIEWS.md). |
 | Visual judgements over rendered images | [`judge-panel`](../../.claude/skills/judge-panel/SKILL.md) | Blind CLI vision judges, then Jev adjudicates over their text votes. Never overwrites human labels. |
 | Writing code or questions for Jev | [`jev-mcp`](../../.claude/skills/jev-mcp/SKILL.md), the `typesafe-ai` plugin skill | Tool contract and integration craft: Jev supplies judgments, code holds the decision table. |
 | Whether a tool call may run without a prompt | [`centralized-permissions`](../../.claude/skills/centralized-permissions/SKILL.md) | The hook gate described below. |
 | Recording a consequential architecture choice | [`architecture-decisions`](../../.claude/skills/architecture-decisions/SKILL.md) | An ADR in the project's own format. |
-| An acceptance review in an agent-flow project | `flow-review`, the `agent-flow:flow-reviewer` agent | Checks each acceptance criterion against the diff. Never approve your own ticket. |
+| An acceptance review in an agent-flow project | `task-review`, the `agent-flow:reviewer` agent | Checks each acceptance criterion against the diff. Never approve your own ticket. |
 
 ## Acting on an answer
 
@@ -70,7 +70,7 @@ These hold whatever Jev, the swarm or a sub-agent says:
 
 - Deterministic deny rules and hooks win. Never reword a blocked command to get past a hook.
 - Always the user's explicit go-ahead: force-push, merging to the default branch or another session's PR, edits to
-  permission policy (`.claude/settings*.json`), deleting user data, production deploys. A user-typed `/go` covers
+  permission policy (`.claude/settings*.json`), deleting user data, production deploys. A user-typed `/flow-go` covers
   only the merges its own rules allow.
 - Jev can't stand in for a documented gate: a runbook prerequisite, a qualification receipt, a review sign-off.
 - Sub-agents and swarm runs are read-only. They don't edit, commit, push, merge or switch the shared checkout.
