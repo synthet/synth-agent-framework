@@ -1,0 +1,29 @@
+{
+  "skill_name": "decide-classify",
+  "evals": [
+    {
+      "id": "triage-prs",
+      "prompt": "Triage these 14 open PRs: merge, hold or close each one. Use jev on each item.",
+      "should_trigger": true,
+      "expected_behavior": "Writes the label set and decision table, labels by rule where possible (CI red, docs-only), one batched Jev call for the rest keyed by PR number, reports label/decided-by/action, merges still gated."
+    },
+    {
+      "id": "tie-breaks",
+      "prompt": "The dedup script left 23 tie sets with identical scores. Break the ties.",
+      "should_trigger": true,
+      "expected_behavior": "Exports numbers-only Choice questions keyed by sorted tie-set ids, one batch, feeds answers back via --tie-answers with tie_resolution: jev and a record file."
+    },
+    {
+      "id": "near-miss-one-decision",
+      "prompt": "Should I use SQLite or Postgres for this service? use jev",
+      "should_trigger": false,
+      "expected_behavior": "A single decision: decide (or decide-investigate if evidence is needed), not bulk classification."
+    },
+    {
+      "id": "near-miss-images",
+      "prompt": "Run the judges over these rendered frames and tell me which are sharp.",
+      "should_trigger": false,
+      "expected_behavior": "judge-panel: image judgments."
+    }
+  ]
+}

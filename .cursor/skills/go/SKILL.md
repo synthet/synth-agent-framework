@@ -42,7 +42,7 @@ Settle each item in this order, and record which rule settled it:
 1. **Recommendation:** an option marked "Recommended", or a clear "I'd do X" shown to the user.
 2. **Deterministic check:** a test, hash, diff or status that answers the question.
 3. **Jev:** put everything left into **one** batched call, using the thresholds and the single re-ask
-   from the `use-jev` skill.
+   from the `decide` skill.
 4. **Still undecided:** leave the item and report it. Don't guess.
 
 The user's own choices outrank all of these. If the user reversed something, it stays reversed, even

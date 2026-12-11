@@ -589,18 +589,48 @@
       "projects": []
     },
     {
-      "id": "use-jev",
-      "source": ".claude/skills/use-jev",
+      "id": "decide",
+      "source": ".claude/skills/decide",
       "pack": "global",
       "global": true,
       "projects": []
     },
     {
-      "id": "decide-with-agents",
-      "source": ".claude/skills/decide-with-agents",
+      "id": "decide-classify",
+      "source": ".claude/skills/decide-classify",
       "pack": "global",
       "global": true,
       "projects": []
+    },
+    {
+      "id": "decide-investigate",
+      "source": ".claude/skills/decide-investigate",
+      "pack": "global",
+      "global": true,
+      "projects": []
+    },
+    {
+      "id": "decide-review",
+      "source": ".claude/skills/decide-review",
+      "pack": "global",
+      "global": true,
+      "projects": []
+    },
+    {
+      "id": "use-jev",
+      "source": ".claude/skills/decide",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "decide"
+    },
+    {
+      "id": "decide-with-agents",
+      "source": ".claude/skills/decide-investigate",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "decide-investigate"
     },
     {
       "id": "agent-flow",

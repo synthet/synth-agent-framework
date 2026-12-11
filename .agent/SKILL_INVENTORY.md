@@ -44,8 +44,10 @@ commands or edit code/config as part of its procedure.
 | test-driven-development | Red-green-refactor workflow for behavior changes with practical test seams | L2 | 2026-11-29 |
 | rust-testing | Cargo/nextest unit tests beside modules | L2 | 2026-08-14 |
 | threat-modeling-agentic-tools | Threat-model MCP/tool abuse and injection | L1 | 2026-07-01 |
-| use-jev | Delegate pending decisions, blocked steps and triage items to Jev in one batched call; act on confident low-risk picks, hand back the rest | L2 | 2026-11-09 |
-| decide-with-agents | Settle decisions, research questions and plan approvals: sub-agents chosen by task complexity (Fable, Opus, Sonnet), checking their claims, a final Jev call and a provenance receipt | L2 | 2026-11-19 |
+| decide | Entry point of the decide family: frame open decisions, settle facts by check, route, one batched Jev call, act on confident reversible picks, hand back the rest; owns thresholds, hard limits and receipts (`scripts/decision_tool.py`). Replaces `use-jev` | L2 | 2026-12-11 |
+| decide-classify | Label, triage, route, rank or tie-break many items: rules first, one batched Jev call for the rest, actions from a decision table | L2 | 2026-12-11 |
+| decide-investigate | Settle decisions by investigation: complexity-matched read-only sub-agents (Fable, Opus, Sonnet) with a typed recommendation, checked claims, final Jev call through `decide`. Replaces `decide-with-agents` | L2 | 2026-12-11 |
+| decide-review | Approve, reject or escalate a plan, PR, ticket, spec or design: deterministic gates, independent typed reviewer verdict, spot-checked evidence, rule-based aggregation, Jev for the residual judgment | L2 | 2026-12-11 |
 | go | Finish every open item: take recommendations, settle the rest with Jev, execute in order, report once. User-typed only | L2 | 2026-11-03 |
 | build | Build the current project for this OS with its own procedure (recipe, release script, documented command, else the ecosystem default) and check each artifact by running it. Never installs | L2 | 2026-11-21 |
 | deploy | Install a fresh build on this machine only: the project procedure first, else a per-user install folder with a backup, PATH-folder tools, and shortcuts with new icon names; stops on running or locked targets; reads everything back. User-typed only | L2 | 2026-11-27 |

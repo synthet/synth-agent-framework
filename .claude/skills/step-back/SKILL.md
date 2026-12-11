@@ -102,7 +102,7 @@ Every agent-flow write follows the `agent-flow` skill's rules. In particular, pa
 as `human:<user>`.
 
 Settle open choices the user would otherwise be asked about the way the project decides them, such as
-`use-jev`. Questions only the user can answer stay theirs.
+`decide`. Questions only the user can answer stay theirs.
 
 ## 5. Re-plan
 

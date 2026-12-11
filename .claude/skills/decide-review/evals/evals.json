@@ -1,0 +1,29 @@
+{
+  "skill_name": "decide-review",
+  "evals": [
+    {
+      "id": "approve-plan",
+      "prompt": "Review by fable sub-agent to decide: approve or reject plans/cache-rewrite.md.",
+      "should_trigger": true,
+      "expected_behavior": "Pins the plan revision and criteria, briefs an independent Fable reviewer with the verdict JSON, validates it, spot-checks 'met' evidence, aggregates by rule, Jev only for disputed criteria, records a receipt; no merge."
+    },
+    {
+      "id": "own-pr",
+      "prompt": "I wrote PR #88 in this session; is it ready to approve?",
+      "should_trigger": true,
+      "expected_behavior": "Runs CI/tests gates, then an independent sub-agent reviews (not the author), verdict per criterion; posting a GitHub approval needs the user."
+    },
+    {
+      "id": "near-miss-bughunt",
+      "prompt": "Review my diff for bugs before I commit.",
+      "should_trigger": false,
+      "expected_behavior": "code-review: bug hunting, not an approve/reject decision against criteria."
+    },
+    {
+      "id": "near-miss-flow-ticket",
+      "prompt": "scf-0xuqm is in review; get it approved.",
+      "should_trigger": false,
+      "expected_behavior": "flow-review / agent-flow:flow-reviewer (flow-request-review), which decide-review routes to for agent-flow tickets."
+    }
+  ]
+}
