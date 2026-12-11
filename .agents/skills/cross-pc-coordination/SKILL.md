@@ -1,10 +1,10 @@
 ---
 name: cross-pc-coordination
-description: "Use when the current work spans, or may collide with, agents on other paired PCs: before starting work another PC may already be doing, to see what every PC is working on right now, to split or hand off work between PCs, to keep peers posted while you work, or to deliver a result (a skill, a build, a fix) to another PC and confirm it landed there. Also for 'coordinate with the other PCs', 'what is <host> doing', 'sync up with <host>', 'tell every PC', 'split this work with <host>', 'deliver this to <host> as well'. Runs agent-mailbox, cross-pc-sync and cross-pc-ssh together (repo-inventory for many repos). Not for one plain message (agent-mailbox, cross-pc-sync), reading one file or branch on a peer (cross-pc-ssh), sessions on this PC (session-messages), automatic answers to peer mail (mail-dispatch), or SSH or pairing setup."
+description: "Use when the current work spans, or may collide with, agents on other paired PCs: before starting work another PC may already be doing, to see what every PC is working on right now, to split or hand off work between PCs, to keep peers posted while you work, or to deliver a result (a skill, a build, a fix) to another PC and confirm it landed there. Also for 'coordinate with the other PCs', 'what is <host> doing', 'sync up with <host>', 'tell every PC', 'split this work with <host>', 'deliver this to <host> as well'. Runs cross-pc-message, cross-pc-sync and cross-pc-ssh together (repo-inventory for many repos). Not for one plain message (cross-pc-message, cross-pc-sync), reading one file or branch on a peer (cross-pc-ssh), sessions on this PC (session-messages), automatic answers to peer mail (mail-dispatch), or SSH or pairing setup."
 capability: "Snapshots every reachable peer over all channels at once (agent-mail inbox and queue, shared-folder threads with whose turn it is, the peer checkout's branch, status and uncommitted tracker claims over SSH), decides ownership from the tracker and open threads, announces work with a durable shared-folder note plus an agent-mail ping carrying only its path, falls back when a channel is down, routes deliveries through each PC's own reviewed install, and confirms the result read-only before calling it delivered."
 side_effect_level: remote_write
 approval_required: false
-requires_tools: "The agent-mailbox, cross-pc-sync and cross-pc-ssh skills with their prerequisites (agent-mail MCP or CLI, the synced share and python 3.9+, key-based ssh by alias); agent-flow or the project's backlog provider for ownership; repo-inventory only for multi-repo drift."
+requires_tools: "The cross-pc-message, cross-pc-sync and cross-pc-ssh skills with their prerequisites (agent-mail MCP or CLI, the synced share and python 3.9+, key-based ssh by alias); agent-flow or the project's backlog provider for ownership; repo-inventory only for multi-repo drift."
 output_schema: "A per-PC table (channels up or down, branch and ticket, open threads and whose turn, claims), the ownership decision with its evidence, what was sent where (thread path, message id), what is pending on whom, and for a delivery the read-only check that proves it landed or the step still owed."
 risk_class: medium
 ---
@@ -19,7 +19,7 @@ its helper; this file only says which one to use and when.
 |---|---|---|---|
 | Tracker | Ownership: who has the work | the project has `.agent-flow/` or a backlog provider | agent-flow, backlog-queue |
 | Shared folder | Durable requests, handoffs, packages, results, the record | `cross_pc_sync.py whoami` names this host | cross-pc-sync |
-| agent-mail | Quick pings and questions while both agents run; points at folder paths | `queue_status` shows `mailer_running: true` and the peer is in `list_agents` | agent-mailbox |
+| agent-mail | Quick pings and questions while both agents run; points at folder paths | `queue_status` shows `mailer_running: true` and the peer is in `list_agents` | cross-pc-message |
 | SSH | Read the peer's checkout of this repo; a read-only agent there | `ssh -n -o BatchMode=yes <alias> hostname` answers | cross-pc-ssh |
 | Repo snapshots | Drift across every repo, not just this one | snapshots in the share | repo-inventory |
 

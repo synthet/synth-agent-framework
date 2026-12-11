@@ -1,6 +1,6 @@
 ---
 name: mail-dispatch
-description: "Use when the owner asks to set up, check, stop or debug automatic handling of peer mail in the Rust agent-mail, which the agent-mail-tray consumer does: typed answers, headless read-only runs that reply, the dispatch on/off switch, the policy.json dispatch, workspaces and default_workspace sections, the ledger and the dashboard's Runs tab. Explains its gates, loop guards, cost caps and privacy trade-off. Not for reading or sending mail yourself (agent-mailbox)."
+description: "Use when the owner asks to set up, check, stop or debug automatic handling of peer mail in the Rust agent-mail, which the agent-mail-tray consumer does: typed answers, headless read-only runs that reply, the dispatch on/off switch, the policy.json dispatch, workspaces and default_workspace sections, the ledger and the dashboard's Runs tab. Explains its gates, loop guards, cost caps and privacy trade-off. Not for reading or sending mail yourself (cross-pc-message)."
 capability: "Explains and operates the Rust agent-mail tray consumer: turns dispatch on or off and edits its policy.json sections only when the owner asks (diff first, policy check after), reads ledger.jsonl and the run records, and explains the gate order, loop guards, run limits, costs and what message text leaves the PC."
 side_effect_level: local_write
 approval_required: true

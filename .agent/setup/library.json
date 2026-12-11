@@ -547,8 +547,8 @@
       "projects": []
     },
     {
-      "id": "agent-mailbox",
-      "source": ".claude/skills/agent-mailbox",
+      "id": "cross-pc-message",
+      "source": ".claude/skills/cross-pc-message",
       "pack": "global",
       "global": true,
       "projects": []
