@@ -105,6 +105,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `cross-pc-ssh`: parallel runs no longer crash in the location cache. Each process writes its own temp file,
+  and a failed cache write no longer fails the command. The skill now says why an agent on the peer can't fetch
+  (expired claude login, codex `workspace-write` without network). `cross-pc-coordination` gives a one-call
+  SSH script for fast-forwarding a peer's repos when the owner asks, since each ssh call is its own prompt.
 - Python project starter: the seeded `project-ci.yml` now sets up Python 3.11 and installs ruff and pytest
   before linting (the first run used to fail with `ruff: command not found`), and lints only `src` and
   `tests` instead of the copied agent scaffolding. Other stacks' workflows are unchanged.
