@@ -92,8 +92,8 @@ def test_ask_before_a_trailing_local_command_stays_unanswered():
 
 
 def test_skill_commands_that_share_a_prefix_still_count_as_asks():
-    s = _session(('assistant', 'Done.'), ('user', '/flow-resume'))
-    assert [c['text'] for c in harvest.extract(s) if c['kind'] == 'unanswered-ask'] == ['/flow-resume']
+    s = _session(('assistant', 'Done.'), ('user', '/status-report'))
+    assert [c['text'] for c in harvest.extract(s) if c['kind'] == 'unanswered-ask'] == ['/status-report']
 
 
 def _claude_jsonl(tmp_path, rows):
