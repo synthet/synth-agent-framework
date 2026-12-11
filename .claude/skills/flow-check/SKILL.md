@@ -93,13 +93,13 @@ promises in the handoff notes or the conversation that no change fulfils.
 |---|---|
 | Unmet or unverified criterion in scope | Action item: the change or the check that closes it |
 | Drift that reverts cleanly | Action item to revert or split it out. Never revert on your own |
-| Worthwhile work outside the ticket | Tracked project: `agent-flow create "<title>" --discovered-from <id> --body "<what/where/why>"`. Otherwise an action item |
+| Worthwhile work outside the ticket | An action item. In a tracked project it recommends `agent-flow create "<title>" --discovered-from <id>`; don't file it from here |
 | Criterion that is wrong, ambiguous or untestable | **Needs you**: propose the rewrite. Never weaken an AC silently |
 | Progress stopped by something outside your control | Recommend `agent-flow block <id> --reason … --until …`; state the unblock condition |
 
-Every agent-flow write follows the `agent-flow` skill's rules. In particular, pass
-`--actor <harness>:<short-id>` to the CLI when no hook sets `AGENT_FLOW_ACTOR`, so the ticket isn't filed
-as `human:<user>`.
+`flow-check` reads the tracker but doesn't write to it. A command it recommends follows the `agent-flow`
+skill's rules: pass `--actor <harness>:<short-id>` when no hook sets `AGENT_FLOW_ACTOR`, so the write isn't
+recorded as `human:<user>`.
 
 Settle open choices the user would otherwise be asked about the way the project decides them, such as
 `use-jev`. Questions only the user can answer stay theirs.

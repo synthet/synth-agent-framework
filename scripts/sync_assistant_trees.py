@@ -146,6 +146,11 @@ def _flow_plugin_expected() -> dict[str, bytes]:
     return expected
 
 
+def _ships_flow_plugin() -> bool:
+    """Only the framework ships the plugin; seeded projects don't grow plugins/."""
+    return (ROOT / "plugins" / "flow" / ".claude-plugin" / "plugin.json").is_file()
+
+
 def _sync_flow_plugin(check: bool = False) -> list[str]:
     expected = _flow_plugin_expected()
     if not check:
@@ -217,7 +222,8 @@ def sync(
             changes.extend(_diff_tree(CLAUDE / "skills", CODEX_SKILLS, ".agents/skills"))
             changes.extend(_diff_codex_agents())
             changes.extend(_sync_antigravity(check=True))
-            changes.extend(_sync_flow_plugin(check=True))
+            if _ships_flow_plugin():
+                changes.extend(_sync_flow_plugin(check=True))
         if changes:
             print("OUT OF SYNC:")
             for change in changes:
@@ -232,8 +238,9 @@ def sync(
         print("synced agents -> .codex/agents")
         _sync_antigravity()
         print("synced rules and agents -> .agents/{rules,agents}")
-        _sync_flow_plugin()
-        print("synced flow-* skills -> plugins/flow/skills")
+        if _ships_flow_plugin():
+            _sync_flow_plugin()
+            print("synced flow-* skills -> plugins/flow/skills")
     return 0
 
 

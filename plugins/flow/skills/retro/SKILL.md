@@ -1,7 +1,7 @@
 ---
 name: retro
-description: "Use when the user types /flow:retro, asks for a retro of this conversation (open questions, gaps, missing items, action items), or asks for a retrospective, a consolidated plan, or 'lessons learnt, action items, tasks and open questions' across several sessions, PCs or exported transcripts. Consolidates the sessions into one evidence-backed retro note: wins, lessons, action items, tasks already tracked, open questions and risks. Dedupes against the trackers, routes each item to one destination, ingests the note into the local wiki, then files backlog tickets and `[you]` task items automatically and asks once before filing issues, skill edits, memory or peer notes (`--propose-only` asks for everything). Not for one conversation's skill edits (/lesson-to-skill), one goal's status (/flow:status) or scoring one task (/eval)."
-capability: "Consolidate several sessions into one routed, deduplicated retro note; file backlog tickets and [you] task items automatically and ask once before filing issues, skill edits, memory or peer notes."
+description: "Use when the user types /flow:retro, asks for a retro of this conversation (open questions, gaps, missing items, action items), or asks for a retrospective, a consolidated plan, or 'lessons learnt, action items, tasks and open questions' across several sessions, PCs or exported transcripts. A bare /flow:retro reviews this conversation and files nothing until the user picks items. Named sessions, exports or 'since the last retro' consolidate them into one evidence-backed retro note: wins, lessons, action items, tasks already tracked, open questions and risks. Dedupes against the trackers, routes each item to one destination, ingests the note into the local wiki, then files backlog tickets and `[you]` task items automatically and asks once before filing issues, skill edits, memory or peer notes (`--propose-only` asks for everything). Not for one conversation's skill edits (/lesson-to-skill), one goal's status (/flow:status) or scoring one task (/eval)."
+capability: "List this conversation's open questions, gaps and action items and file only what the user picks; or consolidate several sessions into one routed, deduplicated retro note and file backlog tickets and [you] task items automatically and ask once before filing issues, skill edits, memory or peer notes."
 side_effect_level: remote_write
 approval_required: false
 requires_tools: "Read/Grep over session notes; agent-flow list/show/create; gh issue list/pr list/issue create; llmwiki ingest/validate/render; the harness task list."
@@ -16,7 +16,7 @@ who owns it and what is waiting on a decision. The retro is the record. Filing c
 `[you]` tasks automatically; issues, skill edits, memory and peer notes only after one question.
 
 How this differs from neighbours:
-- `/flow:retro` consolidates **several** sessions, dedupes against trackers and routes each item.
+- `/flow:retro` lists what this conversation left open, or consolidates **several** sessions, dedupes against trackers and routes each item.
 - `/lesson-to-skill` turns **this** conversation's lessons into asset edits. `/flow:retro` hands skill items to it.
 - `/flow:status` reports one goal's status and one next step.
 - `/eval` scores one finished task.
@@ -24,13 +24,14 @@ How this differs from neighbours:
 
 ## 1. Scope
 
-**This conversation only.** When the user asks about this conversation, or types `/flow:retro` with no
-sessions named and there are no session notes since the last retro, review this conversation alone. Read
-it from start to end and list what is still open: questions nobody answered, gaps between what was asked
-and what was done, items mentioned and never done, unverified claims, and action items. Route each one as
-in step 4, but don't file anything yourself: show the list and ask once which items to file.
+**This conversation (the default).** A bare `/flow:retro`, or a retro the user asks for about this
+conversation, reviews this conversation alone. Read it from start to end and list what is still open:
+questions nobody answered, gaps between what was asked and what was done, items mentioned and never done,
+unverified claims, and action items. Dedupe and route each one as in steps 3 and 4, then show the list and
+ask **once** which items to file. File only those; write and ingest a retro note only if the user asks.
 
-Otherwise, use the sessions the user names. With none named, use:
+**Several sessions.** When the user names sessions or exports, or asks for everything since the last retro,
+use:
 - this conversation;
 - session notes written since the last retro (the wiki's `notes/_local/session-archives/<project>/` and the
   previous `notes/_local/retros/` note, under the wiki root the user names or `LLMWIKI_ROOT`);

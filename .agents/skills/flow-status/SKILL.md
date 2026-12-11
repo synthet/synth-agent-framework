@@ -104,8 +104,8 @@ instead of starting over.
   `A1. [ ] <action> (owner)`, and tick the items you finished. `/flow-loop` reads the latest checklist,
   and the next `/flow-status` carries it forward with the same numbers.
 
-In a repo with `.agent-flow/`, an item that is new work outside the current ticket is also filed as a
-ticket (see the `agent-flow` skill); the action item then names the ticket id.
+In a repo with `.agent-flow/`, an item that is new work outside the current ticket stays an action item
+that recommends filing it (`agent-flow create`, or the `task-plan` skill). Don't file it from here.
 
 For a standalone status request, stop after the report. During a run the user already authorised, answer
 briefly and carry on with it. A request to carry out the remaining work goes to `flow-loop`.

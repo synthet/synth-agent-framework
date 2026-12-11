@@ -47,8 +47,8 @@ Keep it to the steps the goal needs. Don't add speculative work. If a step needs
 Update, don't duplicate: match existing items by title, keep their status, drop items the user dropped,
 and add only new steps. Without a task list, print a numbered `A1. [ ] <action> (owner)` checklist.
 
-In a project with `.agent-flow/`, a step that is new work outside the current ticket is filed as a ticket
-(see the `agent-flow` skill); the step names the ticket id.
+In a project with `.agent-flow/`, don't file tickets from here: a step that is new work outside the current
+ticket becomes a step that recommends `task:plan` or `agent-flow create`.
 
 ## 4. Show it
 
