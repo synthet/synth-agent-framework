@@ -140,6 +140,29 @@ def test_ci_workflows_included_by_default(tmp_path: Path) -> None:
     assert "github/codeql-action/init" in codeql
 
 
+def test_python_project_ci_installs_its_tools_and_lints_project_code(tmp_path: Path) -> None:
+    project_ci = (run_bootstrap(tmp_path, "python") / ".github" / "workflows" / "project-ci.yml").read_text(encoding="utf-8")
+    assert "actions/setup-python@" in project_ci
+    assert "pip install ruff pytest" in project_ci
+    assert "ruff check src tests" in project_ci
+    assert "ruff check ." not in project_ci  # would lint the copied agent scaffolding
+    assert project_ci.index("pip install ruff pytest") < project_ci.index("ruff check src tests")
+
+
+def test_non_python_project_ci_has_no_python_setup(tmp_path: Path) -> None:
+    project_ci = (run_bootstrap(tmp_path, "node") / ".github" / "workflows" / "project-ci.yml").read_text(encoding="utf-8")
+    assert "setup-python" not in project_ci
+    assert "${" not in project_ci
+
+
+def test_unfilled_project_ci_template_keeps_the_setup_slot_in_a_comment() -> None:
+    # The project template ships this file unfilled until init_project.py runs; a bare
+    # ${CI_SETUP} line inside steps: is invalid YAML, so GitHub would reject the workflow.
+    template = (bootstrap.FRAMEWORK_ROOT / ".github-template" / "workflows" / "project-ci.yml").read_text(encoding="utf-8")
+    slot = next(line for line in template.splitlines() if "${CI_SETUP}" in line)
+    assert slot.lstrip().startswith("#")
+
+
 def test_ci_workflows_can_be_intentionally_skipped(tmp_path: Path) -> None:
     target = run_bootstrap(tmp_path, "python", ["--no-include-ci"])
 

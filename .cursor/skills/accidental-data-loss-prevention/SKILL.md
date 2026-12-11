@@ -15,6 +15,8 @@ metadata:
 
 # Accidental Data Loss Prevention
 
+> Adapted from [GoogleCloudPlatform/data-agent-kit-plugin](https://github.com/GoogleCloudPlatform/data-agent-kit-plugin), Apache License 2.0. Changed here: the description was rewritten and contract metadata was added to the frontmatter.
+
 > [!CAUTION]
 >
 > **STOP AND VERIFY**: Before running any command or tool that results in

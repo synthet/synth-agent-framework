@@ -35,7 +35,7 @@
       "id": "near-miss-single-mail",
       "prompt": "Reply to the last agent-mail message from the desktop.",
       "should_trigger": false,
-      "expected_behavior": "agent-mailbox instead"
+      "expected_behavior": "cross-pc-message instead"
     },
     {
       "id": "near-miss-peer-file",

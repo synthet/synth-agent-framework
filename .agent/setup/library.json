@@ -505,6 +505,13 @@
       "projects": []
     },
     {
+      "id": "retro",
+      "source": ".claude/skills/retro",
+      "pack": "global",
+      "global": true,
+      "projects": []
+    },
+    {
       "id": "build",
       "source": ".claude/skills/build",
       "pack": "global",
@@ -540,8 +547,8 @@
       "projects": []
     },
     {
-      "id": "agent-mailbox",
-      "source": ".claude/skills/agent-mailbox",
+      "id": "cross-pc-message",
+      "source": ".claude/skills/cross-pc-message",
       "pack": "global",
       "global": true,
       "projects": []
@@ -1238,6 +1245,10 @@
     },
     "image-scoring-model": {
       "sha256": "d93a90deda1a459f4bd0344749ee6c4a532146f7f03820c7b29d02093960e24e",
+      "canonical": ".cursor"
+    },
+    "image-scoring-pipeline": {
+      "sha256": "f99d58a05508b823b268513b3190080cd682705bfd6ffa847cf895e06ee44cd2",
       "canonical": ".cursor"
     },
     "jev-mcp": {
