@@ -6,6 +6,26 @@ All notable changes to this framework are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: the conversation-loop skills are one family, `flow-<verb>`, and also ship as the Claude Code
+  plugin `flow` (`/flow:<verb>`).** They keep no state and work from the conversation, earlier transcripts
+  and the task list. Renamed: `next-steps` → `flow-status`, `step-by-step` → `flow-loop`, `step-back` →
+  `flow-check`, `go` → `flow-go`, `fix-it` → `flow-fix`, `retro` → `flow-retro`, `resume-task` →
+  `flow-resume`. New: `flow-next` (do one step, verify, stop) and `flow-plan` (write the plan into the task
+  list, no execution). `flow-retro` gains a this-conversation scope that lists open questions, gaps and
+  action items and asks before filing anything. The old names are removed, not aliased.
+- **Breaking: the agent-flow skill copies are now `task-<verb>`**, matching agent-flow's plugin rename to
+  `task` (`/task:<verb>`): `flow-next`, `flow-work`, `flow-plan`, `flow-status`, `flow-loop`, `flow-review`,
+  `flow-land` and `flow-complete` become `task-*`, refreshed from agent-flow, plus `task-triage` and
+  `task-request-review`.
+- `sync_assistant_trees.py` generates `plugins/flow/skills/<verb>` from `.claude/skills/flow-*` (bare
+  names, `/flow:<verb>` links) and checks it with `--check`. `build_plugin_manifests.py` writes the `flow`
+  plugin manifest and lists it in the marketplace.
+- `agent_setup.py`: a library entry with `plugin` set is not installed into `~/.claude/skills`, and an
+  earlier copy there is pruned, so Claude doesn't list a plugin skill twice. Old ids stay in the library as
+  `pack: retired`, `global: false` entries, so installs remove the old copies.
+
 ### Added
 
 - `/fast-forward` skill (user-typed only): levels the default branch with `origin` and lands the intended
@@ -77,6 +97,8 @@ All notable changes to this framework are documented here. The format follows
   releases live under the share's `private/guides/cross-pc-sync/v<N>/`. It still reads
   `~/.config/cross-pc-mail.json` and `CROSS_PC_SHARE`. `new` refuses a topic that ends in a date, which
   used to get a second date and split the thread. Every skill that named the old skill or script is updated.
+- The `agent-mailbox` skill is renamed `cross-pc-message`. Only the skill changes: the Rust `agent-mail`
+  binaries, its MCP server and the synthet-agent-mailbox repo keep their names.
 - `cross-pc-sync` and `repo-inventory` look for the share under `Synth Sync` (home, `C:/`, `D:/`) before
   `Resilio Sync`, because the share folder is renamed with the move to Synth Sync. Without `CROSS_PC_SHARE`
   or a config file they would otherwise lose the share.
@@ -103,6 +125,13 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `cross-pc-ssh`: parallel runs no longer crash in the location cache. Each process writes its own temp file,
+  and a failed cache write no longer fails the command. The skill now says why an agent on the peer can't fetch
+  (expired claude login, codex `workspace-write` without network). `cross-pc-coordination` gives a one-call
+  SSH script for fast-forwarding a peer's repos when the owner asks, since each ssh call is its own prompt.
+- Python project starter: the seeded `project-ci.yml` now sets up Python 3.11 and installs ruff and pytest
+  before linting (the first run used to fail with `ruff: command not found`), and lints only `src` and
+  `tests` instead of the copied agent scaffolding. Other stacks' workflows are unchanged.
 - `cross-pc-messages` v4: `new --print` no longer crashes on a cp1252 console; `new` and `reply` refuse
   an empty or untitled draft; the skill warns that an unquoted heredoc can mangle a draft. Folds in the
   2026-11-19 agent-mail rollout lessons (agent-mailbox, mail-dispatch: install and upgrade steps never

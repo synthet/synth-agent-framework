@@ -1,0 +1,16 @@
+{
+  "name": "flow",
+  "version": "0.5.0",
+  "description": "Stateless conversation loop: status, next, plan, loop, go, check, fix, retro and resume, from the conversation alone.",
+  "author": {
+    "name": "synthet"
+  },
+  "homepage": "https://github.com/synthet/synthet-code-framework",
+  "repository": "https://github.com/synthet/synthet-code-framework",
+  "keywords": [
+    "workflow",
+    "status",
+    "plan",
+    "retro"
+  ]
+}

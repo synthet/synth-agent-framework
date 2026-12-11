@@ -40,7 +40,7 @@ delegated (step 6).
 
 - Use one agent per independent question. Batch questions into one agent when they share the same evidence.
 - Pass the model with the Agent tool's `model` override.
-- For acceptance reviews in agent-flow projects, use `agent-flow:flow-reviewer`.
+- For acceptance reviews in agent-flow projects, use `task:reviewer`.
 - Run agents in the background when other work can proceed. Never predict their results.
 
 ## 3. Brief the agent
@@ -97,5 +97,5 @@ soundness Noul), re-ask **once** with the new fact. Never act on an infeasible p
 ## Related
 
 - `use-jev`: thresholds, hard limits and provenance wording.
-- `flow-review`, `agent-flow:flow-reviewer`: acceptance reviews in agent-flow projects.
+- `task-review`, `task:reviewer`: acceptance reviews in agent-flow projects.
 - `subagent-review`: external Codex, Gemini or swarm judges.
