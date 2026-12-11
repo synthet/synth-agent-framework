@@ -155,3 +155,24 @@ def test_codex_agent_renderer_produces_valid_toml(tmp_path: Path) -> None:
         "description": "Review carefully.",
         "developer_instructions": "Check correctness and cite evidence.\n",
     }
+
+
+def test_generated_files_keep_their_bytes_when_only_line_endings_differ(tmp_path: Path) -> None:
+    directory = tmp_path / "agents"
+    directory.mkdir()
+    (directory / "same.md").write_bytes(b"line one\r\nline two\r\n")
+    (directory / "changed.md").write_bytes(b"old\r\n")
+    (directory / "stale.md").write_bytes(b"gone\n")
+    (directory / "stale-dir").mkdir()
+
+    sync_assistant_trees._write_generated(directory, {
+        "same.md": "line one\nline two\n",
+        "changed.md": "new\n",
+        "added.md": "added\n",
+    })
+
+    assert (directory / "same.md").read_bytes() == b"line one\r\nline two\r\n"
+    assert (directory / "changed.md").read_bytes() == b"new\n"
+    assert (directory / "added.md").read_bytes() == b"added\n"
+    assert not (directory / "stale.md").exists()
+    assert not (directory / "stale-dir").exists()
