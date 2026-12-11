@@ -35,9 +35,10 @@ Record the rule that labelled each item. Only the leftovers go to a model.
 - Shared context goes in `state` once; per-item facts go in the question. Numbers, not adjectives.
 - Choice questions need the `criteria` object. Keep about 20–30 questions per `jev_system_one`
   call; more items means more calls, so report the batch count before a large paid run.
-- When the batch is about content judgments (photos, near-duplicates, label conflicts), run
-  independent judges over the evidence first, then resolve with one Jev call over their verdicts plus
-  the measurements. Images go to `judge-panel`; Jev itself sees text.
+- When the batch is about content judgments (near-duplicates, label conflicts), run independent
+  judges over the evidence first: read-only Claude sub-agents briefed as in `decide-investigate`.
+  Other providers' models join only through the opt-in section below. Then resolve with one Jev call
+  over their verdicts plus the measurements. Images go to `judge-panel`; Jev itself sees text.
 
 ## 4. Tie-breaks inside an algorithm
 

@@ -168,9 +168,16 @@ def main(argv=None):
                     errors.append(f"$.{args.field}: {node!r} is not one of the offered options {allowed}")
             result = {"ok": not errors, "errors": errors, "value": value if not errors else None}
     elif args.cmd == "tally":
-        result = {"ok": True, **tally(load_reply(_read(args.input)))}
+        votes = load_reply(_read(args.input))
+        if not isinstance(votes, list):
+            result = {"ok": False, "errors": ["tally input must be a JSON array of votes"]}
+        else:
+            result = {"ok": True, **tally(votes)}
     else:
         receipt = load_reply(_read(args.input))
+        if not isinstance(receipt, dict):
+            print(json.dumps({"ok": False, "errors": ["receipt input must be a JSON object"], "path": None}))
+            return 1
         receipt.setdefault("recorded_at", _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"))
         errors = validate(receipt, json.loads(RECEIPT_SCHEMA.read_text(encoding="utf-8")))
         options = receipt.get("options", [])

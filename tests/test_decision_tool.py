@@ -86,6 +86,14 @@ def test_tally_needs_strict_majority_of_valid_votes(votes: list, outcome: str) -
     assert out["outcome"] == outcome
 
 
+@pytest.mark.parametrize(("cmd", "payload"), [("tally", '{"a": 1}'), ("receipt", "[1, 2]")])
+def test_wrong_top_level_shape_is_an_error_not_a_traceback(tmp_path: Path, cmd: str, payload: str) -> None:
+    extra = ["--out", str(tmp_path / "r.json")] if cmd == "receipt" else []
+    code, out = run(cmd, "-", *extra, stdin=payload)
+    assert code == 1
+    assert out["ok"] is False
+
+
 def receipt(**over) -> dict:
     base = {"schema_version": 1, "topic": "t", "question": "q?", "options": ["merge", "hold"], "decided_by": "jev",
             "model": "jev-1.13.0", "answer": "hold", "probabilities": [{"option": "hold", "p": 0.8}],

@@ -21,7 +21,7 @@
     },
     {
       "id": "near-miss-flow-ticket",
-      "prompt": "scf-0xuqm is in review; get it approved.",
+      "prompt": "Ticket ABC-12 is in review in this agent-flow project; get it approved.",
       "should_trigger": false,
       "expected_behavior": "flow-review / agent-flow:flow-reviewer (flow-request-review), which decide-review routes to for agent-flow tickets."
     }

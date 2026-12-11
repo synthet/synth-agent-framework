@@ -10,9 +10,14 @@ it locally before you use it.
 | Jev (`jev_system_one`) | Typed questions | Typed answers with calibrated probabilities |
 | `Agent` sub-agents | None native. Put the schema in the brief and ask for one fenced `json` block as the last part of the final message | Whatever you validate: run `decision_tool.py validate` |
 | `swarm_structured` | Passes the schema natively where the harness supports it, validates every reply locally, reports `structuredVia` and typed failures | Schema-valid or an explicit failure |
-| Claude Code CLI behind the swarm | `claude -p --json-schema`: validates the final answer and re-prompts on mismatch; the agent may use tools first | Validation with retry, not constrained decoding. A missing `structured_output` is a failure |
-| Codex CLI behind the swarm | `codex exec --output-schema`: constrains the final message only, not the events | Schema-shaped final message |
+| Claude harness in the swarm | `claude --output-format json --json-schema`, reading `structured_output`: validated after generation, with retries | Not constrained decoding. A reply without `structured_output` is a failure |
+| Codex harness in the swarm | `codex exec --output-schema <file> -o <file>`: OpenAI strict mode on the final message | Rejects a schema without `additionalProperties: false` |
+| Other swarm harnesses | `agy --json-schema` natively; harnesses without a schema flag fall back to the prompt (`structuredVia: prompt`) | Validated locally either way |
 | Provider APIs (Claude `output_config.format`, OpenAI `text.format` strict) | Constrained decoding | Valid shape, not a correct or safe answer |
+
+The swarm rows follow the `synthet-agent-swarm` checkout's `docs/api.md`. Read it again when a
+harness changes: failures come back typed as `refusal`, `truncated`, `schema_unsupported`,
+`invalid_output`, `timeout`, `exit`, `auth_required` or `rate_limited`.
 
 Don't spawn `claude`, `codex`, `agy` or `agent` in a terminal for this: other providers go
 through the swarm MCP (`subagent-review`) so the export rules apply.
