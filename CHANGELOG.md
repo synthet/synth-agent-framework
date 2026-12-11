@@ -97,6 +97,8 @@ All notable changes to this framework are documented here. The format follows
   releases live under the share's `private/guides/cross-pc-sync/v<N>/`. It still reads
   `~/.config/cross-pc-mail.json` and `CROSS_PC_SHARE`. `new` refuses a topic that ends in a date, which
   used to get a second date and split the thread. Every skill that named the old skill or script is updated.
+- The `agent-mailbox` skill is renamed `cross-pc-message`. Only the skill changes: the Rust `agent-mail`
+  binaries, its MCP server and the synthet-agent-mailbox repo keep their names.
 - `cross-pc-sync` and `repo-inventory` look for the share under `Synth Sync` (home, `C:/`, `D:/`) before
   `Resilio Sync`, because the share folder is renamed with the move to Synth Sync. Without `CROSS_PC_SHARE`
   or a config file they would otherwise lose the share.
@@ -123,6 +125,13 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `cross-pc-ssh`: parallel runs no longer crash in the location cache. Each process writes its own temp file,
+  and a failed cache write no longer fails the command. The skill now says why an agent on the peer can't fetch
+  (expired claude login, codex `workspace-write` without network). `cross-pc-coordination` gives a one-call
+  SSH script for fast-forwarding a peer's repos when the owner asks, since each ssh call is its own prompt.
+- Python project starter: the seeded `project-ci.yml` now sets up Python 3.11 and installs ruff and pytest
+  before linting (the first run used to fail with `ruff: command not found`), and lints only `src` and
+  `tests` instead of the copied agent scaffolding. Other stacks' workflows are unchanged.
 - `cross-pc-messages` v4: `new --print` no longer crashes on a cp1252 console; `new` and `reply` refuse
   an empty or untitled draft; the skill warns that an unquoted heredoc can mangle a draft. Folds in the
   2026-11-19 agent-mail rollout lessons (agent-mailbox, mail-dispatch: install and upgrade steps never
