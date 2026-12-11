@@ -89,5 +89,3 @@ Other flags:
   into a tracked path without telling the user. Do not commit it, and do not send it to an
   external service without explicit approval.
 - The script refuses to write inside a harness store directory.
-
-Resolve helper paths from this skill directory. Run project commands from the target workspace.
