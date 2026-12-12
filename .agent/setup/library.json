@@ -598,6 +598,13 @@
       "projects": []
     },
     {
+      "id": "cross-pc-handoff",
+      "source": ".claude/skills/cross-pc-handoff",
+      "pack": "global",
+      "global": true,
+      "projects": []
+    },
+    {
       "id": "repo-inventory",
       "source": ".claude/skills/repo-inventory",
       "pack": "global",

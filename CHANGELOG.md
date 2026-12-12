@@ -28,6 +28,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-handoff` skill: hand work from this session to a named Claude Code session on a paired PC. It finds
+  the session read-only (`scripts/find_peer_session.py` reads `~/.claude/sessions` over SSH), writes one standalone
+  brief to the shared folder, pings that session through agent-mail `to_session`, moves tracker ownership and
+  reports pickup only from the peer's reply (scf-h2w1k).
+
 - `decide` skill family, replacing `use-jev` and `decide-with-agents`. `decide` is the entry point ("use jev", "you decide",
   "use jev" typed as an answer): it frames open decisions, settles facts by deterministic check, routes the rest, makes
   one batched Jev call and owns the thresholds, hard limits and receipt wording. `decide-classify` labels, triages, ranks
