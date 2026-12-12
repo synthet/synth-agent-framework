@@ -80,7 +80,7 @@ Same pattern as the other harness skills: a stdlib Python script with `scan`, `p
 
 - Reuse `repo-inventory`: its `plan` already lists SAFE fast-forwards and NEEDS HUMAN rows per host. This
   skill can be the one that executes the SAFE rows locally.
-- On a peer, run it through `cross-pc-ssh` (read-only `scan` and `plan`), or send a `cross-pc-messages`
+- On a peer, run it through `cross-pc-ssh` (read-only `scan` and `plan`), or send a `cross-pc-sync`
   request. Each peer's owner approves its own `apply`.
 
 ## Neighbours

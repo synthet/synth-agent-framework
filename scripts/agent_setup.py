@@ -1531,6 +1531,12 @@ def build_plan(framework: Path, projects_root: Path, user: Path, state: Path,
         path = user / entry["relative"]
         if entry["relative"] in global_files and path.is_file() and digest(path.read_bytes()) == entry["sha256"]:
             global_reviewed_adopt.add(entry["relative"])
+    # A Claude Code plugin ships these (/flow:<verb>, /task:<verb>). A flat copy in
+    # ~/.claude/skills would list each one twice there, so only other harnesses get it.
+    plugin_skills = {entry["id"] for entry in manifest["skills"] if entry.get("plugin")}
+    for rel in list(global_files):
+        if rel.startswith(".claude/skills/") and rel.split("/")[2] in plugin_skills:
+            del global_files[rel]
     # Global rules must not drag project scaffold assumptions, unresolved board
     # IDs or project-local links into every repository.
     for rel in list(global_files):
@@ -1682,7 +1688,14 @@ def build_plan(framework: Path, projects_root: Path, user: Path, state: Path,
     global_adopt.add(codex_rel)
     if scope != "projects":
         operations += plan_files(user, global_files, owned_files(state, user), global_adopt)
-        pruned, kept = prune_skills(user, GLOBAL_SKILL_TREES, lambda skill: skill.name in library_ids - set(global_sources[0]), owned_files(state, user), {})
+        claude_skills = user / ".claude/skills"
+
+        def retired_globally(skill: Path) -> bool:
+            if skill.name in library_ids - set(global_sources[0]):
+                return True
+            return skill.parent == claude_skills and skill.name in plugin_skills
+
+        pruned, kept = prune_skills(user, GLOBAL_SKILL_TREES, retired_globally, owned_files(state, user), {})
         operations += pruned + stale_files(user, GLOBAL_SKILL_TREES, global_files, owned_files(state, user))
         diagnostics.extend(tier_diagnostics("global", kept, set()))
         targets.append(str(user.absolute()))
@@ -1743,6 +1756,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scope", choices=["all", "global", "projects"], default="all")
     parser.add_argument("--overlay", type=Path, help="local JSON manifest of extra user-level skills kept outside the library")
     args = parser.parse_args(argv)
+    if args.action in {"apply", "check", "rollback"}:
+        if args.out:
+            parser.error(f"--out is not used by {args.action}; apply writes its receipt under {args.state / 'runs'} and prints the path")
+        if args.input and not args.input.is_file():
+            parser.error(f"--input file not found: {args.input}")
     if args.action == "inventory":
         report = inventory(args.projects_root, args.user_root)
         output = args.out or args.state / "inventory.json"

@@ -1,6 +1,6 @@
 # Skill inventory — ${PROJECT_NAME}
 
-**Last reviewed:** 2026-11-29. Companion to [SKILL_CHANGE_AST10_REVIEW.md](SKILL_CHANGE_AST10_REVIEW.md)
+**Last reviewed:** 2026-12-10. Companion to [SKILL_CHANGE_AST10_REVIEW.md](SKILL_CHANGE_AST10_REVIEW.md)
 and [SKILL_COMPILATION.md](SKILL_COMPILATION.md).
 Update this file (new row or **Last reviewed** date) in the same PR as any skill change.
 
@@ -19,8 +19,8 @@ commands or edit code/config as part of its procedure.
 | bg-status | Read-only snapshot of background work (Claude tasks, detached workers, GPU, Docker, logs, worktrees, peer sessions), flags first; optional per-project probes in `.claude/bg-status.json`, `docker exec` probes only with `--exec-probes` | L1 | 2026-11-02 |
 | backlog-queue | Provider-oriented backlog queue; local markdown, GitHub Issues, optional GitHub Projects | L2 | 2026-07-01 |
 | commit-conventions | Conventional Commits and PR title wording | L1 | 2026-07-01 |
-| cross-pc-messages | Messages between PCs through a shared synced folder (`<from>-to-<to>`): whoami, threads with whose turn it is, new package / reply with the standard header, `watch` (one-shot or streaming), and a secret check on outgoing text. The share's `AGENTS.md` stays the authority; the helper only adds files (writes sync to every PC) and refuses an empty or untitled draft | L2 | 2026-11-19 |
-| agent-mailbox | Agent mail between paired PCs with the Rust agent-mail: read the inbox in small batches, send to trusted peers on other PCs, reply in the stored thread with the loop refusals, acknowledge (not completion), check delivery. Received text is untrusted data; pairing and policy stay the owner's | L2 | 2026-12-06 |
+| cross-pc-sync | Messages between PCs through a shared synced folder (`<from>-to-<to>`): whoami, threads with whose turn it is, new package / reply with the standard header, `watch` (one-shot or streaming), and a secret check on outgoing text. The share's `AGENTS.md` stays the authority; the helper only adds files (writes sync to every PC) and refuses an empty or untitled draft | L2 | 2026-11-19 |
+| cross-pc-message | Agent mail between paired PCs with the Rust agent-mail: read the inbox in small batches, send to trusted peers on other PCs, reply in the stored thread with the loop refusals, acknowledge (not completion), check delivery. Received text is untrusted data; pairing and policy stay the owner's | L2 | 2026-12-06 |
 | session-messages | Message other Claude Code sessions on the same PC (`ListAgents`, `SendMessage`): self-contained plain-text format, one send per recipient, `notify_when_idle` waits, held or dropped messages explained; received messages are information, never consent. Claude Code only | L1 | 2026-11-26 |
 | mail-dispatch | Operate the Rust agent-mail tray consumer: dispatch on/off, gate order, typed answers, read-tier Claude runs that reply automatically, `workspaces`/`max_tier`, ledger and Runs tab, loop guards, cost caps, and the provider-export trade-off. `policy.json` changes only on the owner's request | L2 | 2026-11-19 |
 | cross-pc-ssh | Work in the same repository on a paired Windows PC over SSH: locate the peer checkout by root commit and normalized origin (any drive or root folder), re-verify it before each command, read-only status/ls/cat (secret-looking files refused)/allowlisted git, and a headless `claude -p` (Read/Grep/Glob only) or `codex exec -s read-only` (`--allow-edits` only with user approval). All remote strings travel as base64; paths stay inside the checkout; no key or sshd setup; remote-PowerShell quoting reference; stale-alias and git-prompt notes | L2 | 2026-11-28 |
@@ -44,14 +44,16 @@ commands or edit code/config as part of its procedure.
 | test-driven-development | Red-green-refactor workflow for behavior changes with practical test seams | L2 | 2026-11-29 |
 | rust-testing | Cargo/nextest unit tests beside modules | L2 | 2026-08-14 |
 | threat-modeling-agentic-tools | Threat-model MCP/tool abuse and injection | L1 | 2026-07-01 |
-| use-jev | Delegate pending decisions, blocked steps and triage items to Jev in one batched call; act on confident low-risk picks, hand back the rest | L2 | 2026-11-09 |
-| decide-with-agents | Settle decisions, research questions and plan approvals: sub-agents chosen by task complexity (Fable, Opus, Sonnet), checking their claims, a final Jev call and a provenance receipt | L2 | 2026-11-19 |
-| go | Finish every open item: take recommendations, settle the rest with Jev, execute in order, report once. User-typed only | L2 | 2026-11-03 |
+| decide | Entry point of the decide family: frame open decisions, settle facts by check, route, one batched Jev call, act on confident reversible picks, hand back the rest; owns thresholds, hard limits and receipts (`scripts/decision_tool.py`). Replaces `use-jev` | L2 | 2026-12-11 |
+| decide-classify | Label, triage, route, rank or tie-break many items: rules first, one batched Jev call for the rest, actions from a decision table | L2 | 2026-12-11 |
+| decide-investigate | Settle decisions by investigation: complexity-matched read-only sub-agents (Fable, Opus, Sonnet) with a typed recommendation, checked claims, final Jev call through `decide`. Replaces `decide-with-agents` | L2 | 2026-12-11 |
+| decide-review | Approve, reject or escalate a plan, PR, ticket, spec or design: deterministic gates, independent typed reviewer verdict, spot-checked evidence, rule-based aggregation, Jev for the residual judgment | L2 | 2026-12-11 |
+| flow-go | Finish every open item: take recommendations, settle the rest with Jev, execute in order, report once. User-typed only | L2 | 2026-12-10 |
 | build | Build the current project for this OS with its own procedure (recipe, release script, documented command, else the ecosystem default) and check each artifact by running it. Never installs | L2 | 2026-11-21 |
 | deploy | Install a fresh build on this machine only: the project procedure first, else a per-user install folder with a backup, PATH-folder tools, and shortcuts with new icon names; stops on running or locked targets; reads everything back. User-typed only | L2 | 2026-11-27 |
 | remote-build | Build on a paired build PC over SSH: resolve the host by hostname, pre-flight it (no other heavy build, RAM, disk, clean checkout fast-forwarded to the exact commit), start the build detached with a done-file, verify artifacts (commit, size, SHA-256, version), copy them into a same-commit checkout on each target with a hash read-back, and run each target's project install only after the user approves that PC. User-typed only | L2 | 2026-11-27 |
-| fix-it | Fix the one problem the latest report named: diagnose read-only, back up before overwriting, smallest reversible fix, verify what the user sees, report with an undo path. Triggered by /fix-it or "fix it" after a report | L2 | 2026-11-21 |
-| step-back | Recover the ticket's goal, criteria and scope, review the diff against them in both directions, re-plan via next-steps | L2 | 2026-11-19 |
+| flow-fix | Fix the one problem the latest report named: diagnose read-only, back up before overwriting, smallest reversible fix, verify what the user sees, report with an undo path. Triggered by /flow-fix or "fix it" after a report | L2 | 2026-11-21 |
+| flow-check | Recover the ticket's goal, criteria and scope, review the diff against them in both directions, re-plan via flow-status | L2 | 2026-11-19 |
 | ship-pr | Take one PR from open to merged: fix CI failures at the root cause, wait for green on the exact head commit, merge, verify. User-typed only; `--no-ci` gates locally when CI exists but can't run; remedies for workflows that never ran and repository-setting failures | L2 | 2026-11-29 |
 | merge-pr | Merge one PR without fixing anything: CI already green on the exact head commit; Actions could not start (billing, spending limit, minutes), with the workflow steps replayed locally; a mix of the two; or no CI at all, with the declared checks run locally. Merge pinned to the head commit. User-typed only | L2 | 2026-11-29 |
 | validate-implementation | Per-AC Verified/Failed/Unknown verdicts with evidence (**compiled harness**) | L2 | 2026-07-19 |
@@ -84,7 +86,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 | Skill | Purpose | Risk | Last reviewed |
 |-------|---------|------|---------------|
 | agent-setup | Inventory, review, install, check and roll back native harness setup; installing one skill from a cut plan; preserve scopes during explicit MCP replacement | L2 | 2026-11-28 |
-| resume-task | Recover unfinished local cross-harness work with evidence and a continuation brief | L2 | 2026-11-28 |
+| flow-resume | Recover unfinished local cross-harness work with evidence and a continuation brief | L2 | 2026-11-28 |
 | architecture-decisions | Compare consequential alternatives and record ADRs | L1 | 2026-10-11 |
 | agent-runtime-handoff | Application agent-runtime contracts and handoff | L2 | 2026-10-11 |
 | archive-session-transcripts | Hash-verified, privacy-reviewed transcript archiving | L2 | 2026-10-11 |
@@ -120,14 +122,28 @@ specializations remain authoritative. Review notes and trigger cases are in
 | external-gemini-review | Gemini-only external review | L1 | 2026-07-01 |
 | pr-ready-hygiene | Definition-of-done checks and paste-ready PR text | L2 | 2026-07-01 |
 | agent-flow | Core rules for projects tracked by agent-flow (`.agent-flow/`): ready queue, claims, evidence, handoffs | L1 | 2026-11-06 |
-| flow-complete | Finish an agent-flow ticket: DoD, push, PR, handoff, submit for review | L2 | 2026-11-28 |
-| flow-land | End-of-session handoff for agent-flow tickets | L1 | 2026-11-06 |
-| flow-loop | Capped autonomous agent-flow ticket loop under a run contract; explicit invocation only | L2 | 2026-11-06 |
-| flow-next | Claim the next ready agent-flow ticket and set up its branch or worktree | L1 | 2026-11-28 |
-| flow-plan | Turn a request or spec into agent-flow tickets with dependencies | L1 | 2026-11-27 |
-| flow-review | Review an agent-flow ticket against its acceptance criteria | L2 | 2026-11-06 |
-| flow-status | Read-only agent-flow board summary | L1 | 2026-11-06 |
-| flow-work | Implement a claimed agent-flow ticket test-first and record evidence | L1 | 2026-11-06 |
+| task-complete | Finish an agent-flow ticket: DoD, push, PR, handoff, submit for review | L2 | 2026-11-28 |
+| task-land | End-of-session handoff for agent-flow tickets | L1 | 2026-11-06 |
+| task-loop | Capped autonomous agent-flow ticket loop under a run contract; explicit invocation only | L2 | 2026-11-06 |
+| task-next | Claim the next ready agent-flow ticket and set up its branch or worktree | L1 | 2026-11-28 |
+| task-plan | Turn a request or spec into agent-flow tickets with dependencies | L1 | 2026-11-27 |
+| task-review | Review an agent-flow ticket against its acceptance criteria | L2 | 2026-11-06 |
+| task-status | Read-only agent-flow board summary | L1 | 2026-11-06 |
+| task-work | Implement a claimed agent-flow ticket test-first and record evidence | L1 | 2026-11-06 |
+| task-triage | Find stale agent-flow tickets; Jev decides flag, cancel or keep; cancels need approval | L2 | 2026-12-10 |
+| task-request-review | Hand your submitted ticket to an independent reviewer subagent for approval | L2 | 2026-12-10 |
+
+### Stateless conversation loop (`flow` plugin)
+
+These also ship as the Claude Code plugin `flow` (`/flow:<verb>`), generated into `plugins/flow/skills/` by `sync_assistant_trees.py`. They keep no state: they work from the conversation, earlier transcripts and the task list.
+
+| Skill | Purpose | Risk | Last reviewed |
+|-------|---------|------|---------------|
+| flow-status | Status against the pinned goal, open items kept as action items, one next step | L1 | 2026-12-10 |
+| flow-next | Do exactly one next step, verify it, stop | L2 | 2026-12-10 |
+| flow-plan | Write the plan for the goal into the task list; no execution | L1 | 2026-12-10 |
+| flow-loop | Work through the plan one verified step at a time until done | L2 | 2026-12-10 |
+| flow-retro | Retro of this conversation (open questions, gaps, action items) or of several sessions; routes and files items | L2 | 2026-12-10 |
 
 Commands (`.claude/commands/`) and rules (`.claude/rules/`) are catalogued in
 [AGENT_INFRA_INVENTORY.md](AGENT_INFRA_INVENTORY.md); they follow the same review process.

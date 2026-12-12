@@ -1,6 +1,6 @@
 ---
 name: repo-inventory
-description: "Use when comparing, syncing or updating checkouts of the same repositories on two or more PCs: which repos are missing or stale on a PC, local branches and unpushed commits, worktrees, uncommitted changes, stashes, conflicts or an unfinished merge or rebase, ahead/behind origin. Also for 'what is out of sync between my PCs', 'inventory my projects folder', 'which repos need a pull on <host>', 'plan a sync of my checkouts'. Matches repos by normalized remote, so folder names may differ, and renamed GitHub repos join through an alias map. Not for files or an agent inside one repository on a peer (cross-pc-ssh), or for messages between PCs (cross-pc-messages, agent-mailbox)."
+description: "Use when comparing, syncing or updating checkouts of the same repositories on two or more PCs: which repos are missing or stale on a PC, local branches and unpushed commits, worktrees, uncommitted changes, stashes, conflicts or an unfinished merge or rebase, ahead/behind origin. Also for 'what is out of sync between my PCs', 'inventory my projects folder', 'which repos need a pull on <host>', 'plan a sync of my checkouts'. Matches repos by normalized remote, so folder names may differ, and renamed GitHub repos join through an alias map. Not for files or an agent inside one repository on a peer (cross-pc-ssh), or for messages between PCs (cross-pc-sync, cross-pc-message)."
 capability: "Snapshots every checkout under a projects folder to JSON with read-only git (only --fetch updates remote-tracking refs), writes it atomically to the cross-PC share or prints a digest under 16 KB for agent mail, reads a peer's snapshot over ssh, compares hosts per repo (missing clones, folder names, HEAD vs origin default, stale fetches, branches on one host, unpushed commits, dirty, conflicted and in-progress state) and prints a per-host sync plan that it never runs."
 side_effect_level: remote_write
 approval_required: false
@@ -46,9 +46,9 @@ python -I $R plan                                         # per-host steps: SAFE
 
 1. **Shared folder (default).** `snapshot --share` writes `<share>/private/host-profile/repos-<host>.json`
    to a temp file and renames it over the previous one. That file belongs to its host, and only that host
-   replaces it. This is the one exception to the cross-pc-messages "only add files" rule. `compare` and
+   replaces it. This is the one exception to the cross-pc-sync "only add files" rule. `compare` and
    `plan` with no inputs read that folder. The share root comes from `--share-root`, `CROSS_PC_SHARE`,
-   `~/.config/cross-pc-mail.json`, then the usual Resilio/Syncthing folders. The host id comes from
+   `~/.config/cross-pc-mail.json`, then the usual Synth Sync/Resilio/Syncthing folders. The host id comes from
    `--host`, `CROSS_PC_HOST`, then `COMPUTERNAME` lowercased, matched to the share's host table.
 2. **Live over ssh.** `compare --ssh <peer> [--local]` runs the snapshot on the peer and reads its stdout.
    `--local` adds a fresh snapshot of this PC. The peer needs this skill installed. The default remote

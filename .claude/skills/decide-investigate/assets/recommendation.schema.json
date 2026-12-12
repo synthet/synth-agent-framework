@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "properties": {
+    "choice": {
+      "type": "string"
+    },
+    "rationale": {
+      "type": "string"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "owner_only": {
+      "type": "boolean"
+    },
+    "delegable_default": {
+      "type": "string"
+    },
+    "scratch_files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "choice",
+    "rationale",
+    "findings",
+    "owner_only",
+    "delegable_default",
+    "scratch_files"
+  ],
+  "additionalProperties": false
+}

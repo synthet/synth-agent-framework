@@ -2,11 +2,12 @@
   "schema_version": 1,
   "skills": [
     {
-      "id": "resume-task",
-      "source": ".claude/skills/resume-task",
+      "id": "flow-resume",
+      "source": ".claude/skills/flow-resume",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "flow"
     },
     {
       "id": "agent-memory",
@@ -435,11 +436,28 @@
       "projects": []
     },
     {
-      "id": "next-steps",
-      "source": ".claude/skills/next-steps",
+      "id": "flow-status",
+      "source": ".claude/skills/flow-status",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "flow"
+    },
+    {
+      "id": "flow-next",
+      "source": ".claude/skills/flow-next",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "flow"
+    },
+    {
+      "id": "flow-plan",
+      "source": ".claude/skills/flow-plan",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "flow"
     },
     {
       "id": "housekeeping",
@@ -449,11 +467,12 @@
       "projects": []
     },
     {
-      "id": "step-by-step",
-      "source": ".claude/skills/step-by-step",
+      "id": "flow-loop",
+      "source": ".claude/skills/flow-loop",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "flow"
     },
     {
       "id": "managing-python-dependencies",
@@ -470,18 +489,20 @@
       "projects": []
     },
     {
-      "id": "go",
-      "source": ".claude/skills/go",
+      "id": "flow-go",
+      "source": ".claude/skills/flow-go",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "flow"
     },
     {
-      "id": "step-back",
-      "source": ".claude/skills/step-back",
+      "id": "flow-check",
+      "source": ".claude/skills/flow-check",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "flow"
     },
     {
       "id": "ship-pr",
@@ -498,11 +519,20 @@
       "projects": []
     },
     {
-      "id": "fix-it",
-      "source": ".claude/skills/fix-it",
+      "id": "flow-fix",
+      "source": ".claude/skills/flow-fix",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "flow"
+    },
+    {
+      "id": "flow-retro",
+      "source": ".claude/skills/flow-retro",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "flow"
     },
     {
       "id": "build",
@@ -533,15 +563,15 @@
       "projects": []
     },
     {
-      "id": "cross-pc-messages",
-      "source": ".claude/skills/cross-pc-messages",
+      "id": "cross-pc-sync",
+      "source": ".claude/skills/cross-pc-sync",
       "pack": "global",
       "global": true,
       "projects": []
     },
     {
-      "id": "agent-mailbox",
-      "source": ".claude/skills/agent-mailbox",
+      "id": "cross-pc-message",
+      "source": ".claude/skills/cross-pc-message",
       "pack": "global",
       "global": true,
       "projects": []
@@ -582,18 +612,48 @@
       "projects": []
     },
     {
-      "id": "use-jev",
-      "source": ".claude/skills/use-jev",
+      "id": "decide",
+      "source": ".claude/skills/decide",
       "pack": "global",
       "global": true,
       "projects": []
     },
     {
-      "id": "decide-with-agents",
-      "source": ".claude/skills/decide-with-agents",
+      "id": "decide-classify",
+      "source": ".claude/skills/decide-classify",
       "pack": "global",
       "global": true,
       "projects": []
+    },
+    {
+      "id": "decide-investigate",
+      "source": ".claude/skills/decide-investigate",
+      "pack": "global",
+      "global": true,
+      "projects": []
+    },
+    {
+      "id": "decide-review",
+      "source": ".claude/skills/decide-review",
+      "pack": "global",
+      "global": true,
+      "projects": []
+    },
+    {
+      "id": "use-jev",
+      "source": ".claude/skills/decide",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "decide"
+    },
+    {
+      "id": "decide-with-agents",
+      "source": ".claude/skills/decide-investigate",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "decide-investigate"
     },
     {
       "id": "agent-flow",
@@ -603,60 +663,84 @@
       "projects": []
     },
     {
-      "id": "flow-complete",
-      "source": ".claude/skills/flow-complete",
+      "id": "task-complete",
+      "source": ".claude/skills/task-complete",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "task"
     },
     {
-      "id": "flow-land",
-      "source": ".claude/skills/flow-land",
+      "id": "task-land",
+      "source": ".claude/skills/task-land",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "task"
     },
     {
-      "id": "flow-loop",
-      "source": ".claude/skills/flow-loop",
+      "id": "task-loop",
+      "source": ".claude/skills/task-loop",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "task"
     },
     {
-      "id": "flow-next",
-      "source": ".claude/skills/flow-next",
+      "id": "task-next",
+      "source": ".claude/skills/task-next",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "task"
     },
     {
-      "id": "flow-plan",
-      "source": ".claude/skills/flow-plan",
+      "id": "task-plan",
+      "source": ".claude/skills/task-plan",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "task"
     },
     {
-      "id": "flow-review",
-      "source": ".claude/skills/flow-review",
+      "id": "task-review",
+      "source": ".claude/skills/task-review",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "task"
     },
     {
-      "id": "flow-status",
-      "source": ".claude/skills/flow-status",
+      "id": "task-status",
+      "source": ".claude/skills/task-status",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "task"
     },
     {
-      "id": "flow-work",
-      "source": ".claude/skills/flow-work",
+      "id": "task-work",
+      "source": ".claude/skills/task-work",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "task"
+    },
+    {
+      "id": "task-triage",
+      "source": ".claude/skills/task-triage",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "task"
+    },
+    {
+      "id": "task-request-review",
+      "source": ".claude/skills/task-request-review",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "task"
     },
     {
       "id": "synthet-repos",
@@ -664,6 +748,94 @@
       "pack": "global",
       "global": true,
       "projects": []
+    },
+    {
+      "id": "resume-task",
+      "source": ".claude/skills/flow-resume",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "flow-resume"
+    },
+    {
+      "id": "next-steps",
+      "source": ".claude/skills/flow-status",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "flow-status"
+    },
+    {
+      "id": "step-by-step",
+      "source": ".claude/skills/flow-loop",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "flow-loop"
+    },
+    {
+      "id": "go",
+      "source": ".claude/skills/flow-go",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "flow-go"
+    },
+    {
+      "id": "step-back",
+      "source": ".claude/skills/flow-check",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "flow-check"
+    },
+    {
+      "id": "fix-it",
+      "source": ".claude/skills/flow-fix",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "flow-fix"
+    },
+    {
+      "id": "retro",
+      "source": ".claude/skills/flow-retro",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "flow-retro"
+    },
+    {
+      "id": "flow-complete",
+      "source": ".claude/skills/task-complete",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "task-complete"
+    },
+    {
+      "id": "flow-land",
+      "source": ".claude/skills/task-land",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "task-land"
+    },
+    {
+      "id": "flow-review",
+      "source": ".claude/skills/task-review",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "task-review"
+    },
+    {
+      "id": "flow-work",
+      "source": ".claude/skills/task-work",
+      "pack": "retired",
+      "global": false,
+      "projects": [],
+      "retired_for": "task-work"
     }
   ],
   "reviewed_project_adoptions": [
@@ -1238,6 +1410,10 @@
     },
     "image-scoring-model": {
       "sha256": "d93a90deda1a459f4bd0344749ee6c4a532146f7f03820c7b29d02093960e24e",
+      "canonical": ".cursor"
+    },
+    "image-scoring-pipeline": {
+      "sha256": "f99d58a05508b823b268513b3190080cd682705bfd6ffa847cf895e06ee44cd2",
       "canonical": ".cursor"
     },
     "jev-mcp": {
