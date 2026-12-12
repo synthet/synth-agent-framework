@@ -31,7 +31,7 @@ ANTIGRAVITY_AGENTS = ROOT / ".agents" / "agents"
 # .claude/skills/flow-<verb> names.
 FLOW_PLUGIN_SKILLS = ROOT / "plugins" / "flow" / "skills"
 _NAMESPACED = re.compile(
-    r"(?<![\w./-])(/?)(flow|task)-(request-review|status|next|plan|loop|go|check|fix|retro|resume"
+    r"(?<![\w./-])(/?)(flow|task)-(request-review|status|next|plan|goal|loop|go|check|fix|retro|resume"
     r"|work|review|land|complete|triage)(?![\w-])"
 )
 
