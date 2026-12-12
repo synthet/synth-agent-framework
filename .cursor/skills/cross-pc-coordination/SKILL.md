@@ -49,6 +49,11 @@ Peer names come from the share's host table and `list_agents`. The SSH alias may
   join its thread and agree on **one coordinator** before you write anything. If the owner told two PCs
   different things, post the conflict to every peer involved and hold that part until the owner picks.
 - Split work by ticket, one branch and one PR each, never by sharing a working tree.
+- **No tracker here, but a peer has one?** `.agent-flow/` is untracked until someone commits its snapshot,
+  so check every peer (`cross_pc_ssh.py --peer <alias> ls .agent-flow`) before `agent-flow init`. If a peer
+  has one, seed from its `config.json`, `.gitignore` and `tickets.jsonl` (`cat`) rather than starting an empty
+  tracker whose new ids collide with the peer's. The two copies drift until the snapshot is committed, so
+  read the peer's `tickets.jsonl` diff before claiming.
 
 ## 3. Announce, then keep peers posted
 
