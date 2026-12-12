@@ -83,6 +83,30 @@ def _write_generated(directory: Path, files: dict[str, str]) -> None:
         path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def _write_tree(root: Path, files: dict[str, bytes]) -> None:
+    """Make ROOT hold exactly FILES (relative POSIX paths), rewriting only changed files.
+
+    A file whose bytes match apart from line endings is left alone, so a checkout
+    with core.autocrlf=true doesn't show unchanged generated files as modified.
+    """
+    keep_dirs = {"/".join(name.split("/")[:i]) for name in files for i in range(1, name.count("/") + 1)}
+    if root.is_dir():
+        for path in sorted(root.rglob("*"), reverse=True):
+            relative = path.relative_to(root).as_posix()
+            if (relative in files and path.is_file()) or (relative in keep_dirs and path.is_dir()):
+                continue
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+    for name, data in files.items():
+        target = root / name
+        if target.is_file() and target.read_bytes().replace(b"\r\n", b"\n") == data.replace(b"\r\n", b"\n"):
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+
+
 def _parse_agent(md: Path) -> tuple[str, str, str]:
     text = _normalise(md.read_text(encoding="utf-8"))
     match = _FRONTMATTER_RE.match(text)
@@ -175,11 +199,7 @@ def _ships_flow_plugin() -> bool:
 def _sync_flow_plugin(check: bool = False) -> list[str]:
     expected = _flow_plugin_expected()
     if not check:
-        _reset_dir(FLOW_PLUGIN_SKILLS)
-        for relative, data in expected.items():
-            target = FLOW_PLUGIN_SKILLS / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+        _write_tree(FLOW_PLUGIN_SKILLS, expected)
         return []
     actual, _ = _tree_paths(FLOW_PLUGIN_SKILLS)
     label = "plugins/flow/skills"
