@@ -69,6 +69,11 @@ In an agent-flow project:
   pushed.
 - **No ticket yet:** let the peer create and claim it. Creating it here would leave it in an unpushed snapshot
   and invite a duplicate.
+- **An epic or parent that exists only in this PC's unpushed snapshot:** the peer can't see it. Say so in the
+  brief. Tell the peer not to run `import-tasks` or `--parent` against it, and keep imports into that epic here.
+  Otherwise its tracker would create duplicates with new ids.
+- The peer may allow one held ticket per session. In that case it claims the items one at a time, in the order you
+  gave.
 - Record the handoff (note path, target session) on the epic or parent ticket when there is one.
 
 ## 5. Confirm pickup, then stop
