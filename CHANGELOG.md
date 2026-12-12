@@ -28,6 +28,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `scripts/skill_inventory.py`: read-only report of every installed skill per harness (Claude Code flat skills, enabled
+  plugins and synced skills; Codex; Gemini; Cursor), its source (framework library, repo plugin, repo skill), ledger
+  ownership, links, duplicates within a harness and orphans, plus each project's own versus seeded skills (scf-vvmqa).
+
 - `decide` skill family, replacing `use-jev` and `decide-with-agents`. `decide` is the entry point ("use jev", "you decide",
   "use jev" typed as an answer): it frames open decisions, settles facts by deterministic check, routes the rest, makes
   one batched Jev call and owns the thresholds, hard limits and receipt wording. `decide-classify` labels, triages, ranks
