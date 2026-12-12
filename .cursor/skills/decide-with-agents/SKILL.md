@@ -1,7 +1,7 @@
 ---
 name: decide-with-agents
 description: Use when a decision, a research question or a plan approval should be settled by investigation rather than by asking the user, e.g. "run a sub-agent researcher to decide", "review by fable sub-agent to decide", "research the open questions", "approve the plan", "run reviewers then use jev", or when an open choice needs evidence before Jev can call it. Runs independent sub-agents (agent type chosen by task kind, model by complexity), checks what they claim, then lets Jev make the final call in one batched request and records a receipt.
-capability: "Settle decisions, research questions and plan approvals: brief sub-agents by task kind (Explore/Plan/general-purpose/web-fetch/flow-reviewer) and complexity (Fable/Opus/Sonnet), verify their findings, resolve with one Jev call, act or hand owner-only items back, record provenance."
+capability: "Settle decisions, research questions and plan approvals: brief sub-agents by task kind (Explore/Plan/general-purpose/web-fetch/task:reviewer) and complexity (Fable/Opus/Sonnet), verify their findings, resolve with one Jev call, act or hand owner-only items back, record provenance."
 side_effect_level: remote_write
 approval_required: false
 requires_tools: "Agent tool (sub-agents with subagent_type and model overrides); MCP jev-rw-systemone (jev_system_one) or jev-engineering."
@@ -37,7 +37,7 @@ as the Agent tool's `subagent_type`.
 
 | Task kind | Agent type | Examples |
 |---|---|---|
-| Review a ticket against its acceptance criteria (agent-flow projects) | `agent-flow:flow-reviewer` | Approve or reject a ticket; re-review after a fix |
+| Review a ticket against its acceptance criteria (agent-flow projects) | `task:reviewer` | Approve or reject a ticket; re-review after a fix |
 | Locate or trace facts in code and files: where something is defined, which files or repos reference it, what a path or config resolves to | `Explore` (say "very thorough" for a cross-module trace) | Where does the fork keep release compliance; which call sites collide on a Windows identity; does this checkpoint exist |
 | Weigh a design, policy or approach trade-off, approve a plan, or judge whether a change is safe | `Plan` | Default timeout policy; which repo holds the icon masters; is this deploy script safe to run |
 | Measure, recompute from raw data, run a script, or judge images and sheets | `general-purpose` | GPU seconds per frame; recount records; tie-break judge on contact sheets |
@@ -114,5 +114,5 @@ soundness Noul), re-ask **once** with the new fact. Never act on an infeasible p
 ## Related
 
 - `use-jev`: thresholds, hard limits and provenance wording.
-- `flow-review`, `agent-flow:flow-reviewer`: acceptance reviews in agent-flow projects.
+- `task-review`, `task:reviewer`: acceptance reviews in agent-flow projects.
 - `subagent-review`: external Codex, Gemini or swarm judges.

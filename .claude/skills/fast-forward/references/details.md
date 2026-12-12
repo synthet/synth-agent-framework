@@ -14,7 +14,7 @@ Load this when a run crosses PCs, hits CI that looks wrong, or runs under Git Ba
 
 ## Across PCs
 
-- On a peer, run only `inventory` and `plan`, over `cross-pc-ssh` or as a `cross-pc-messages` request.
+- On a peer, run only `inventory` and `plan`, over `cross-pc-ssh` or as a `cross-pc-sync` request.
   The plan goes back to that PC's agent with exact commands; its owner approves its own `apply`.
 - Reach peers by hostname and pin the host key alias (`ssh -o HostKeyAlias=<alias> <hostname>`), so a
   stale address doesn't look like "host unreachable".

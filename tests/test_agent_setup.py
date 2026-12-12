@@ -565,6 +565,33 @@ def test_stack_pack_installs_only_where_opted_in_and_leaves_global(tmp_path):
     assert not any(Path(op['path']).is_relative_to(other / '.claude/skills/demo') for op in plan['operations'])
 
 
+def test_plugin_skill_skips_the_claude_tree_and_prunes_its_old_copy(tmp_path):
+    # A Claude Code plugin ships the skill, so only the other harnesses get a flat copy.
+    framework, projects, user, state, repo = _tier_workspace(tmp_path)
+    assert (user / '.claude/skills/demo/SKILL.md').is_file()
+    catalog = framework / '.agent/setup/library.json'
+    catalog.write_text(json.dumps({'skills': [
+        {'id': 'demo', 'source': '.claude/skills/demo', 'pack': 'global', 'global': True, 'projects': [], 'plugin': 'flow'}]}))
+    plan = setup.build_plan(framework, projects, user, state)
+    assert {'.claude/skills/demo/SKILL.md', '.claude/skills/demo/references/guide.md'} <= _deleted(plan, user)
+    assert '.agents/skills/demo/SKILL.md' not in _deleted(plan, user)
+    assert not any(op['relative'].startswith('.claude/skills/demo/') and op['action'] in {'create', 'update'}
+                   for op in plan['operations'])
+    _apply(plan, state, projects, user)
+    assert not (user / '.claude/skills/demo').exists()
+    assert (user / '.agents/skills/demo/SKILL.md').is_file()
+
+
+def test_retired_tombstone_prunes_the_old_name(tmp_path):
+    # A renamed skill keeps its old id as a non-global entry, so installs remove the old copy.
+    framework, projects, user, state, repo = _tier_workspace(tmp_path)
+    catalog = framework / '.agent/setup/library.json'
+    catalog.write_text(json.dumps({'skills': [
+        {'id': 'demo', 'source': '.claude/skills/renamed', 'pack': 'retired', 'global': False, 'projects': []}]}))
+    plan = setup.build_plan(framework, projects, user, state)
+    assert {'.claude/skills/demo/SKILL.md', '.agents/skills/demo/SKILL.md'} <= _deleted(plan, user)
+
+
 def test_kept_project_skill_with_global_name_is_a_collision(tmp_path):
     framework, projects, user, state, repo = _tier_workspace(tmp_path)
     native = repo / '.claude/skills/framework-spec/SKILL.md'
@@ -743,3 +770,25 @@ def test_old_receipts_without_a_snapshot_leave_the_ledger_alone(tmp_path):
     run = setup.apply_operations([operation], state, [target])
     result = setup.rollback(run, [target])
     assert setup.restore_ownership(state, run, result['restored']) == 0
+
+
+@pytest.mark.parametrize('action', ['apply', 'check', 'rollback'])
+def test_out_is_refused_where_the_receipt_lives_under_state(tmp_path, capsys, action):
+    plan = tmp_path / 'plan.json'
+    plan.write_text('{}', encoding='utf-8')
+    with pytest.raises(SystemExit) as exc:
+        setup.main([action, '--input', str(plan), '--out', str(tmp_path / 'receipt.json'), '--state', str(tmp_path / 'state')])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert '--out' in err and str(tmp_path / 'state') in err
+    assert not (tmp_path / 'state').exists()
+
+
+@pytest.mark.parametrize('action', ['apply', 'check', 'rollback'])
+def test_missing_input_file_is_a_one_line_error(tmp_path, capsys, action):
+    missing = tmp_path / 'nope.json'
+    with pytest.raises(SystemExit) as exc:
+        setup.main([action, '--input', str(missing)])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert 'Traceback' not in err and str(missing) in err

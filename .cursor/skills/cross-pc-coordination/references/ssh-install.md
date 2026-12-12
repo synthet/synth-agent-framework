@@ -4,7 +4,7 @@ Use only when the owner has asked for this in their own words. The default is a 
 itself (SKILL.md section 4). Windows OpenSSH usually starts `cmd.exe`, so send each stage as
 `powershell -NoProfile -EncodedCommand <base64 of UTF-16LE>` and keep each script under about 6 KB
 (cmd.exe caps a command line at 8191 characters). Quoting and stdin details:
-[`../../cross-pc-messages/references/remote-ops.md`](../../cross-pc-messages/references/remote-ops.md).
+[`../../cross-pc-sync/references/remote-ops.md`](../../cross-pc-sync/references/remote-ops.md).
 
 Common head of both stages (fill in the placeholders from `cross_pc_ssh.py --peer <alias> locate`):
 

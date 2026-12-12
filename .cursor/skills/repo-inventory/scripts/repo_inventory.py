@@ -19,7 +19,7 @@ Commands:
       and NEEDS HUMAN items with the reason. Prints commands; never runs them.
 
 Share root: --share-root, env CROSS_PC_SHARE, ~/.config/cross-pc-mail.json {"root"}, "share" in the config,
-then common Resilio/Syncthing locations. Host id: --host, env CROSS_PC_HOST, then COMPUTERNAME/HOSTNAME
+then common Synth Sync/Resilio/Syncthing locations. Host id: --host, env CROSS_PC_HOST, then COMPUTERNAME/HOSTNAME
 lowercased (matched against the share's host table when there is one).
 Config: env REPO_INVENTORY_CONFIG or ~/.config/repo-inventory.json:
   {"root": "...", "depth": 2, "aliases": {"old": "new"}, "ssh_command": "...", "ssh_commands": {"peer": "..."}}
@@ -46,7 +46,8 @@ SCHEMA = "repo-inventory"
 SCHEMA_VERSION = 1
 SUMMARY_LIMIT = 16 * 1024
 PROFILE_DIR = Path("private/host-profile")  # relative to the share root
-CANDIDATES = ("~/Resilio Sync", "C:/Resilio Sync", "D:/Resilio Sync", "~/Sync", "~/Syncthing")
+CANDIDATES = ("~/Synth Sync", "C:/Synth Sync", "D:/Synth Sync",
+              "~/Resilio Sync", "C:/Resilio Sync", "D:/Resilio Sync", "~/Sync", "~/Syncthing")
 MAIL_CONFIG = Path("~/.config/cross-pc-mail.json")
 CONFIG = Path("~/.config/repo-inventory.json")
 PAIR = re.compile(r"^([a-z0-9][a-z0-9-]*?)-to-([a-z0-9][a-z0-9-]*)$")

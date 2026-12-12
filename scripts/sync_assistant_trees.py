@@ -26,6 +26,14 @@ CODEX_SKILLS = ROOT / ".agents" / "skills"
 CODEX_AGENTS = ROOT / ".codex" / "agents"
 ANTIGRAVITY_RULES = ROOT / ".agents" / "rules"
 ANTIGRAVITY_AGENTS = ROOT / ".agents" / "agents"
+# The stateless conversation-loop skills also ship as the Claude Code plugin
+# `flow`, so Claude shows them as /flow:<verb>. Other harnesses keep the flat
+# .claude/skills/flow-<verb> names.
+FLOW_PLUGIN_SKILLS = ROOT / "plugins" / "flow" / "skills"
+_NAMESPACED = re.compile(
+    r"(?<![\w./-])(/?)(flow|task)-(request-review|status|next|plan|loop|go|check|fix|retro|resume"
+    r"|work|review|land|complete|triage)(?![\w-])"
+)
 
 # (source subdir, destination subdir, mode)
 SUBDIRS = [
@@ -116,6 +124,51 @@ def _sync_codex() -> None:
         )
 
 
+def _flow_plugin_expected() -> dict[str, bytes]:
+    """Plugin copies of .claude/skills/flow-<verb>: bare names, namespaced links."""
+    expected: dict[str, bytes] = {}
+    for skill in sorted((CLAUDE / "skills").glob("flow-*")):
+        if not skill.is_dir():
+            continue
+        verb = skill.name[len("flow-"):]
+        for path in sorted(skill.rglob("*")):
+            relative = path.relative_to(skill)
+            if not path.is_file() or "__pycache__" in relative.parts or path.suffix in {".pyc", ".pyo"}:
+                continue
+            data = path.read_bytes()
+            if path.suffix == ".md":
+                text = _normalise(data.decode("utf-8"))
+                if relative.as_posix() == "SKILL.md":
+                    text = re.sub(r"(?m)^name: .*$", f"name: {verb}", text, count=1)
+                text = _NAMESPACED.sub(lambda m: f"{m.group(1)}{m.group(2)}:{m.group(3)}", text)
+                data = text.encode("utf-8")
+            expected[f"{verb}/{relative.as_posix()}"] = data
+    return expected
+
+
+def _ships_flow_plugin() -> bool:
+    """Only the framework ships the plugin; seeded projects don't grow plugins/."""
+    return (ROOT / "plugins" / "flow" / ".claude-plugin" / "plugin.json").is_file()
+
+
+def _sync_flow_plugin(check: bool = False) -> list[str]:
+    expected = _flow_plugin_expected()
+    if not check:
+        _reset_dir(FLOW_PLUGIN_SKILLS)
+        for relative, data in expected.items():
+            target = FLOW_PLUGIN_SKILLS / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        return []
+    actual, _ = _tree_paths(FLOW_PLUGIN_SKILLS)
+    label = "plugins/flow/skills"
+    changes = [f"missing in {label}: {n}" for n in sorted(expected.keys() - actual.keys())]
+    changes += [f"stale in {label}: {n}" for n in sorted(actual.keys() - expected.keys())]
+    changes += [f"differs: {label}/{n}" for n in sorted(expected.keys() & actual.keys())
+                if actual[n].read_bytes().replace(b"\r\n", b"\n") != expected[n].replace(b"\r\n", b"\n")]
+    return changes
+
+
 def _antigravity_expected(kind: str) -> dict[str, str]:
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
@@ -169,12 +222,14 @@ def sync(
             changes.extend(_diff_tree(CLAUDE / "skills", CODEX_SKILLS, ".agents/skills"))
             changes.extend(_diff_codex_agents())
             changes.extend(_sync_antigravity(check=True))
+            if _ships_flow_plugin():
+                changes.extend(_sync_flow_plugin(check=True))
         if changes:
             print("OUT OF SYNC:")
             for change in changes:
                 print(f"  {change}")
             return 1
-        print("in sync: .cursor, .agents/skills, .codex/agents" if using_default_roots else "in sync")
+        print("in sync: .cursor, .agents/skills, .codex/agents, plugins/flow" if using_default_roots else "in sync")
         return 0
 
     if using_default_roots:
@@ -183,6 +238,9 @@ def sync(
         print("synced agents -> .codex/agents")
         _sync_antigravity()
         print("synced rules and agents -> .agents/{rules,agents}")
+        if _ships_flow_plugin():
+            _sync_flow_plugin()
+            print("synced flow-* skills -> plugins/flow/skills")
     return 0
 
 

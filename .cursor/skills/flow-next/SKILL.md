@@ -1,34 +1,60 @@
 ---
 name: flow-next
-description: Pick and claim the next agent-flow ticket, then set up its branch or worktree. Use when the user says "next ticket", "pick up work", "what should I do next", or when the loop asks for the next ticket. Only in projects with an `.agent-flow/` folder.
-argument-hint: "[ticket-id] [--label agent-ok] [--epic <id>]"
-capability: "claim next ready ticket"
+description: "Do exactly one next step of the current conversation's work, verify it, and stop. Use when the user types /flow-next, or says \"do the next step\", \"just the next one\" or \"one step\". Takes the first pending action item of yours from the task list (or the Next step of the latest /flow-status report), does it, runs its check and reports in one line. Not for the whole plan (/flow-loop) or every open item (/flow-go)."
+capability: "Execute and verify the single next action item from the conversation's task list, then stop."
 side_effect_level: local_write
 approval_required: false
-requires_tools: "agent-flow CLI, git"
-output_schema: "Claimed ticket id, branch, acceptance criteria."
+requires_tools: "The harness task list when available; the project's own build, test and git commands for the step's check."
+output_schema: "One line: the step, its check and the result; then the next pending item, or 'nothing left of yours'."
 risk_class: low
 ---
 
-# flow-next — claim the next ticket
+# Next
 
-Arguments: `$ARGUMENTS`, either a ticket id or filters like `--label agent-ok --epic af-xxxx`.
+`/flow-next` means: **do the one next step, prove it, and stop.** It keeps no state of its own. The step
+comes from this conversation: the task list, the latest report or the user's message.
 
-1. **Check what you already hold.** Run `agent-flow list --mine --status claimed,in_progress`.
-   If you hold a ticket, resume it with `flow-work` instead of claiming another.
-2. **Look at the queue.** Run `agent-flow ready $ARGUMENTS`.
-   - Empty → stop and report "ready queue empty". Do not invent work.
-   - Prefer the head of the queue unless the user named a ticket. The queue is already ordered: expedite lane, then priority, then age.
-3. **Claim it atomically.** Run `agent-flow claim <id> --json`, or `agent-flow claim --next $ARGUMENTS --json`.
-   - `CLAIM_CONFLICT` → run `ready` again and pick the next one.
-   - `WIP_LIMIT` → finish or release your current ticket first.
-4. **Set up the workspace on the returned `branch`.**
-   - Single agent: `git switch -c <branch>`, or `git switch <branch>` if it already exists.
-   - Parallel agents: `agent-flow worktree create <id>`, then work inside the printed path. Worktrees are created one at a time.
-   - Before editing, `git fetch` and `git merge --ff-only origin/<base>` in the worktree, and diff against `origin/<base>`. The worktree starts from the local base branch, which can be many commits behind, and diffs against it look far larger than the change.
-5. **Load the context.** Run `agent-flow show <id>` and read:
-   - the spec,
-   - the scope paths,
-   - the acceptance criteria,
-   - any earlier handoff or review notes. A ticket that was rejected before has reviewer feedback; address it first.
-6. Report back: id, title, branch, and the acceptance criteria. Continue with the `flow-work` skill.
+How this differs from neighbours:
+- `/flow-next` does one step and stops.
+- `/flow-loop` works through every step of the plan.
+- `/flow-status` reports and recommends a step without doing it.
+- `/flow-plan` writes the plan and does nothing else.
+
+## 1. Pick the step
+
+Use the first that exists:
+1. a step the user named after `/flow-next`;
+2. the first pending task-list item of yours (untagged, not `[you]`, `[blocked: …]` or
+   `[other session]`), in dependency order;
+3. the **Next step** line of the latest `/flow-status` report;
+4. the first open item of the latest plan in this conversation.
+
+With none, say so in one line and suggest `/flow-plan` or `/flow-status`. Don't invent work.
+
+Quote the pinned goal (the task list item `Goal: <request>`; see `flow-status`) in the report's first
+line. Never reword it.
+
+## 2. Do it
+
+Write down the **action** (what you'll do and the files it touches) and its **success check** (a command
+and its expected result) before you start. Mark the item `in_progress`, do only that step, then run the
+check and read its real output.
+
+The same limits as `flow-loop` apply: merges, deletes, force-pushes, deploys, sent messages and
+permission or shared-config edits the list didn't show stay with the user. Prepare up to that point and
+stop.
+
+## 3. Record and stop
+
+- Passed: mark the item `completed` with the check and its result in its description.
+- Failed: leave it pending with what you learned in its title (`[blocked: …]` after about 3 real
+  attempts) and report the failure with its output.
+
+Report in two lines at most:
+
+```markdown
+**Goal:** "<user's words>"
+Done: <step> · <check> → <result>. Next: <next pending item of yours, or "nothing left of yours">.
+```
+
+Then stop. Don't start the next item.

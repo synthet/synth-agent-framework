@@ -171,6 +171,32 @@ class Choose(unittest.TestCase):
             cps.choose(LOCAL, [cand("E:\\src\\widget", roots=("b" * 40,))], path="E:\\src\\widget")
 
 
+class SaveCache(unittest.TestCase):
+    """Parallel runs each save the cache; a shared temp name made one run's rename fail with a traceback."""
+
+    def test_interleaved_saves_use_distinct_temp_files(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "locations.json"
+            renames = []
+            with mock.patch.object(cps.os, "replace", lambda src, dst: renames.append(Path(src))):
+                with mock.patch.object(cps.os, "getpid", return_value=101):
+                    cps.save_cache(path, {"a": 1})
+                with mock.patch.object(cps.os, "getpid", return_value=202):
+                    cps.save_cache(path, {"b": 2})
+            self.assertEqual(len(renames), 2)
+            self.assertNotEqual(renames[0], renames[1])
+            self.assertTrue(all(p.exists() for p in renames))  # the first run's file survived the second write
+
+    def test_a_failed_rename_is_not_fatal_and_leaves_no_temp_file(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "locations.json"
+            with mock.patch.object(cps.os, "replace", side_effect=PermissionError("in use")):
+                cps.save_cache(path, {"a": 1})  # must not raise: the cache only saves a search
+            self.assertEqual(list(Path(d).iterdir()), [])
+
+
 class Cache(unittest.TestCase):
     LOCAL = {"slug": "github.com/acme/widget", "origin": "https://github.com/acme/widget.git",
              "roots": ["a" * 40], "path": "E:/src/widget"}

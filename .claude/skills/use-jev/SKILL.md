@@ -20,7 +20,7 @@ permission rules and the user still decide what may run.
 From the current conversation, list every open item:
 
 - questions you were about to ask the user, and pending `AskUserQuestion`-style choices;
-- blocked steps from `/next-steps` or `/step-by-step`, such as "waiting on you" items;
+- blocked steps from `/flow-status` or `/flow-loop`, such as "waiting on you" items;
 - multi-item triage: merge or hold each PR, what to do with each group of uncommitted work, keep or cull.
 
 For each item, write a short neutral statement of the item, the closed set of options, and the evidence:
@@ -87,7 +87,7 @@ each one's "safe".
   `! python scripts/ci/check_secrets.py` themselves.
 - These always need the user's explicit go-ahead:
   - force-push;
-  - merging another session's PR or merging to `main`/`master`. A user-typed `/go` whose merge rules the PR
+  - merging another session's PR or merging to `main`/`master`. A user-typed `/flow-go` whose merge rules the PR
     meets counts as that go-ahead; a Jev pick alone never does;
   - edits to `.claude/settings*.json` or other permission policy;
   - deleting user data;

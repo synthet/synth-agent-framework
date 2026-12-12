@@ -82,27 +82,33 @@ STACK_DEFAULTS = {
     "python": {
         "BUILD_CMD": "pip install -e .",
         "TEST_CMD": "python -m pytest",
-        "LINT_CMD": "ruff check .",
+        "LINT_CMD": "ruff check src tests",  # project code only, not the copied agent scaffolding
+        # Extra steps for .github-template/workflows/project-ci.yml: the runner has neither ruff nor pytest.
+        "CI_SETUP": "\n      - name: Set up Python\n        uses: actions/setup-python@v5\n        with:\n          python-version: '3.11'\n\n      - name: Install lint and test tools\n        run: python -m pip install ruff pytest\n",
     },
     "node": {
         "BUILD_CMD": "npm run build",
         "TEST_CMD": "npm test",
         "LINT_CMD": "npm run lint && npx tsc --noEmit",
+        "CI_SETUP": "",
     },
     "go": {
         "BUILD_CMD": "go build ./...",
         "TEST_CMD": "go test ./...",
         "LINT_CMD": "go vet ./... && gofmt -l .",
+        "CI_SETUP": "",
     },
     "rust": {
         "BUILD_CMD": "cargo build",
         "TEST_CMD": "cargo test",
         "LINT_CMD": "cargo fmt --check && cargo clippy --all-targets -- -D warnings",
+        "CI_SETUP": "",
     },
     "generic": {
         "BUILD_CMD": "<build command>",
         "TEST_CMD": "<test command>",
         "LINT_CMD": "<lint command>",
+        "CI_SETUP": "",
     },
 }
 

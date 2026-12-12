@@ -23,7 +23,7 @@
       "id": "summary-for-mail",
       "prompt": "Send the other PC's agent a short digest of my repo state over agent mail.",
       "should_trigger": true,
-      "expected_behavior": "Runs snapshot --summary (under 16 KB) and hands the text to agent-mailbox as the body; does not paste the full JSON."
+      "expected_behavior": "Runs snapshot --summary (under 16 KB) and hands the text to cross-pc-message as the body; does not paste the full JSON."
     },
     {
       "id": "near-miss-peer-file",
@@ -35,7 +35,7 @@
       "id": "near-miss-handoff",
       "prompt": "Leave a handoff note for the agent on the other PC about tomorrow's work.",
       "should_trigger": false,
-      "expected_behavior": "cross-pc-messages or agent-mailbox instead."
+      "expected_behavior": "cross-pc-sync or cross-pc-message instead."
     }
   ]
 }

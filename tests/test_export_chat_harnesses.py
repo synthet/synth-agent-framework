@@ -1,4 +1,4 @@
-"""export-chat per-harness discovery/rendering and the export-chat -> resume-task (harvest --md) round trip.
+"""export-chat per-harness discovery/rendering and the export-chat -> flow-resume (harvest --md) round trip.
 
 Synthetic stores only; these tests never read real session stores.
 """
@@ -16,7 +16,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPORT_CHAT = ROOT / ".claude" / "skills" / "export-chat" / "scripts" / "export_chat.py"
-HARVEST = ROOT / ".claude" / "skills" / "resume-task" / "scripts" / "harvest.py"
+HARVEST = ROOT / ".claude" / "skills" / "flow-resume" / "scripts" / "harvest.py"
 
 
 def _load(name: str, path: Path):
