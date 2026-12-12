@@ -131,7 +131,7 @@ specializations remain authoritative. Review notes and trigger cases are in
 | task-status | Read-only agent-flow board summary | L1 | 2026-11-06 |
 | task-work | Implement a claimed agent-flow ticket test-first and record evidence | L1 | 2026-11-06 |
 | task-triage | Find stale agent-flow tickets; Jev decides flag, cancel or keep; cancels need approval | L2 | 2026-12-10 |
-| task-request-review | Hand your submitted ticket to an independent reviewer subagent for approval | L2 | 2026-12-10 |
+| task-request-review | Hand your submitted ticket to an independent reviewer subagent for approval; scope a repeated same-criterion rejection with a threat model and rejection grounds | L2 | 2026-12-12 |
 
 ### Stateless conversation loop (`flow` plugin)
 
