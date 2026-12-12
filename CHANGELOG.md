@@ -105,8 +105,8 @@ All notable changes to this framework are documented here. The format follows
 - `use-jev` and `decide-with-agents` are retired: the library manifest keeps them as tombstones (`pack: retired`,
   `retired_for` `decide` and `decide-investigate`) so installs prune them; `flow-go`, `flow-check` and the decision-making guide
   now point to `decide`. `/use-jev` is gone; its trigger phrases moved to `decide`, except "use Jev to make decision on
-  each item", which now goes to `decide-classify`. Photo and content judges are Claude sub-agents by default; other
-  providers' models (Codex, Gemini, Cursor) run only through `subagent-review` on request.
+  each item", which now goes to `decide-classify`. Content judges are Claude sub-agents by default; other providers' models
+  (Codex, Gemini, Cursor) run only through `subagent-review` on request. Image judgments still go to `judge-panel`.
 - `cross-pc-messages` is renamed `cross-pc-sync` (v5): the helper is `scripts/cross_pc_sync.py` and
   releases live under the share's `private/guides/cross-pc-sync/v<N>/`. It still reads
   `~/.config/cross-pc-mail.json` and `CROSS_PC_SHARE`. `new` refuses a topic that ends in a date, which
