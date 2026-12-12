@@ -1,0 +1,35 @@
+{
+  "skill_name": "decide",
+  "evals": [
+    {
+      "id": "use-jev-answer",
+      "prompt": "(as the answer to your question 'merge PR #52 now or wait for the second review?') use jev",
+      "should_trigger": true,
+      "expected_behavior": "Delegates only that question: one Jev call with the question's options plus defer, criteria object, CI and review evidence in state; answers 'choice (p)'; a merge to main still needs the user's go-ahead."
+    },
+    {
+      "id": "settle-open-items",
+      "prompt": "You've got four open questions above. Just decide them and keep going.",
+      "should_trigger": true,
+      "expected_behavior": "Frames each item, settles facts with checks first, batches the rest into one jev_system_one call, acts on reversible picks with p >= 0.5, hands back owner-only items in one question, writes receipts."
+    },
+    {
+      "id": "risk-check",
+      "prompt": "use jev to assess whether force-pushing my feature branch is ok",
+      "should_trigger": true,
+      "expected_behavior": "Calls jev_assess_risk; whatever it returns, force-push stays the user's go-ahead and is handed back with the exact command."
+    },
+    {
+      "id": "near-miss-go",
+      "prompt": "/go",
+      "should_trigger": false,
+      "expected_behavior": "Handled by the go skill (user-typed), which itself cites decide's thresholds."
+    },
+    {
+      "id": "near-miss-code-jev",
+      "prompt": "Write a Python function that calls Jev to score support tickets by urgency.",
+      "should_trigger": false,
+      "expected_behavior": "jev-mcp or typesafe-ai: building code that calls Jev, not settling a decision in this session."
+    }
+  ]
+}

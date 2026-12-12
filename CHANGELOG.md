@@ -28,6 +28,15 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `decide` skill family, replacing `use-jev` and `decide-with-agents`. `decide` is the entry point ("use jev", "decide",
+  "use jev" typed as an answer): it frames open decisions, settles facts by deterministic check, routes the rest, makes
+  one batched Jev call and owns the thresholds, hard limits and receipt wording. `decide-classify` labels, triages, ranks
+  or tie-breaks many items (rules first, then Jev, actions from a decision table). `decide-investigate` briefs read-only
+  sub-agents chosen by task complexity that end with a typed JSON recommendation. `decide-review` approves, rejects or
+  escalates a plan, PR, ticket or spec from an independent reviewer's per-criterion JSON verdict, aggregated by rule.
+  Thresholds apply to Jev probabilities only, never to self-reported confidence; the swarm stays opt-in behind export
+  approval. A stdlib helper, `decide/scripts/decision_tool.py`, checks schemas against the portable strict subset,
+  validates replies, tallies votes (strict majority or escalate) and writes receipts.
 - `/fast-forward` skill (user-typed only): levels the default branch with `origin` and lands the intended
   tracked changes through a small PR. It fetches, fast-forwards with `--ff-only`, commits explicitly staged
   paths on a branch, pushes without `-u`, and merges pinned to the full SHA under the same all-green gate as
@@ -93,6 +102,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `use-jev` and `decide-with-agents` are retired: the library manifest keeps them as tombstones (`pack: retired`,
+  `retired_for` `decide` and `decide-investigate`) so installs prune them; `go`, `step-back` and the decision-making guide
+  now point to `decide`. `/use-jev` is gone; its trigger phrases moved to `decide`.
 - `cross-pc-messages` is renamed `cross-pc-sync` (v5): the helper is `scripts/cross_pc_sync.py` and
   releases live under the share's `private/guides/cross-pc-sync/v<N>/`. It still reads
   `~/.config/cross-pc-mail.json` and `CROSS_PC_SHARE`. `new` refuses a topic that ends in a date, which

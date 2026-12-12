@@ -19,7 +19,7 @@ Settle each open item at the first layer that can answer it:
 
 1. **Deterministic check.** If a file, a count, a hash, a test or a status answers the question, use it. No model call.
 2. **Investigation.** Built-in sub-agents (the `Agent` tool) gather evidence for questions that need reading or analysis.
-3. **Votes.** `synthet-agent-swarm` runs the same read-only judgement on several local harnesses and reports agreement.
+3. **Votes (opt-in).** When the user asks for other models, `synthet-agent-swarm` runs the same read-only judgement on several local harnesses and reports agreement. It exports state to other providers, so it needs the export check and approval.
 4. **Final call.** Jev picks from a closed set of options and returns calibrated probabilities.
 5. **The user.** Hard limits (below) stay with the user, whatever the layers above say.
 
@@ -44,19 +44,21 @@ The `jev-mcp` default model pin is `jev-1.13.0`. Receipts record the model that 
 
 | Situation | Use | What it does |
 |---|---|---|
-| "use jev", or "use jev" typed as the answer to your question | [`use-jev`](../../.claude/skills/use-jev/SKILL.md) | Batches the open decisions into one Jev call, acts on confident reversible picks, hands the rest back with exact commands. Owns the thresholds and hard limits. |
-| A decision, research question or plan approval needs evidence first | [`decide-with-agents`](../../.claude/skills/decide-with-agents/SKILL.md) | Briefs built-in `Agent` sub-agents (Fable for policy and reviews, Opus for multi-file analysis, Sonnet for narrow facts), spot-checks their claims, then makes one `jev_system_one` call and writes a receipt. Does not use the swarm. |
+| "use jev", "you decide", `/decide`, or "use jev" typed as the answer to your question | [`decide`](../../.claude/skills/decide/SKILL.md) | Entry point of the decide family. Settles facts by check, routes the rest, makes one batched Jev call, acts on confident reversible picks, hands the rest back with exact commands. Owns the thresholds, hard limits and receipts. |
+| Many items need a label, route, rank or tie-break | [`decide-classify`](../../.claude/skills/decide-classify/SKILL.md) | Rules first, one batched Jev call for the rest, actions from a decision table. |
+| A decision or research question needs evidence first | [`decide-investigate`](../../.claude/skills/decide-investigate/SKILL.md) | Briefs read-only `Agent` sub-agents (Fable for policy, Opus for multi-file analysis, Sonnet for narrow facts) that end with a JSON recommendation, spot-checks their claims, then one Jev call through `decide`. Does not use the swarm. |
+| Approve or reject a plan, PR, ticket, spec or design | [`decide-review`](../../.claude/skills/decide-review/SKILL.md) | Deterministic gates, an independent reviewer's per-criterion JSON verdict, checked evidence, rule-based aggregation, Jev for what is left. Approval is never a merge. |
 | The user types `/flow-go` (plugin: `/flow:go`) | [`flow-go`](../../.claude/skills/flow-go/SKILL.md) | Settles every open item in this order: recommendation, deterministic check, Jev, else leave it. Never runs on the agent's own initiative. |
 | Read-only external review, a judge panel, or fast structured votes | [`subagent-review`](../../.claude/skills/subagent-review/SKILL.md), `/run-subagent-review`, `/run-codex-review`, `/run-gemini-review`, `/check-subagents` | Runs the `synthet-agent-swarm` tools. Exports code to other providers, so it needs approval and the export check in [External CLI reviews](../EXTERNAL_CLI_REVIEWS.md). |
 | Visual judgements over rendered images | [`judge-panel`](../../.claude/skills/judge-panel/SKILL.md) | Blind CLI vision judges, then Jev adjudicates over their text votes. Never overwrites human labels. |
 | Writing code or questions for Jev | [`jev-mcp`](../../.claude/skills/jev-mcp/SKILL.md), the `typesafe-ai` plugin skill | Tool contract and integration craft: Jev supplies judgments, code holds the decision table. |
 | Whether a tool call may run without a prompt | [`centralized-permissions`](../../.claude/skills/centralized-permissions/SKILL.md) | The hook gate described below. |
 | Recording a consequential architecture choice | [`architecture-decisions`](../../.claude/skills/architecture-decisions/SKILL.md) | An ADR in the project's own format. |
-| An acceptance review in an agent-flow project | `task-review`, the `agent-flow:reviewer` agent | Checks each acceptance criterion against the diff. Never approve your own ticket. |
+| An acceptance review in an agent-flow project | `task-review`, the `task:reviewer` agent | Checks each acceptance criterion against the diff. Never approve your own ticket. |
 
 ## Acting on an answer
 
-The table in [`use-jev`](../../.claude/skills/use-jev/SKILL.md#3-act-on-the-answers) is canonical. In short:
+The table in [`decide`](../../.claude/skills/decide/SKILL.md#5-act-on-the-answer) is canonical. It applies to Jev's probabilities only, never to confidence a sub-agent or swarm harness reports about itself. In short:
 
 - Act on a Choice or Score at confidence 0.5 or more when the action is reversible and low-risk.
 - Below that, or a Noul between 0.4 and 0.6: re-ask **once** with more evidence, then leave the item.
