@@ -21,9 +21,9 @@
     },
     {
       "id": "near-miss-go",
-      "prompt": "/go",
+      "prompt": "/flow-go",
       "should_trigger": false,
-      "expected_behavior": "Handled by the go skill (user-typed), which itself cites decide's thresholds."
+      "expected_behavior": "Handled by the flow-go skill (user-typed), which itself cites decide's thresholds."
     },
     {
       "id": "near-miss-code-jev",
