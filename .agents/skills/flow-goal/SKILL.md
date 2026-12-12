@@ -51,7 +51,10 @@ Write it as one end state plus the evidence that proves it. Include, in this ord
    deletes, force-push, permission or shared-config edits, sending messages the plan didn't show). Doing one
    of these doesn't count as progress.
 4. **Done-or-stuck clause:** it is also met when every remaining item is the user's, or blocked with the
-   blocker named and what unblocks it. This stops the loop from spinning on items it can't finish.
+   blocker named and what unblocks it. An item counts as blocked when its acceptance criteria conflict, when
+   the same check still fails after two repair attempts on the same root cause, or when it needs a decision
+   only the user can make. This stops the loop from spinning on items it can't finish, or from passing them
+   by weakening a check.
 5. **Bound:** "or stop after N turns" (default 25; fewer for small plans), and report progress against it
    each turn.
 
