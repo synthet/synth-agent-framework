@@ -4,6 +4,10 @@ Append-only. One line per wiki restructure, newest under the current month.
 Format: `- YYYY-MM-DD: <verb> — <details and paths>` (verbs: `created`, `updated`, `ingested`,
 `lint-fixed`, `reorganized`).
 
+## 2026-12
+
+- 2026-12-11: created — `guides/decision-making.md` (Guide); updated `guides/INDEX.md`.
+
 ## 2026-10
 
 - 2026-10-19: created — `synthet-agent-swarm-setup.md` (Guide); updated `INDEX.md` and `EXTERNAL_CLI_REVIEWS.md`.
