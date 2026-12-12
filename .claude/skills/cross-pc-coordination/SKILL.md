@@ -48,6 +48,9 @@ Peer names come from the share's host table and `list_agents`. The SSH alias may
 - **The owner often asks every PC the same thing.** If a peer already has a thread, branch or PR for this work,
   join its thread and agree on **one coordinator** before you write anything. If the owner told two PCs
   different things, post the conflict to every peer involved and hold that part until the owner picks.
+  This holds per session too: before acting on a thread, check `ListAgents` and the thread's latest note for
+  another session on your PC that already owns it, and route through that one. Two sessions on one PC can
+  otherwise each act on the same request.
 - Split work by ticket, one branch and one PR each, never by sharing a working tree.
 
 ## 3. Announce, then keep peers posted
@@ -89,11 +92,13 @@ routes below.
 - **The owner asks you to install over SSH** (for example the peer's agent never picked the request up): run
   the same one-skill install yourself in two `ssh -n -o BatchMode=yes <alias>` calls, each an encoded
   PowerShell script ([`references/ssh-install.md`](references/ssh-install.md)). Stage 1 only fetches (the
-  peer's branch and working tree stay as they are), adds a temporary worktree at the merged commit, checks
-  the peer's `runs/` for a newer receipt (if `check` passes on it, the install already happened: report it
-  and stop), plans against the peer's ledger, cuts and hashes. Whenever you stop before stage 2, remove the
-  worktree. Stage 2 applies only if the cut is exactly the list the owner
-  approved and the hashes match, then runs `check` and removes the worktree. Close the thread with a done
+  peer's branch and working tree stay as they are), adds a temporary worktree at the merged commit, plans
+  against the peer's ledger, cuts and hashes. Stage 2 applies only if the cut is exactly the list the owner
+  approved and the hashes match, then runs `check` and removes the worktree. Stage 2 first lists the peer's
+  `.agent/local/setup/runs`: a run newer than your plan means someone already applied, so stop, re-plan and
+  tell the thread. Announce a change of route and wait for the peer's ack before applying; a stale plan can
+  still write files. Whenever you stop before applying, remove the worktree so nobody applies from it later.
+  Close the thread with a done
   note saying it was done over SSH, so the peer's agent doesn't install it again.
 
 ## 5. Confirm, then close
