@@ -20,6 +20,10 @@ The library manifest assigns skills to tiers: shared skills install at user leve
 
 Use the local receipt and subsequent plan as evidence; file installation alone does not prove a remote MCP is healthy or an IDE has reloaded it.
 
+For an MCP handoff between clients, verify each server in the destination client's native configuration and confirm its executable or launch command resolves. Reload the destination client, check that it exposes the expected tools, and call a read-only status or discovery tool on each server. Record the registration and live check separately in the handoff.
+
+When a handoff depends on specific features of a locally built server, confirm the checkout contains them before building. Record the full commit SHA, working tree state, and registered executable or launch command in the handoff. After reload, check that the destination client exposes the required tool names.
+
 ## Installing one skill
 
 `plan` has no per-skill option. To take in one skill (for example after its PR merges), make the full plan, then keep only that skill's operations:
