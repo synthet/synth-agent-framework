@@ -93,6 +93,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `decide-with-agents` picks the sub-agent type by task kind: `Explore` to locate or trace facts, `Plan`
+  for trade-offs and plan approval, `general-purpose` only to measure, run scripts or judge images,
+  `web-fetch` for a named page and `task:reviewer` for ticket reviews. Session history showed
+  every other spawn going to `general-purpose`.
 - `cross-pc-messages` is renamed `cross-pc-sync` (v5): the helper is `scripts/cross_pc_sync.py` and
   releases live under the share's `private/guides/cross-pc-sync/v<N>/`. It still reads
   `~/.config/cross-pc-mail.json` and `CROSS_PC_SHARE`. `new` refuses a topic that ends in a date, which
