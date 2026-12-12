@@ -176,3 +176,25 @@ def test_generated_files_keep_their_bytes_when_only_line_endings_differ(tmp_path
     assert (directory / "added.md").read_bytes() == b"added\n"
     assert not (directory / "stale.md").exists()
     assert not (directory / "stale-dir").exists()
+
+def test_tree_writer_keeps_bytes_when_only_line_endings_differ(tmp_path: Path) -> None:
+    root = tmp_path / "skills"
+    (root / "go").mkdir(parents=True)
+    (root / "go" / "SKILL.md").write_bytes(b"same\r\ntext\r\n")
+    (root / "go" / "old.md").write_bytes(b"gone\n")
+    (root / "gone" / "__pycache__").mkdir(parents=True)
+    (root / "gone" / "SKILL.md").write_bytes(b"stale\n")
+    (root / "fix").mkdir()
+    (root / "fix" / "SKILL.md").write_bytes(b"old\r\n")
+
+    sync_assistant_trees._write_tree(root, {
+        "go/SKILL.md": b"same\ntext\n",
+        "fix/SKILL.md": b"new\n",
+        "resume/scripts/harvest.py": b"print()\n",
+    })
+
+    assert (root / "go" / "SKILL.md").read_bytes() == b"same\r\ntext\r\n"
+    assert (root / "fix" / "SKILL.md").read_bytes() == b"new\n"
+    assert (root / "resume" / "scripts" / "harvest.py").read_bytes() == b"print()\n"
+    assert not (root / "go" / "old.md").exists()
+    assert not (root / "gone").exists()
