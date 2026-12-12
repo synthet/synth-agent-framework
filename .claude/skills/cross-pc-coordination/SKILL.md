@@ -89,8 +89,10 @@ routes below.
 - **The owner asks you to install over SSH** (for example the peer's agent never picked the request up): run
   the same one-skill install yourself in two `ssh -n -o BatchMode=yes <alias>` calls, each an encoded
   PowerShell script ([`references/ssh-install.md`](references/ssh-install.md)). Stage 1 only fetches (the
-  peer's branch and working tree stay as they are), adds a temporary worktree at the merged commit, plans
-  against the peer's ledger, cuts and hashes. Stage 2 applies only if the cut is exactly the list the owner
+  peer's branch and working tree stay as they are), adds a temporary worktree at the merged commit, checks
+  the peer's `runs/` for a newer receipt (if `check` passes on it, the install already happened: report it
+  and stop), plans against the peer's ledger, cuts and hashes. Whenever you stop before stage 2, remove the
+  worktree. Stage 2 applies only if the cut is exactly the list the owner
   approved and the hashes match, then runs `check` and removes the worktree. Close the thread with a done
   note saying it was done over SSH, so the peer's agent doesn't install it again.
 
