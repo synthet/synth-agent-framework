@@ -61,6 +61,28 @@ def _normalise(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
+def _write_generated(directory: Path, files: dict[str, str]) -> None:
+    """Make DIRECTORY hold exactly FILES, rewriting only files whose text changed.
+
+    A file whose content matches apart from line endings keeps its bytes, so a
+    checkout with core.autocrlf=true doesn't show unchanged mirrors as modified.
+    """
+    if not directory.is_dir():
+        _reset_dir(directory)
+    for entry in directory.iterdir():
+        if entry.name in files:
+            continue
+        if entry.is_dir():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+    for name, text in files.items():
+        path = directory / name
+        if path.is_file() and _normalise(path.read_text(encoding="utf-8")) == _normalise(text):
+            continue
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+
 def _parse_agent(md: Path) -> tuple[str, str, str]:
     text = _normalise(md.read_text(encoding="utf-8"))
     match = _FRONTMATTER_RE.match(text)
@@ -117,11 +139,10 @@ def _sync_codex() -> None:
             shutil.copytree(child, CODEX_SKILLS / child.name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
         else:
             shutil.copy2(child, CODEX_SKILLS / child.name)
-    _reset_dir(CODEX_AGENTS)
-    for md in sorted((CLAUDE / "agents").glob("*.md")):
-        (CODEX_AGENTS / f"{md.stem}.toml").write_text(
-            _render_codex_agent(md), encoding="utf-8", newline="\n"
-        )
+    _write_generated(CODEX_AGENTS, {
+        f"{md.stem}.toml": _render_codex_agent(md)
+        for md in sorted((CLAUDE / "agents").glob("*.md"))
+    })
 
 
 def _flow_plugin_expected() -> dict[str, bytes]:
@@ -183,9 +204,7 @@ def _sync_antigravity(check: bool = False) -> list[str]:
     for kind, directory in [("rules", ANTIGRAVITY_RULES), ("agents", ANTIGRAVITY_AGENTS)]:
         expected = _antigravity_expected(kind)
         if not check:
-            _reset_dir(directory)
-            for name, text in expected.items():
-                (directory / name).write_text(text, encoding="utf-8", newline="\n")
+            _write_generated(directory, expected)
             continue
         actual = {p.name: p for p in directory.glob("*.md")}
         label = ".agents/" + kind
