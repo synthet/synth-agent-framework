@@ -18,7 +18,7 @@ and it covers this machine only: never a server, production, a cloud service or 
 
 How this differs from neighbours:
 - `/build` produces artifacts and stops. `/deploy` starts with it.
-- `/fix-it` fixes one problem a report named, which may be a stale install; `/deploy` is the whole
+- `/flow-fix` fixes one problem a report named, which may be a stale install; `/deploy` is the whole
   install.
 - `app-icons` designs and renders icons; `/deploy` only installs the ones the project ships.
 

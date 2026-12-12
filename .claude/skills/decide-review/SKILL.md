@@ -1,10 +1,10 @@
 ---
 name: decide-review
-description: Use when something must be approved or rejected against criteria, e.g. "approve the plan", "review by fable sub-agent to decide", "should this PR be approved", "accept or reject this spec", "is this design ready", "check the acceptance criteria and decide", "run reviewers then use jev". Part of the decide family. Deterministic gates run first (CI, tests, lint, evidence present). An independent reviewer that never worked on the artifact returns a per-criterion approve/reject/escalate verdict in a fixed JSON shape. Cited evidence is spot-checked, the verdict is aggregated by rule, and Jev settles only the judgment left. Approval is a recorded verdict, never a merge. Not for hunting bugs in a diff (code-review), agent-flow tickets in review (flow-review and agent-flow:flow-reviewer, which this routes to), or other providers' opinions without an explicit request (subagent-review).
+description: Use when something must be approved or rejected against criteria, e.g. "approve the plan", "review by fable sub-agent to decide", "should this PR be approved", "accept or reject this spec", "is this design ready", "check the acceptance criteria and decide", "run reviewers then use jev". Part of the decide family. Deterministic gates run first (CI, tests, lint, evidence present). An independent reviewer that never worked on the artifact returns a per-criterion approve/reject/escalate verdict in a fixed JSON shape. Cited evidence is spot-checked, the verdict is aggregated by rule, and Jev settles only the judgment left. Approval is a recorded verdict, never a merge. Not for hunting bugs in a diff (code-review), agent-flow tickets in review (task-review and task:reviewer, which this routes to), or other providers' opinions without an explicit request (subagent-review).
 capability: "Approve, reject or escalate a plan, PR, ticket, spec or design: deterministic gates, an independent typed reviewer verdict, checked evidence, rule-based aggregation, Jev for the residual judgment."
 side_effect_level: remote_write
 approval_required: false
-requires_tools: "Agent tool (independent reviewer sub-agents; agent-flow:flow-reviewer in agent-flow projects); git worktree; MCP jev-rw-systemone; ../decide/scripts/decision_tool.py."
+requires_tools: "Agent tool (independent reviewer sub-agents; task:reviewer in agent-flow projects); git worktree; MCP jev-rw-systemone; ../decide/scripts/decision_tool.py."
 output_schema: "Per-criterion table (criterion | verdict | evidence | checked), overall approve/reject/escalate with how it was decided, where the verdict was recorded, receipt path."
 risk_class: medium
 ---
@@ -28,7 +28,7 @@ The author never approves its own work.
 
 | Artifact | Reviewer |
 |---|---|
-| An agent-flow ticket in review | `flow-review`, or the `agent-flow:flow-reviewer` agent, which records verdicts under its own identity |
+| An agent-flow ticket in review | `task-review`, or the `task:reviewer` agent, which records verdicts under its own identity |
 | A plan, spec or design | A **Fable** sub-agent |
 | A large or multi-module diff | An **Opus** sub-agent (add a Fable reviewer for policy trade-offs) |
 | A narrow factual criterion ("does the file exist", "is the licence MIT") | A deterministic check, else **Sonnet** |
@@ -77,7 +77,7 @@ Jev, never a threshold.
   own ticket.
 - Plan or spec approval: a receipt (`decided_by: "review"`) plus a ticket note or decision-register row.
 - A GitHub PR review or approval is a remote write that notifies people: ask the user before posting.
-- Approval is not a merge. Merging follows `decide`'s hard limits and `/go`'s merge rules.
+- Approval is not a merge. Merging follows `decide`'s hard limits and `/flow-go`'s merge rules.
 
 Optional extra opinions, only on request: `flow_review_jev` (an advisory Jev comment on a ticket),
 `agent-flow review <id> --swarm` or `subagent-review` (other providers; export approval first).

@@ -23,7 +23,7 @@
       "id": "near-miss-flow-ticket",
       "prompt": "Ticket ABC-12 is in review in this agent-flow project; get it approved.",
       "should_trigger": false,
-      "expected_behavior": "flow-review / agent-flow:flow-reviewer (flow-request-review), which decide-review routes to for agent-flow tickets."
+      "expected_behavior": "task-review / task:reviewer (task-request-review), which decide-review routes to for agent-flow tickets."
     }
   ]
 }

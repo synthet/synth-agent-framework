@@ -9,6 +9,11 @@
       "name": "agent-workflow",
       "source": "./.claude",
       "description": "SDLC commands, review agents, and reusable agent skills from the synthet code framework."
+    },
+    {
+      "name": "flow",
+      "source": "./plugins/flow",
+      "description": "Stateless conversation loop: status, next, plan, loop, go, check, fix, retro and resume, from the conversation alone."
     }
   ]
 }

@@ -8,7 +8,7 @@ Harnesses: Claude Code, Codex, Cursor (IDE + agent transcripts), Google Antigrav
     python -m scripts.harness_logs catalog --since 30d --out catalog.json
     python -m scripts.harness_logs report  --since 30d --out permission-audit.md
 
-Transcript-level conversation parsing for resuming work lives in the resume-task and export-chat
+Transcript-level conversation parsing for resuming work lives in the flow-resume and export-chat
 skills, which must stay single-file and self-contained.
 """
 

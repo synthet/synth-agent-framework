@@ -26,7 +26,7 @@ use `[]` or `""` when a field doesn't apply.
 
 - `"owner, delegated to Jev (jev-1.14.0 apply_now p=0.96)"` when the user only said "use jev";
 - `"owner, explicit approval <date>"` once the user said yes to the exact scope;
-- `"owner, /go <date>"` for an item a user-typed `/go` cleared under its own rules;
+- `"owner, /flow-go <date>"` for an item a user-typed `/flow-go` cleared under its own rules;
 - `"reviewer <identity>"` for a review verdict recorded by an independent reviewer.
 
 Add a decision-register row or a ticket note when the project keeps one. In agent-flow projects

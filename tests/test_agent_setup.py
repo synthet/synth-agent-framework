@@ -565,6 +565,33 @@ def test_stack_pack_installs_only_where_opted_in_and_leaves_global(tmp_path):
     assert not any(Path(op['path']).is_relative_to(other / '.claude/skills/demo') for op in plan['operations'])
 
 
+def test_plugin_skill_skips_the_claude_tree_and_prunes_its_old_copy(tmp_path):
+    # A Claude Code plugin ships the skill, so only the other harnesses get a flat copy.
+    framework, projects, user, state, repo = _tier_workspace(tmp_path)
+    assert (user / '.claude/skills/demo/SKILL.md').is_file()
+    catalog = framework / '.agent/setup/library.json'
+    catalog.write_text(json.dumps({'skills': [
+        {'id': 'demo', 'source': '.claude/skills/demo', 'pack': 'global', 'global': True, 'projects': [], 'plugin': 'flow'}]}))
+    plan = setup.build_plan(framework, projects, user, state)
+    assert {'.claude/skills/demo/SKILL.md', '.claude/skills/demo/references/guide.md'} <= _deleted(plan, user)
+    assert '.agents/skills/demo/SKILL.md' not in _deleted(plan, user)
+    assert not any(op['relative'].startswith('.claude/skills/demo/') and op['action'] in {'create', 'update'}
+                   for op in plan['operations'])
+    _apply(plan, state, projects, user)
+    assert not (user / '.claude/skills/demo').exists()
+    assert (user / '.agents/skills/demo/SKILL.md').is_file()
+
+
+def test_retired_tombstone_prunes_the_old_name(tmp_path):
+    # A renamed skill keeps its old id as a non-global entry, so installs remove the old copy.
+    framework, projects, user, state, repo = _tier_workspace(tmp_path)
+    catalog = framework / '.agent/setup/library.json'
+    catalog.write_text(json.dumps({'skills': [
+        {'id': 'demo', 'source': '.claude/skills/renamed', 'pack': 'retired', 'global': False, 'projects': []}]}))
+    plan = setup.build_plan(framework, projects, user, state)
+    assert {'.claude/skills/demo/SKILL.md', '.agents/skills/demo/SKILL.md'} <= _deleted(plan, user)
+
+
 def test_kept_project_skill_with_global_name_is_a_collision(tmp_path):
     framework, projects, user, state, repo = _tier_workspace(tmp_path)
     native = repo / '.claude/skills/framework-spec/SKILL.md'

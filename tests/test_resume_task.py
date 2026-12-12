@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 
-PATH = Path(__file__).resolve().parents[1] / '.claude/skills/resume-task/scripts/harvest.py'
+PATH = Path(__file__).resolve().parents[1] / '.claude/skills/flow-resume/scripts/harvest.py'
 spec = importlib.util.spec_from_file_location('resume_task_harvest', PATH)
 harvest = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = harvest
@@ -92,8 +92,8 @@ def test_ask_before_a_trailing_local_command_stays_unanswered():
 
 
 def test_skill_commands_that_share_a_prefix_still_count_as_asks():
-    s = _session(('assistant', 'Done.'), ('user', '/resume-task'))
-    assert [c['text'] for c in harvest.extract(s) if c['kind'] == 'unanswered-ask'] == ['/resume-task']
+    s = _session(('assistant', 'Done.'), ('user', '/status-report'))
+    assert [c['text'] for c in harvest.extract(s) if c['kind'] == 'unanswered-ask'] == ['/status-report']
 
 
 def _claude_jsonl(tmp_path, rows):

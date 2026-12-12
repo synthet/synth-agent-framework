@@ -38,3 +38,18 @@ def test_manifests_match_the_generator_and_existing_trees() -> None:
     assert (REPO_ROOT / ".claude-plugin" / "marketplace.json").is_file()
     assert (claude_root / ".claude-plugin" / "plugin.json").is_file()
     assert (cursor_root / ".cursor-plugin" / "plugin.json").is_file()
+
+
+def test_flow_plugin_ships_the_flow_skills_under_bare_names() -> None:
+    expected = build_plugin_manifests.documents(REPO_ROOT)
+    plugin = expected["plugins/flow/.claude-plugin/plugin.json"]
+    assert plugin["name"] == "flow"
+    market = expected[".claude-plugin/marketplace.json"]
+    assert {"name": "flow", "source": "./plugins/flow", "description": plugin["description"]} in market["plugins"]
+    sources = sorted(p.name[len("flow-"):] for p in (REPO_ROOT / ".claude" / "skills").glob("flow-*"))
+    shipped = sorted(p.name for p in (REPO_ROOT / "plugins" / "flow" / "skills").iterdir())
+    assert shipped == sources
+    for verb in shipped:
+        text = (REPO_ROOT / "plugins" / "flow" / "skills" / verb / "SKILL.md").read_text(encoding="utf-8")
+        assert f"\nname: {verb}\n" in text
+        assert "/flow-" not in text

@@ -24,14 +24,14 @@ rules and the user still decide what may run.
 | [`decide-investigate`](../decide-investigate/SKILL.md) | The answer needs reading code, data or docs first: read-only sub-agents gather evidence |
 | [`decide-review`](../decide-review/SKILL.md) | Approve or reject a plan, PR, ticket, spec or design against criteria |
 
-Next to the family: `/go` (user-typed; finishes every open item using this skill's rules),
-`subagent-review` (other providers' models, opt-in), `judge-panel` (images), `flow-review`
+Next to the family: `/flow-go` (user-typed; finishes every open item using this skill's rules),
+`subagent-review` (other providers' models, opt-in), `judge-panel` (images), `task-review`
 (agent-flow tickets in review) and `jev-mcp` (calling Jev from code).
 
 ## 1. Collect and frame
 
 List every open item in the conversation: questions you were about to ask, pending choices, blocked
-steps from `/next-steps` or `/step-by-step`, and multi-item triage (merge or hold each PR, what to do
+steps from `/flow-status` or `/flow-loop`, and multi-item triage (merge or hold each PR, what to do
 with each group of uncommitted work, keep or cull).
 
 For each item write:
@@ -118,7 +118,7 @@ These hold whatever Jev, a reviewer, the swarm or a sub-agent says:
   `! python scripts/ci/check_secrets.py` themselves.
 - These always need the user's explicit go-ahead:
   - force-push;
-  - merging another session's PR or merging to `main`/`master`. A user-typed `/go` whose merge rules the PR
+  - merging another session's PR or merging to `main`/`master`. A user-typed `/flow-go` whose merge rules the PR
     meets counts as that go-ahead; a Jev pick alone never does;
   - edits to `.claude/settings*.json` or other permission policy;
   - deleting user data;
