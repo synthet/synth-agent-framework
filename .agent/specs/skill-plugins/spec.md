@@ -12,7 +12,8 @@ a project skill. MCP repos (agent-mail, agent-swarm, jev, llm-wiki, win-gui-mcp)
 the server (`.mcp.json`) and its skill, replacing the separate `claude mcp add` registration. Skills over MCP
 (server-delivered skills, public beta since Claude Code 2.1.331) is off in `claude -p`, the Agent SDK, cloud
 sessions and gateway setups, so it is piloted on one server before any server uses it; each skill keeps
-exactly one delivery path (plugin or server), never both. Per the docs, a skill that is the same for every user belongs in the plugin; a server serves a skill only when its content depends on the user's account.
+exactly one delivery path (plugin or server), never both. A server-only plugin (T-30..T-33) replaces only the Claude Code
+user-scope registration; Codex, Gemini and Cursor keep their installer-managed MCP entries. Per the docs, a skill that is the same for every user belongs in the plugin; a server serves a skill only when its content depends on the user's account.
 
 Framework families: `flow` (exists), `sdlc` (framework commands, review agents, process skills), `git`,
 `decide`, `cross-pc`, `dev-tools`, `agent-ops`, and one opt-in plugin per specialist pack (containers,
