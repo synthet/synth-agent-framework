@@ -1,6 +1,6 @@
 ---
-name: flow-goal
-description: "Write the condition for Claude Code's /goal mode from this conversation's pinned goal and plan, and print it ready to paste. Use when the user types /flow-goal, or asks for a goal for /goal, a /goal condition, 'print me the GOAL', or a stop condition for an unattended run. Read-only: it prints the condition and the /goal line; only the user types /goal. Not for writing the plan (/flow-plan) or carrying it out (/flow-loop)."
+name: flow-until
+description: "Write the condition for Claude Code's /goal mode from this conversation's pinned goal and plan, and print it ready to paste. Use when the user types /flow-until, or asks for a goal for /goal, a /goal condition, 'print me the GOAL', or a stop condition for an unattended run. Read-only: it prints the condition and the /goal line; only the user types /goal. Not for writing the plan (/flow-plan) or carrying it out (/flow-loop)."
 capability: "Turn the pinned goal and open plan items into one verifiable, transcript-checkable /goal condition under 4,000 characters, and print it."
 side_effect_level: read_only
 approval_required: false
@@ -9,13 +9,13 @@ output_schema: "The pinned goal quote, then one fenced block holding the full '/
 risk_class: low
 ---
 
-# Goal
+# Until
 
-`/flow-goal` means: **write the stop condition for `/goal` mode, print it, and stop.** It keeps no state of
+`/flow-until` means: **write the stop condition for `/goal` mode, print it, and stop.** It keeps no state of
 its own and runs nothing from the plan.
 
 How this differs from neighbours:
-- `/flow-goal` writes the condition that keeps Claude Code working until the plan is done.
+- `/flow-until` writes the condition that keeps Claude Code working until the plan is done.
 - `/flow-plan` writes the plan; `/flow-loop` carries it out inside one turn.
 - `/flow-status` reports where the work stands against the pinned goal.
 
@@ -73,4 +73,4 @@ steps the plan doesn't have.
 ````
 
 Then stop. The user pastes the line to start; `/goal clear` ends it early. If the plan changes, run
-`/flow-goal` again: setting a new goal replaces the old one.
+`/flow-until` again: setting a new goal replaces the old one.

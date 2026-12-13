@@ -13,7 +13,7 @@
     {
       "name": "flow",
       "source": "./plugins/flow",
-      "description": "Stateless conversation loop: status, next, plan, goal, loop, go, check, fix, retro and resume, from the conversation alone."
+      "description": "Stateless conversation loop: status, next, plan, until, loop, go, check, fix, retro and resume, from the conversation alone."
     }
   ]
 }

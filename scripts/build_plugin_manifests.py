@@ -24,7 +24,7 @@ DESCRIPTION = (
 REPOSITORY = "https://github.com/synthet/synthet-code-framework"
 FLOW = "flow"
 FLOW_DESCRIPTION = (
-    "Stateless conversation loop: status, next, plan, goal, loop, go, check, fix, "
+    "Stateless conversation loop: status, next, plan, until, loop, go, check, fix, "
     "retro and resume, from the conversation alone."
 )
 

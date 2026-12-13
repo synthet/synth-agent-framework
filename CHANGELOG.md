@@ -8,13 +8,15 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
-- `flow-goal` (`/flow:goal`): writes a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and
+- `flow-until` (`/flow:until`): writes a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and
   plan (one end state, checks shown in the transcript, user-owned stops, a turn bound, under 4,000 characters) and
   prints it. Read-only. `VERSION` moves to 0.5.1, which every plugin manifest reads, so installed `flow` plugin
   caches pick it up.
 
 ### Changed
 
+- `flow-goal` (`/flow:goal`, shipped in 0.5.1) is renamed `flow-until` (`/flow:until`), so typing `/flow:go` no
+  longer autocompletes to two skills. `VERSION` moves to 0.5.2 so installed `flow` plugins pick up the rename.
 - **Breaking: the conversation-loop skills are one family, `flow-<verb>`, and also ship as the Claude Code
   plugin `flow` (`/flow:<verb>`).** They keep no state and work from the conversation, earlier transcripts
   and the task list. Renamed: `next-steps` → `flow-status`, `step-by-step` → `flow-loop`, `step-back` →
