@@ -66,7 +66,9 @@ alone, and the guard then accepts exactly the boundary commits recorded when it 
 - Write the prompt to a local file. It travels inside the base64 script on stdin, never on the command line.
 - Read-only is the default. Claude runs with `--permission-mode dontAsk --strict-mcp-config --tools Read,Grep,Glob`,
   so only those three tools exist in the session: the peer's allow rules can't add Bash, Edit or Write, and no
-  MCP server starts. Codex runs `codex exec -s read-only`; its MCP servers from the peer's config still start.
+  MCP server starts. `dontAsk` also refuses reads outside the checkout, so the agent can't see the peer
+  user's skill roots, plugin files or settings. For user-level state, ask a session on the peer through
+  cross-pc-message or cross-pc-sync instead. Codex runs `codex exec -s read-only`; its MCP servers from the peer's config still start.
   Use `--allow-edits` (claude acceptEdits, codex workspace-write) only when the user has asked for changes on
   the peer, and say which checkout and branch they will land on (`status` first). The helper never passes a
   permission bypass.
