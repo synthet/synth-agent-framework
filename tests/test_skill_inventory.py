@@ -130,3 +130,52 @@ def test_writes_nothing(world: dict[str, Path], tmp_path: Path) -> None:
     before = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*"))
     build(world)
     assert sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*")) == before
+
+
+def make_link(link: Path, target: Path) -> None:
+    link.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.symlink(target, link, target_is_directory=True)
+    except OSError:
+        if os.name != "nt":
+            pytest.skip("symlinks need privileges on this machine")
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+
+
+def ledger_for(state: Path, target: Path, files: list[str]) -> None:
+    key = hashlib.sha256(str(target.resolve()).encode()).hexdigest()[:20]
+    (state / "targets").mkdir(parents=True, exist_ok=True)
+    ledger = {"root": str(target), "files": {f: {"sha256": "x"} for f in files}}
+    (state / "targets" / f"{key}.json").write_text(json.dumps(ledger), encoding="utf-8")
+
+
+def test_project_skills_listed_one_by_one(world: dict[str, Path]) -> None:
+    app = world["projects"] / "app"
+    skill(app / ".agents/skills", "decide", "Changed body.\n")
+    make_link(app / ".cursor/skills/agent-mail", world["projects"] / "mailbox/plugin/skills/agent-mail")
+    ledger_for(world["state"], app, [".claude/skills/decide/SKILL.md"])
+    rows = {(e["root"], e["name"]): e for e in next(p for p in build(world)["projects"] if p["project"] == "app")["skills"]}
+    own = rows[(".claude/skills", "app-only")]
+    assert (own["level"], own["source_kind"], own["link"], own["ledger"]) == ("project", "repo-skill", None, False)
+    seeded = rows[(".claude/skills", "decide")]
+    assert (seeded["source_kind"], seeded["content"], seeded["ledger"]) == ("library", "same", True)
+    assert rows[(".agents/skills", "decide")]["content"] == "differs"
+    linked = rows[(".cursor/skills", "agent-mail")]
+    assert Path(linked["link"]).resolve() == (world["projects"] / "mailbox/plugin/skills/agent-mail").resolve()
+    assert linked["source_kind"] == "repo-plugin"
+    text = skill_inventory.render(build(world))
+    assert "app/.agents/skills/decide" in text and "differs" in text
+
+
+def test_same_name_in_two_roots_is_a_duplicate_whatever_the_body(world: dict[str, Path]) -> None:
+    skill(world["user"] / ".codex/skills", "mystery", "A different body.\n")
+    dups = [d for d in build(world)["duplicates"] if d["surface"] == "codex"]
+    assert [(d["names"], d["reason"]) for d in dups] == [(["mystery"], "same name")]
+    assert len(dups[0]["paths"]) == 2
+
+
+def test_writes_nothing_with_a_ledger(world: dict[str, Path], tmp_path: Path) -> None:
+    ledger_for(world["state"], world["user"], [".claude/skills/decide/SKILL.md"])
+    before = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*"))
+    build(world)
+    assert sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*")) == before

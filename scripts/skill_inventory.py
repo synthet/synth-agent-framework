@@ -169,11 +169,16 @@ def build(user: Path, projects_root: Path, framework: Path, state: Path) -> dict
     for surface in sorted({e["surface"] for e in skills}):
         group = [e for e in skills if e["surface"] == surface]
         by_hash: dict[str, list[str]] = {}
+        by_name: dict[str, list[str]] = {}
         for e in group:
+            by_name.setdefault(e["name"], []).append(e["path"])
             h = body_hash(Path(e["path"]))
             if h:
                 by_hash.setdefault(h, []).append(e["name"])
-        pairs = [(names, "same body") for names in by_hash.values() if len(names) > 1]
+        for name, paths in sorted(by_name.items()):
+            if len(paths) > 1:  # one name in two roots of a surface, whatever the bodies
+                duplicates.append({"surface": surface, "names": [name], "reason": "same name", "paths": paths})
+        pairs = [(names, "same body") for names in by_hash.values() if len(set(names)) > 1]
         flat = {e["name"] for e in group if ":" not in e["name"]}
         for e in group:
             if ":" in e["name"]:
@@ -190,9 +195,22 @@ def build(user: Path, projects_root: Path, framework: Path, state: Path) -> dict
     lib_names = set(sources["library"]) | sources["commands"]
     projects = []
     for repo in _repos(projects_root, framework):
-        names = {d.name for rel in PROJECT_ROOTS for d in _skill_dirs(repo / rel)}
+        try:
+            repo_owned = agent_setup.owned_files(state, repo) if state.is_dir() else {}
+        except (OSError, ValueError):
+            repo_owned = {}
+        rows = []
+        for rel in PROJECT_ROOTS:
+            for d in _skill_dirs(repo / rel):
+                entry = {"surface": "project", "level": "project", "project": repo.name, "root": rel,
+                         "name": d.name, "path": str(d / "SKILL.md"), "link": _link_target(d),
+                         "ledger": f"{rel}/{d.name}/SKILL.md" in repo_owned}
+                _attribute(entry, sources)
+                rows.append(entry)
+        names = {e["name"] for e in rows}
         if names:
-            projects.append({"project": repo.name, "own": sorted(names - lib_names), "seeded": sorted(names & lib_names)})
+            projects.append({"project": repo.name, "own": sorted(names - lib_names), "seeded": sorted(names & lib_names),
+                             "skills": rows})
 
     return {"skills": skills, "orphans": [e for e in skills if e["source_kind"] == "orphan"],
             "duplicates": duplicates, "links": [e for e in skills if e["link"]], "projects": projects}
@@ -209,11 +227,17 @@ def render(report: dict) -> str:
     lines.append(f"Orphans ({len(report['orphans'])}):")
     lines += [f"  {e['surface']}: {e['name']}" for e in report["orphans"]]
     lines.append(f"Duplicates ({len(report['duplicates'])}):")
-    lines += [f"  {d['surface']}: {', '.join(d['names'])} ({d['reason']})" for d in report["duplicates"]]
+    lines += [f"  {d['surface']}: {', '.join(d.get('paths') or d['names'])} ({d['reason']})" for d in report["duplicates"]]
     lines.append(f"Links ({len(report['links'])}):")
     lines += [f"  {e['surface']}: {e['name']} -> {e['link']}" for e in report["links"]]
     lines.append("Projects (own / seeded copies):")
-    lines += [f"  {p['project']}: {len(p['own'])} / {len(p['seeded'])}" for p in report["projects"]]
+    for p in report["projects"]:
+        lines.append(f"  {p['project']}: {len(p['own'])} / {len(p['seeded'])}")
+        for e in p["skills"]:
+            link = f" -> {e['link']}" if e["link"] else ""
+            ledger = " ledger" if e["ledger"] else ""
+            lines.append(f"    {p['project']}/{e['root']}/{e['name']}: {e['source_kind']} {e['source'] or '-'}"
+                         f" content={e['content']}{link}{ledger}")
     return "\n".join(lines)
 
 
