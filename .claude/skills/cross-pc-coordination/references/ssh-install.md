@@ -21,6 +21,10 @@ Stage 1, which changes no skill folder:
 git -C $repo fetch origin 2>&1 | Out-String          # moves only remote-tracking refs
 git -C $repo cat-file -t $sha                          # must print: commit
 if (-not (Test-Path $wt)) { git -C $repo worktree add --detach $wt $sha 2>&1 | Out-String }
+# already applied? The owner or the peer's agent may have run it since the request.
+Get-ChildItem (Join-Path $state 'runs') -Directory | Sort-Object Name | Select-Object -Last 3 | ForEach-Object Name
+#   a run newer than the request: python $fw check --framework $wt --state $state --input <its receipt.json>
+#   (ok true, drift []) means it is installed; report that run, remove $wt and stop without applying
 Select-String -Path (Join-Path $state 'targets\*.json') -Pattern '<a skill it already owns>/SKILL.md' -List
 python $fw plan --scope global --framework $wt --state $state --out (Join-Path $state 'plan-full.json')
 # cut: keep operations whose relative path contains /<skill>/, update summary, write plan-cut.json,
@@ -33,12 +37,12 @@ with the paths as arguments. Nested PowerShell quoting breaks otherwise.
 Go on only if the printed operations are exactly the list the owner approved (for example 8 `create`s, 0
 conflicts) and the hashes equal the ones in the delivery note. Otherwise stop and show the owner.
 
-Stage 2. First check that nobody applied since your plan: the owner may have run the installer on the
-peer itself, or another session may have. A run folder newer than `plan-cut.json` means stop. Don't apply;
-re-plan from stage 1, or report the newer run's receipt. Also read the peer's reply thread in the share for
-an "already applied" note. Why: on 2026-12-12 an SSH apply landed 65 s after the owner had applied the same
-plan on the peer. Its 116 operations were refused as "changed after planning", and its worktree was left
-behind.
+Whenever you stop after stage 1, for any reason, remove the worktree in the same script
+(`git -C $repo worktree remove $wt`). A worktree left at the merged commit invites a later apply from
+it; one such stray apply hit 116 conflicts and rewrote a config file after the owner had already installed.
+
+Stage 2. Right before applying, check again that nobody applied since your plan. A run folder newer than
+`plan-cut.json` means stop: remove the worktree and report that run instead of applying.
 
 ```powershell
 $plan=Get-Item (Join-Path $state 'plan-cut.json')

@@ -6,6 +6,13 @@ All notable changes to this framework are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `flow-goal` (`/flow:goal`): writes a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and
+  plan (one end state, checks shown in the transcript, user-owned stops, a turn bound, under 4,000 characters) and
+  prints it. Read-only. `VERSION` moves to 0.5.1, which every plugin manifest reads, so installed `flow` plugin
+  caches pick it up.
+
 ### Changed
 
 - **Breaking: the conversation-loop skills are one family, `flow-<verb>`, and also ship as the Claude Code

@@ -97,7 +97,8 @@ routes below.
   approved and the hashes match, then runs `check` and removes the worktree. Stage 2 first lists the peer's
   `.agent/local/setup/runs`: a run newer than your plan means someone already applied, so stop, re-plan and
   tell the thread. Announce a change of route and wait for the peer's ack before applying; a stale plan can
-  still write files. Close the thread with a done
+  still write files. Whenever you stop before applying, remove the worktree so nobody applies from it later.
+  Close the thread with a done
   note saying it was done over SSH, so the peer's agent doesn't install it again.
 
 ## 5. Confirm, then close

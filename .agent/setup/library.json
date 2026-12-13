@@ -535,6 +535,14 @@
       "plugin": "flow"
     },
     {
+      "id": "flow-goal",
+      "source": ".claude/skills/flow-goal",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "flow"
+    },
+    {
       "id": "build",
       "source": ".claude/skills/build",
       "pack": "global",
