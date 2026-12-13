@@ -61,11 +61,12 @@ Invariants that hold for every owner:
 | `flow` plugin, inside the framework | The stateless conversation loop: `status`, `next`, `plan`, `until`, `loop`, `go`, `check`, `fix`, `retro`, `resume` | Those ten skills, generated from `.claude/skills/flow-*` | Any tracker write performed by its own text (see [flow and task](#flow-and-task)); repository-specific rules |
 | `synthet-agent-flow`, marketplace `synthet-agent-flow` | The agent-flow tracker: CLI, MCP server, REST and dashboard, and the ticket lifecycle in agent sessions | Plugin `task`: `agent-flow`, `next`, `work`, `complete`, `request-review`, `review`, `plan`, `loop`, `land`, `status`, `triage`, `retro`, its hooks, the reviewer and planner agents, and the agent-flow MCP server. Plugin `agent-flow-mod`: the in-session pane | Generic process skills (TDD, debugging, git), conversation-only verbs, cross-PC messaging |
 | `synthet-agent-mailbox`, marketplace `synthet-agent-mailbox` | Encrypted agent mail between paired PCs | Plugin `agent-mail`: server, monitor, inject, gate and ledger hooks, and its skill. Absorbs `cross-pc-message` and `mail-dispatch` | Shared-folder sync, SSH access, session-to-session messaging on one PC |
-| `synth-agent-ssh` | Read-only, repository-scoped access to a paired PC over SSH | A plugin bundling its MCP server with `cross-pc-ssh` (proposed: D2) | A marketplace named `synthet-code-framework` or an `agent-workflow` plugin (its current manifests are seed leftovers) |
+| `synth-agent-ssh` | Read-only, repository-scoped access to a paired PC over SSH | A plugin bundling its MCP server with `cross-pc-ssh` (proposed: D1) | A marketplace named `synthet-code-framework` or an `agent-workflow` plugin (its current manifests are seed leftovers) |
 | `synthet-agent-swarm` | Multi-harness read-only judgements and votes | Plugin `swarm`: server, `subagent-review`, `judge-panel`, external review agents, `run-*-review` and `check-subagents` commands | Single-model decision skills (`decide` stays in the framework) |
 | `jev-mcp` | TypeSafe Jev judgements over MCP | Plugin `jev`: server and `jev-mcp` | The `decide` workflow skills, which use Jev but belong to the framework |
 | `synthet-llm-wiki` | The local evidence-bound knowledge store | Plugin `llm-wiki`: read-only server, `llm-wiki`, `wiki-operations`, `wiki-db-backup` | Write-mode registration by default; project OKF docs tooling (framework) |
 | `win-gui-mcp` | Windows GUI automation over MCP | Plugin `win-gui`: server and `win-gui-mcp-usage` (or the server serves it, after the `scf-1ofxw` pilot) | Both delivery paths at once |
+| `everypixel-mcp` | MCP server for the Everypixel Labs API | Plugin `everypixel`: server and `everypixel-mcp` (rule 3; follow-up `scf-qx3b0`) | Copies of its skill elsewhere |
 | Private repositories and the owner's private marketplace | Skills and tools that can't be public | Their own skills, listed in the owner's private workspace | Anything referenced from a public repository |
 | Product and template repositories | Their own product | Only project-prefixed skills used inside the repository | Any plugin or marketplace manifest; seeded copies of library or plugin skills |
 
@@ -88,8 +89,8 @@ The dependency runs one way: `flow` may name a `task` skill to hand off to, and 
 hand-off, not through rules restated in the `flow` text (follow-up `scf-1aw9e`). `flow:go` settles
 decisions through the `decide` family, which is a framework dependency, not a tracker one.
 
-Prefix names stay `flow:` and `task:`. The `chat`/`ticket` rename in the spec is withdrawn, pending
-D2.
+Prefix names stay `flow:` and `task:`. The `chat`/`ticket` rename in the spec is withdrawn by the
+owner's decision (D2).
 
 ## Ownership map
 
@@ -113,6 +114,7 @@ Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) a
 | jev-mcp | `jev` | jev-mcp |
 | synthet-llm-wiki | `llm-wiki` | llm-wiki, wiki-operations, wiki-db-backup |
 | win-gui-mcp | `win-gui` | win-gui-mcp-usage |
+| everypixel-mcp | `everypixel` (`scf-qx3b0`) | everypixel-mcp |
 | synth-agent-ssh | its plugin (D1) | cross-pc-ssh |
 | Owner, private | private marketplace or private repository | Every skill the inventory reports that this table doesn't name; listed in the owner's private workspace |
 | Retired | none | use-jev (now decide), decide-with-agents (now decide-investigate), go, step-back, fix-it, retro, next-steps, step-by-step and resume-task (now flow-*), flow-complete, flow-land, flow-review and flow-work (now task-*), flow-goal (now flow-until), agent-mailbox (now cross-pc-message), cross-pc-messages (now cross-pc-sync) |
@@ -131,7 +133,7 @@ Each decision has a recommended option. The agent chose the recommended option f
 | ID | Question | Recommended | Alternative |
 |---|---|---|---|
 | D1 | Who owns `cross-pc-ssh`? The spec puts it in the framework `cross-pc` family, but `synth-agent-ssh` builds the MCP server on the same helper. | `synth-agent-ssh`, bundled with its server (rule 3). Chosen by the agent (recommended); owner to confirm. Ticket `scf-n3i75` | Keep it in the framework `cross-pc` family |
-| D2 | The spec (PR #207) renames `flow` to `chat` and `task` to `ticket`. A decision relayed from other sessions on 2026-12-13 keeps `flow:` and `task:`. | Keep `flow:` and `task:`. Chosen by the agent (recommended); owner to confirm. Ticket `scf-2412p` drops the rename from the spec after PR #207 merges | Rename as the spec says |
+| D2 | The spec (PR #207) renames `flow` to `chat` and `task` to `ticket`. The owner decided on 2026-12-13 to keep `flow:` and `task:` and not rename them. | Keep `flow:` and `task:` (the owner's decision). Ticket `scf-2412p` drops the rename from the spec after PR #207 merges | Rename as the spec says |
 
 Decisions about private skills are kept in the owner's private workspace.
 
@@ -146,6 +148,8 @@ Filed under epic `scf-d94q7` with this charter (`scf-r9j58`):
   copies, and bootstrap stops copying them.
 - `scf-n3i75`: `cross-pc-ssh` moves to `synth-agent-ssh`, bundled with its server (D1).
 - `scf-2412p`: the spec drops the `chat`/`ticket` rename after PR #207 merges (D2).
+- `scf-hycqk`: the `housekeeping` skill names its harness generically, with no private path.
+- `scf-qx3b0`: `everypixel-mcp` ships its skill as a plugin bundling its MCP server (rule 3).
 
 Existing tickets already cover the rest: `scf-kkxwt` (task copies), `scf-i50go` (mail), `scf-6hf2c`
 (swarm), `scf-gzyu8` (jev), `scf-odyd5` (wiki), `scf-zbz2i` (win-gui), and the per-project tickets
