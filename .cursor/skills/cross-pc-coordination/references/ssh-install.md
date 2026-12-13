@@ -41,7 +41,14 @@ Whenever you stop after stage 1, for any reason, remove the worktree in the same
 (`git -C $repo worktree remove $wt`). A worktree left at the merged commit invites a later apply from
 it; one such stray apply hit 116 conflicts and rewrote a config file after the owner had already installed.
 
-Stage 2:
+Stage 2. Right before applying, check again that nobody applied since your plan. A run folder newer than
+`plan-cut.json` means stop: remove the worktree and report that run instead of applying.
+
+```powershell
+$plan=Get-Item (Join-Path $state 'plan-cut.json')
+Get-ChildItem (Join-Path $state 'runs') -Directory | ? { $_.LastWriteTime -gt $plan.LastWriteTime } | Select Name, LastWriteTime
+# any row: stop here, remove the worktree (last line below) and report
+```
 
 ```powershell
 $ap = python $fw apply --framework $wt --state $state --input (Join-Path $state 'plan-cut.json') 2>&1 | Out-String; $ap
@@ -49,6 +56,9 @@ $ap = python $fw apply --framework $wt --state $state --input (Join-Path $state 
 python $fw check --framework $wt --state $state --input <receipt>   # ok true, drift []
 git -C $repo worktree remove $wt; Test-Path $wt                      # False
 ```
+
+Remove the worktree on every exit path, including a refused or stopped apply, and confirm `Test-Path $wt` is
+`False` before you report.
 
 PowerShell prints git's progress on stderr as `NativeCommandError` blocks. That is noise. Read the git
 lines inside them.
