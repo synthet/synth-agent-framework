@@ -1440,6 +1440,11 @@
       "relative": ".gemini/config/skills/repo-inventory/SKILL.md",
       "sha256": "81b5359fcb4747a5c461076cdb62bbd34c69df5ace2d90c1abd5129be0479c50",
       "skill": "repo-inventory"
+    },
+    {
+      "relative": ".claude/skills/agent-flow/SKILL.md",
+      "sha256": "4ed523bc154428050e0570325724055a0e3207f5075335c53ec3df462195a42c",
+      "skill": "agent-flow"
     }
   ],
   "reviewed_resource_adoptions": [
