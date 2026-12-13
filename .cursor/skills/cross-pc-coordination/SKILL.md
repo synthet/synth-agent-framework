@@ -50,7 +50,9 @@ Peer names come from the share's host table and `list_agents`. The SSH alias may
   different things, post the conflict to every peer involved and hold that part until the owner picks.
   This holds per session too: before acting on a thread, check `ListAgents` and the thread's latest note for
   another session on your PC that already owns it, and route through that one. Two sessions on one PC can
-  otherwise each act on the same request.
+  otherwise each act on the same request. For setup work, also ask those sessions whether they have run an
+  install or apply recently (their receipts sit in the setup `runs/` folder) before you plan, so no one applies on
+  top of another session's plan.
 - Split work by ticket, one branch and one PR each, never by sharing a working tree.
 
 ## 3. Announce, then keep peers posted
