@@ -668,7 +668,8 @@
       "source": ".claude/skills/agent-flow",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "task"
     },
     {
       "id": "task-complete",
@@ -1299,6 +1300,146 @@
       "relative": ".agents/skills/ship-pr/SKILL.md",
       "sha256": "011c54ad09e3c5abaa449edbfa552a9428f62a5c338fc81fe04ade196bc2792b",
       "skill": "ship-pr"
+    },
+    {
+      "relative": ".agents/skills/agent-flow/SKILL.md",
+      "sha256": "4ed523bc154428050e0570325724055a0e3207f5075335c53ec3df462195a42c",
+      "skill": "agent-flow"
+    },
+    {
+      "relative": ".agents/skills/deploy/SKILL.md",
+      "sha256": "f43e36cc3bb356086428d393669720fb4df4d5d79ae3660ac990b4baf228a6ed",
+      "skill": "deploy"
+    },
+    {
+      "relative": ".agents/skills/flow-loop/SKILL.md",
+      "sha256": "d1cc0878c2c672857f45964fc0111421e75af618e207d0b8f490e12bcf11dcf1",
+      "skill": "flow-loop"
+    },
+    {
+      "relative": ".agents/skills/flow-plan/SKILL.md",
+      "sha256": "ec72f187b96a6c34acaeba9fe26df0cd1e25cbb0eda8fe45197c86c730825b43",
+      "skill": "flow-plan"
+    },
+    {
+      "relative": ".agents/skills/flow-status/SKILL.md",
+      "sha256": "6f85921ce4d059850ce03e61760fdd32215c6a3f4a7818e21954d7428fcbc41b",
+      "skill": "flow-status"
+    },
+    {
+      "relative": ".agents/skills/remote-build/SKILL.md",
+      "sha256": "c8efe10eaaaaf526afc017e1fdf57d5ec5be055313ca0a289b24b5d3e2ffc2dd",
+      "skill": "remote-build"
+    },
+    {
+      "relative": ".agents/skills/repo-inventory/SKILL.md",
+      "sha256": "81b5359fcb4747a5c461076cdb62bbd34c69df5ace2d90c1abd5129be0479c50",
+      "skill": "repo-inventory"
+    },
+    {
+      "relative": ".agents/skills/synthet-repos/SKILL.md",
+      "sha256": "c02a931c23025e3bbb8ca9918aa401618b5a85e620b6ddf1a1e471b86a9241d5",
+      "skill": "synthet-repos"
+    },
+    {
+      "relative": ".claude/skills/centralized-permissions/SKILL.md",
+      "sha256": "9592e9611479c65c746ff2953f3d38a267ae838cad4f40b3d330853df99528c8",
+      "skill": "centralized-permissions"
+    },
+    {
+      "relative": ".claude/skills/deploy/SKILL.md",
+      "sha256": "f43e36cc3bb356086428d393669720fb4df4d5d79ae3660ac990b4baf228a6ed",
+      "skill": "deploy"
+    },
+    {
+      "relative": ".claude/skills/remote-build/SKILL.md",
+      "sha256": "c8efe10eaaaaf526afc017e1fdf57d5ec5be055313ca0a289b24b5d3e2ffc2dd",
+      "skill": "remote-build"
+    },
+    {
+      "relative": ".claude/skills/repo-inventory/SKILL.md",
+      "sha256": "81b5359fcb4747a5c461076cdb62bbd34c69df5ace2d90c1abd5129be0479c50",
+      "skill": "repo-inventory"
+    },
+    {
+      "relative": ".claude/skills/synthet-repos/SKILL.md",
+      "sha256": "c02a931c23025e3bbb8ca9918aa401618b5a85e620b6ddf1a1e471b86a9241d5",
+      "skill": "synthet-repos"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/agent-flow/SKILL.md",
+      "sha256": "4ed523bc154428050e0570325724055a0e3207f5075335c53ec3df462195a42c",
+      "skill": "agent-flow"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/deploy/SKILL.md",
+      "sha256": "f43e36cc3bb356086428d393669720fb4df4d5d79ae3660ac990b4baf228a6ed",
+      "skill": "deploy"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/flow-loop/SKILL.md",
+      "sha256": "d1cc0878c2c672857f45964fc0111421e75af618e207d0b8f490e12bcf11dcf1",
+      "skill": "flow-loop"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/flow-plan/SKILL.md",
+      "sha256": "ec72f187b96a6c34acaeba9fe26df0cd1e25cbb0eda8fe45197c86c730825b43",
+      "skill": "flow-plan"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/flow-status/SKILL.md",
+      "sha256": "6f85921ce4d059850ce03e61760fdd32215c6a3f4a7818e21954d7428fcbc41b",
+      "skill": "flow-status"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/remote-build/SKILL.md",
+      "sha256": "c8efe10eaaaaf526afc017e1fdf57d5ec5be055313ca0a289b24b5d3e2ffc2dd",
+      "skill": "remote-build"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/repo-inventory/SKILL.md",
+      "sha256": "81b5359fcb4747a5c461076cdb62bbd34c69df5ace2d90c1abd5129be0479c50",
+      "skill": "repo-inventory"
+    },
+    {
+      "relative": ".gemini/config/skills/agent-flow/SKILL.md",
+      "sha256": "4ed523bc154428050e0570325724055a0e3207f5075335c53ec3df462195a42c",
+      "skill": "agent-flow"
+    },
+    {
+      "relative": ".gemini/config/skills/deploy/SKILL.md",
+      "sha256": "f43e36cc3bb356086428d393669720fb4df4d5d79ae3660ac990b4baf228a6ed",
+      "skill": "deploy"
+    },
+    {
+      "relative": ".gemini/config/skills/flow-loop/SKILL.md",
+      "sha256": "d1cc0878c2c672857f45964fc0111421e75af618e207d0b8f490e12bcf11dcf1",
+      "skill": "flow-loop"
+    },
+    {
+      "relative": ".gemini/config/skills/flow-plan/SKILL.md",
+      "sha256": "ec72f187b96a6c34acaeba9fe26df0cd1e25cbb0eda8fe45197c86c730825b43",
+      "skill": "flow-plan"
+    },
+    {
+      "relative": ".gemini/config/skills/flow-status/SKILL.md",
+      "sha256": "6f85921ce4d059850ce03e61760fdd32215c6a3f4a7818e21954d7428fcbc41b",
+      "skill": "flow-status"
+    },
+    {
+      "relative": ".gemini/config/skills/hook-loopback-safety/SKILL.md",
+      "sha256": "0504db543e7d31b134b2353afdb61d9504fb6314c9fa82df4385769005b21e47",
+      "skill": "hook-loopback-safety"
+    },
+    {
+      "relative": ".gemini/config/skills/remote-build/SKILL.md",
+      "sha256": "c8efe10eaaaaf526afc017e1fdf57d5ec5be055313ca0a289b24b5d3e2ffc2dd",
+      "skill": "remote-build"
+    },
+    {
+      "relative": ".gemini/config/skills/repo-inventory/SKILL.md",
+      "sha256": "81b5359fcb4747a5c461076cdb62bbd34c69df5ace2d90c1abd5129be0479c50",
+      "skill": "repo-inventory"
     }
   ],
   "reviewed_resource_adoptions": [
@@ -1401,6 +1542,81 @@
       "relative": ".gemini/antigravity-cli/skills/archive-session-transcripts/references/export-formats.md",
       "sha256": "886eead135378dffb005d07dec12e80307ce68c28e4bbbee4182bef082c96d90",
       "reason": "User copy superseded by the library; reviewed 2026-11-03."
+    },
+    {
+      "relative": ".agents/skills/repo-inventory/evals/evals.json",
+      "sha256": "670d0d25d8e031198cd32ac93c00bc934da545c4c919b096f514908ea683c057",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".agents/skills/repo-inventory/scripts/repo_inventory.py",
+      "sha256": "21f5d8cbd557b54616fd17fa8fe7ddcd889fccab9356683420c1b53e86bd53e7",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".agents/skills/repo-inventory/scripts/test_repo_inventory.py",
+      "sha256": "8380e69b1dda80f69838741512dcf3dcc3e971ff03cf6c9d34cc77f9f47dd8b2",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".agents/skills/subagent-review/references/mcp-tools.md",
+      "sha256": "afb9a6037c04230273442a45fffeaab4b224d3541535fa4e0b29627ba306522a",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".claude/skills/repo-inventory/evals/evals.json",
+      "sha256": "670d0d25d8e031198cd32ac93c00bc934da545c4c919b096f514908ea683c057",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".claude/skills/repo-inventory/scripts/repo_inventory.py",
+      "sha256": "21f5d8cbd557b54616fd17fa8fe7ddcd889fccab9356683420c1b53e86bd53e7",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".claude/skills/repo-inventory/scripts/test_repo_inventory.py",
+      "sha256": "8380e69b1dda80f69838741512dcf3dcc3e971ff03cf6c9d34cc77f9f47dd8b2",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".claude/skills/subagent-review/references/mcp-tools.md",
+      "sha256": "afb9a6037c04230273442a45fffeaab4b224d3541535fa4e0b29627ba306522a",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".claude/skills/windows-keep-awake/scripts/keep-awake.ps1",
+      "sha256": "68a8481642bb1ddeb512efd5f00e1565b51d8fd8b4b18681b82d65db43c55ce1",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/repo-inventory/evals/evals.json",
+      "sha256": "670d0d25d8e031198cd32ac93c00bc934da545c4c919b096f514908ea683c057",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/repo-inventory/scripts/repo_inventory.py",
+      "sha256": "21f5d8cbd557b54616fd17fa8fe7ddcd889fccab9356683420c1b53e86bd53e7",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/repo-inventory/scripts/test_repo_inventory.py",
+      "sha256": "8380e69b1dda80f69838741512dcf3dcc3e971ff03cf6c9d34cc77f9f47dd8b2",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/config/skills/repo-inventory/evals/evals.json",
+      "sha256": "670d0d25d8e031198cd32ac93c00bc934da545c4c919b096f514908ea683c057",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/config/skills/repo-inventory/scripts/repo_inventory.py",
+      "sha256": "21f5d8cbd557b54616fd17fa8fe7ddcd889fccab9356683420c1b53e86bd53e7",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/config/skills/repo-inventory/scripts/test_repo_inventory.py",
+      "sha256": "8380e69b1dda80f69838741512dcf3dcc3e971ff03cf6c9d34cc77f9f47dd8b2",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
     }
   ],
   "project_sync_contracts": {
