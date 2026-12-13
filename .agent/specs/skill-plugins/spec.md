@@ -16,10 +16,16 @@ exactly one delivery path (plugin or server), never both. A server-only plugin (
 user-scope registration; Codex, Gemini and Cursor keep their installer-managed MCP entries. Per the docs, a skill that is the same for every user belongs in the plugin; a server serves a skill only when its content depends on the user's account.
 
 Framework families: `flow` (exists), `sdlc` (framework commands, review agents, process skills), `git`,
-`decide`, `cross-pc`, `dev-tools`, `agent-ops`, and one opt-in plugin per specialist pack (containers,
-database, electron, gradio, maintenance, observability, rollout, rust, threejs, typescript, unity, windows).
-Inside a plugin the family prefix is stripped from skill names (`decide-classify` -> `/decide:classify`);
-flat copies keep full names. Owning repos: `synthet-agent-flow` (task-*, agent-flow), `synthet-agent-mailbox`
+`decide`, `cross-pc`, `dev-tools`, `agent-ops`, `knowledge` (transcript archiving and consumption), and one
+opt-in plugin per specialist pack (containers, database, electron, gradio, maintenance, observability, rollout,
+rust, threejs, typescript, unity, windows). Each live library skill names its `family` or, for a skill another
+repo owns, an `external` `{repo, source}`. The family only says which plugin ships the skill; it does not
+activate anything: the installer decides delivery (T-3), because a populated `plugin` field already drops the
+loose Claude copy. Inside a plugin the family prefix is stripped from skill names (`decide-classify` ->
+`/decide:classify`) and the entry point `decide` is `/decide:resolve`; flat copies keep full names. Each
+plugin carries its own version, bumped whenever its files change. Target names (switched together after T-4,
+before T-12, with no alias plugin): `flow` becomes `chat` and `task` becomes `ticket`; until then both keep
+their names. Owning repos: `synthet-agent-flow` (task-*, agent-flow), `synthet-agent-mailbox`
 (cross-pc-message, mail-dispatch into `agent-mail`), `synthet-agent-swarm` (subagent-review, judge-panel,
 external review agents and commands), `jev-mcp` (jev-mcp), `synthet-llm-wiki` (llm-wiki, wiki-operations,
 wiki-db-backup), `win-gui-mcp` (win-gui-mcp-usage), `image-scoring-skills` (photo skills).

@@ -1,0 +1,14 @@
+{
+  "name": "sdlc",
+  "version": "0.5.2",
+  "description": "Framework commands, review agents, and process skills: specification, implementation, architecture, testing, security and verification.",
+  "author": {
+    "name": "synthet"
+  },
+  "homepage": "https://github.com/synthet/synthet-code-framework",
+  "repository": "https://github.com/synthet/synthet-code-framework",
+  "keywords": [
+    "sdlc",
+    "skills"
+  ]
+}

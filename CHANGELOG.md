@@ -8,6 +8,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- Family plugins (skill-plugins T-2): each live library skill names a `family`, or an `external` `{repo, source}` when another repo owns it. `sync_assistant_trees.py` generates `plugins/<family>` for every family: names lose the family prefix (`decide` becomes `/decide:resolve`), and skill, command and `../<id>/` references are rewritten from the library. `sdlc` also carries the framework commands and the review agents, except the swarm-owned ones. Every plugin keeps its own version, and a test fails when a plugin's files change without a version bump. The family field does not change what the installer delivers (that is T-3).
+
 - `flow-until` (`/flow:until`): writes a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and
   plan (one end state, checks shown in the transcript, user-owned stops, a turn bound, under 4,000 characters) and
   prints it. Read-only. `VERSION` moves to 0.5.1, which every plugin manifest reads, so installed `flow` plugin
@@ -173,6 +175,10 @@ All notable changes to this framework are documented here. The format follows
 - Installed skills no longer nest copies of sibling `SKILL.md` files under `references/shared/`.
 - Links that resolve to nothing once installed keep only their label.
 - Plans remove files an installed skill no longer ships, if the installer wrote them and they are unedited. Files wait until the installed `SKILL.md` matches, so a held copy keeps what it links to.
+
+### Removed
+
+- The aggregate `agent-workflow` Claude plugin: the marketplace lists the family plugins instead, and `.claude/.claude-plugin/plugin.json` is gone. Cursor still installs `.cursor` as one plugin. `flow` 0.5.3 picks up the rewritten cross-family references.
 
 ## [0.5.0] — 2026-11-04
 
