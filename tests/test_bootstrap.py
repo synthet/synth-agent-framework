@@ -67,7 +67,12 @@ REQUIRED_FILES = [
 
 # Framework-only paths that must NOT ship to seeded projects.
 # `.github` is intentionally generated when CI templates are included.
-FRAMEWORK_ONLY = ["bootstrap.py", "tests", ".git"]
+FRAMEWORK_ONLY = [
+    "bootstrap.py", "tests", ".git",
+    # The framework's own plugin and marketplace manifests: a seeded project must not publish
+    # a marketplace under the framework's name or re-ship its plugins.
+    ".claude-plugin", ".cursor-plugin", ".claude/.claude-plugin", ".cursor/.cursor-plugin", "plugins",
+]
 
 
 def run_bootstrap(tmp_path: Path, stack: str, extra: list[str] | None = None) -> Path:
