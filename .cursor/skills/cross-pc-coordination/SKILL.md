@@ -54,6 +54,11 @@ Peer names come from the share's host table and `list_agents`. The SSH alias may
   install or apply recently (their receipts sit in the setup `runs/` folder) before you plan, so no one applies on
   top of another session's plan.
 - Split work by ticket, one branch and one PR each, never by sharing a working tree.
+- **No tracker here, but a peer has one?** `.agent-flow/` is untracked until someone commits its snapshot,
+  so check every peer (`cross_pc_ssh.py --peer <alias> ls .agent-flow`) before `agent-flow init`. If a peer
+  has one, seed from its `config.json`, `.gitignore` and `tickets.jsonl` (`cat`) rather than starting an empty
+  tracker whose new ids collide with the peer's. The two copies drift until the snapshot is committed, so
+  read the peer's `tickets.jsonl` diff before claiming.
 
 ## 3. Announce, then keep peers posted
 

@@ -80,6 +80,11 @@ Full diagram: [windows-wsl-split.md](../cli-tools-overview/references/windows-ws
   (`--body-file`, `-F`), prefix `MSYS_NO_PATHCONV=1`, or don't start the argument with `/`.
 - From Git Bash, `powershell -NoProfile -Command "... $_ ..."` lets bash expand `$_` and other `$vars` inside the double quotes before PowerShell parses them, which causes parser errors. Use the harness PowerShell tool, single-quote the command (`-Command '...'`), or put it in a `.ps1` file and run it with `-File`.
 - **PowerShell 5.1 UTF-8 BOM on config edits:** Whenever generating a PowerShell snippet for a user to edit JSON, TOML, or YAML configs (where Windows' default terminal may be Windows PowerShell 5.1 rather than `pwsh` 7), back up the file first and write via `[IO.File]::WriteAllText($p, $text, [Text.UTF8Encoding]::new($false))` instead of `Set-Content -Encoding utf8` (which writes a UTF-8 BOM that breaks strict JSON loaders); verify by re-parsing with `ConvertFrom-Json`.
+- PowerShell splits native output into an array of lines. `... | Set-Content -NoNewline` joins them with no
+  separator, and `$b = gh ... --jq .body` then `-join` or `"$b"`
+  loses the line breaks. When the bytes matter (a file you hash, a PR body), redirect in cmd
+  (`cmd /c "tool > out.txt"`) or write the text to a file and pass it with `--body-file`; check the line
+  count afterwards.
 - See [bounded-output-patterns.md](../cli-tools-overview/references/bounded-output-patterns.md).
 
 ## Commands Requiring Confirmation
