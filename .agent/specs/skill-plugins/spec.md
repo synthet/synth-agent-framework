@@ -12,7 +12,8 @@ a project skill. MCP repos (agent-mail, agent-swarm, jev, llm-wiki, win-gui-mcp)
 the server (`.mcp.json`) and its skill, replacing the separate `claude mcp add` registration. Skills over MCP
 (server-delivered skills, public beta since Claude Code 2.1.331) is off in `claude -p`, the Agent SDK, cloud
 sessions and gateway setups, so it is piloted on one server before any server uses it; each skill keeps
-exactly one delivery path (plugin or server), never both. Per the docs, a skill that is the same for every user belongs in the plugin; a server serves a skill only when its content depends on the user's account.
+exactly one delivery path (plugin or server), never both. A server-only plugin (T-30..T-33) replaces only the Claude Code
+user-scope registration; Codex, Gemini and Cursor keep their installer-managed MCP entries. Per the docs, a skill that is the same for every user belongs in the plugin; a server serves a skill only when its content depends on the user's account.
 
 Framework families: `flow` (exists), `sdlc` (framework commands, review agents, process skills), `git`,
 `decide`, `cross-pc`, `dev-tools`, `agent-ops`, and one opt-in plugin per specialist pack (containers,
@@ -36,3 +37,4 @@ AC-8: WHEN the main-PC install is done THEN `skill_inventory.py` reports 0 orpha
 AC-9: WHEN a project repo's change merges THEN it keeps only its own skills in `.claude/skills`, `.agents/skills` and `.cursor/skills`, its committed `.claude/settings.json` declares the marketplaces and enabled plugins it needs, and a fresh session in that repo shows its skills plus those plugins with no duplicate names; where the repo is used in cloud sessions, a cloud session shows the declared plugins too (plugins enabled only in user settings don't load there).
 AC-10: WHEN a peer PC is done THEN its `skill_inventory.py` output, installer receipt and `check` output are attached to the ticket and meet AC-8.
 AC-11: WHEN the Skills-over-MCP pilot ends THEN one server serves its skill through `skills/list` / `skills/get` with `skill://` resources, it loads in an interactive session (`/mcp` shows it) while `claude -p` is shown to lack it, the same skill is not also shipped by a plugin, and the ticket records a go or no-go for the other servers.
+AC-12: WHEN an MCP server repo's change merges THEN its plugin declares the server in `.mcp.json` with no machine path or secret committed (paths and tokens come from `userConfig` through `${user_config.KEY}`), a fresh install of the plugin on the main PC starts it (`claude mcp list` shows `plugin:<plugin>:<server>` connected), the old user-scope registration is removed with its command line recorded on the ticket for rollback, permission rules, hooks and docs use `mcp__plugin_<plugin>_<server>__*` names, and `claude plugin validate` passes.
