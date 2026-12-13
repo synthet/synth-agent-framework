@@ -118,8 +118,12 @@ files doesn't restart a running tray or daemon, so the old build keeps running b
 
 - **agent-mail queued, or the mailer stopped:** keep the folder note. The peer reads it when it next checks.
   Say the ping is queued, and don't resend with a new `message_id`.
-- **Folder not syncing** (your file never shows in the peer's reply, or `*.!sync` partials stay): ask over
-  agent-mail whether the peer sees the path. Don't move the share.
+- **Folder not syncing** (your file never shows in the peer's reply, or `*.!sync` partials stay): when SSH
+  answers, check the peer's own copy read-only in one `ssh -n -o BatchMode=yes <alias>` call: `Test-Path` and
+  `Get-Item` on the file under the peer's share root (from the share's host table), and `Get-Process` for its
+  sync service. Without SSH, ask over agent-mail whether the peer sees the path. A missing-file report in an
+  automatic reply (`auto_reply`) is unverified: a mail-dispatch run works in its configured workspace, which may
+  not include the share. Don't move the share.
 - **SSH unreachable:** ownership and state come from the peer's own notes. Say they are unverified.
 - **A link dropped:** before you diagnose the network or a stuck process, check whether either PC slept. Look for sleep
   and wake events in the Windows System log (`Get-WinEvent -FilterHashtable @{LogName='System';

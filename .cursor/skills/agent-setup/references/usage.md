@@ -80,6 +80,7 @@ Remove the listed files with `git rm` on a branch and open a PR, so history is t
 ## Comparing installed copies
 
 - Use the ownership ledger in `.agent/local/setup/targets/`, not raw hashes. Installation rewrites skill content (placeholders, shared reference links, a footer), so an unedited copy hashes differently from its source.
+- To check a PC whose ledger you can't read (a peer over SSH), get the expected bytes from a plan into empty folders: `plan --scope global --framework <checkout at the commit> --user-root <empty> --projects-root <empty> --state <empty> --out expected.json`. Each operation's `after_sha256` is what an install writes, so compare the installed files' SHA-256 to it. Nothing outside the empty folders is written.
 - An empty plan doesn't prove a copy matches the framework. The 3-way merge keeps a local edit when the framework side hasn't changed, and plans it as `unchanged`.
 - Before adding a skill to the library, compare it with any existing user copy, which may be newer than the framework's. Keep the newer text, or the install replaces it.
 

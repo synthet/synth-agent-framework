@@ -55,7 +55,9 @@ list the workflows on that commit: `git ls-tree -r --name-only <sha> -- .github/
 and `gh api repos/<owner>/<repo>/commits/<sha>/status` list third-party check runs and commit statuses
 that `gh run list` can't see. Any failing or pending entry that isn't one of the Actions jobs listed
 above stops the run. If those APIs return 403, say in the report that checks outside Actions could not
-be seen, and stop if branch protection or recent base commits show that such checks exist.
+be seen, and stop if branch protection or recent base commits show that such checks exist. Judge the
+status API by its `statuses` entries, not its combined `state`: with no entries it reads `pending`, which
+means nothing reports a status, not that a check is pending.
 
 **Wait for runs to register.** After a push in the last five minutes, wait that long before deciding
 any case: a workflow that hasn't queued yet is invisible, and the commit would read as green or as
