@@ -71,7 +71,7 @@ FRAMEWORK_ONLY = [
     "bootstrap.py", "tests", ".git",
     # The framework's own plugin and marketplace manifests: a seeded project must not publish
     # a marketplace under the framework's name or re-ship its plugins.
-    ".claude-plugin", ".cursor-plugin", ".claude/.claude-plugin", ".cursor/.cursor-plugin", "plugins",
+    ".claude-plugin", ".cursor-plugin", ".claude/.claude-plugin", ".cursor/.cursor-plugin", "plugins", "scripts/build_plugin_manifests.py",
 ]
 
 

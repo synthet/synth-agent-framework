@@ -67,6 +67,7 @@ EXCLUDE = {
     ".claude/.claude-plugin",
     ".cursor/.cursor-plugin",
     "plugins",
+    "scripts/build_plugin_manifests.py",  # regenerates those manifests; framework-only
 }
 EXCLUDE_DIR_NAMES = {"__pycache__", ".agent-runs"}
 # Local/private files documented in .gitignore that must never be seeded,
