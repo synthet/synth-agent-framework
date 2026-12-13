@@ -44,7 +44,9 @@ Write it as one end state plus the evidence that proves it. Include, in this ord
 
 1. **End state:** every open item of yours is done, named by its id or a short title, each with its check
    (a command and its expected result: "`pytest tests -q` exits 0", "PR open with `Refs <id>`", "ticket in
-   `review`").
+   `review` or `done`"). Name end states the run can reach and keep: a reviewer may approve a ticket before
+   the goal ends, so "in review" alone becomes false. Use only checks the available tools can satisfy; a check
+   no tool can pass keeps the loop running after the work is finished.
 2. **Proof in the transcript:** the last turn prints a status table with one row per item and its evidence,
    and the check output itself appears in the conversation. Say this explicitly; the evaluator can't look.
 3. **Constraints:** what must not change, and the actions that stay with the user (merges, deploys,
@@ -53,7 +55,8 @@ Write it as one end state plus the evidence that proves it. Include, in this ord
 4. **Done-or-stuck clause:** it is also met when every remaining item is the user's, or blocked with the
    blocker named and what unblocks it. An item counts as blocked when its acceptance criteria conflict, when
    the same check still fails after two repair attempts on the same root cause, or when it needs a decision
-   only the user can make. This stops the loop from spinning on items it can't finish, or from passing them
+   only the user can make. Say that the goal counts as met once the table names each remaining item with
+   its owner or blocker. This stops the loop from spinning on items it can't finish, or from passing them
    by weakening a check.
 5. **Bound:** "or stop after N turns" (default 25; fewer for small plans), and report progress against it
    each turn.
