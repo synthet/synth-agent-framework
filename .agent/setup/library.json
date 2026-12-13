@@ -535,8 +535,8 @@
       "plugin": "flow"
     },
     {
-      "id": "flow-goal",
-      "source": ".claude/skills/flow-goal",
+      "id": "flow-until",
+      "source": ".claude/skills/flow-until",
       "pack": "global",
       "global": true,
       "projects": [],

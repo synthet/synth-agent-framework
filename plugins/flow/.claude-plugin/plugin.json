@@ -1,7 +1,7 @@
 {
   "name": "flow",
-  "version": "0.5.1",
-  "description": "Stateless conversation loop: status, next, plan, goal, loop, go, check, fix, retro and resume, from the conversation alone.",
+  "version": "0.5.2",
+  "description": "Stateless conversation loop: status, next, plan, until, loop, go, check, fix, retro and resume, from the conversation alone.",
   "author": {
     "name": "synthet"
   },

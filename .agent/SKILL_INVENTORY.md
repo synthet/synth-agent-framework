@@ -142,6 +142,7 @@ These also ship as the Claude Code plugin `flow` (`/flow:<verb>`), generated int
 | flow-status | Status against the pinned goal, open items kept as action items, one next step | L1 | 2026-12-12 |
 | flow-next | Do exactly one next step, verify it, stop | L2 | 2026-12-10 |
 | flow-plan | Write the plan for the goal into the task list; no execution | L1 | 2026-12-10 |
+| flow-until | Print a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and plan; read-only | L1 | 2026-12-12 |
 | flow-loop | Work through the plan one verified step at a time until done | L2 | 2026-12-12 |
 | flow-retro | Retro of this conversation (open questions, gaps, action items) or of several sessions; routes and files items | L2 | 2026-12-10 |
 
