@@ -4,7 +4,7 @@ description: Use when the user asks for housekeeping across their projects or ty
 capability: "Run the enabled per-domain housekeeping tools under one approval flow: peers check, scan, read-only agent describe, one Jev batch per task, dry run, reversible apply, one consolidated owner approval for gated items, verify, report."
 side_effect_level: local_write
 approval_required: true
-requires_tools: "Per task: projects-housekeeping harness (vault), llmwiki housekeep (synthet-llm-wiki), agent-flow triage (synthet-agent-flow), git, gh; synthet-agent-swarm build for describe; Jev System One (jev_system_one) for decide."
+requires_tools: "Per task: a projects-cleanup harness the user configures (`tools.git` in the config), llmwiki housekeep (synthet-llm-wiki), agent-flow triage (synthet-agent-flow), git, gh; synthet-agent-swarm build for describe; Jev System One (jev_system_one) for decide."
 output_schema: "One table per run: task → item → agent description → Jev choice and confidence → action; then held, skipped and approval-pending items with restore commands. Plans and manifests stay in the session scratchpad."
 risk_class: high
 ---
@@ -17,7 +17,7 @@ skill only chains them. The contract they share — steps, plan schema, approval
 
 | Task | Tool (run from anywhere) | What it handles |
 |---|---|---|
-| `git` | `python -I <vault>/.claude/skills/projects-housekeeping/scripts/harness.py` | merged branches, stale or dirty worktrees (rescue to `rescue/` branches), temp folders |
+| `git` | the projects-cleanup harness command from `tools.git` in the config | merged branches, stale or dirty worktrees (rescue to `rescue/` branches), temp folders |
 | `transcripts` | `llmwiki --root <wiki> housekeep transcripts` | exported session transcripts → redacted notes in the private wiki area |
 | `sanitize` | `llmwiki --root <wiki> housekeep sanitize` | secrets and machine-local data in project folders |
 | `tickets` | `agent-flow triage` | stale agent-flow tickets |
