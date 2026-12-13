@@ -1589,11 +1589,6 @@
       "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
     },
     {
-      "relative": ".claude/skills/windows-keep-awake/scripts/keep-awake.ps1",
-      "sha256": "68a8481642bb1ddeb512efd5f00e1565b51d8fd8b4b18681b82d65db43c55ce1",
-      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
-    },
-    {
       "relative": ".gemini/antigravity-cli/skills/repo-inventory/evals/evals.json",
       "sha256": "670d0d25d8e031198cd32ac93c00bc934da545c4c919b096f514908ea683c057",
       "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
