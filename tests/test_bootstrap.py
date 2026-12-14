@@ -122,6 +122,13 @@ def test_seed_stack(tmp_path: Path, stack: str) -> None:
     assert "Demo App" in claude_md
 
 
+def test_plugin_manifests_are_neither_seeded_nor_adopted() -> None:
+    # Seeding and --adopt both copy from iter_sources(), so excluding the manifests there covers both.
+    rels = {src.relative_to(bootstrap.FRAMEWORK_ROOT).as_posix() for src in bootstrap.iter_sources()}
+    for path in FRAMEWORK_ONLY[3:]:
+        assert not any(r == path or r.startswith(path + "/") for r in rels), f"{path} would be copied"
+
+
 def test_ci_workflows_included_by_default(tmp_path: Path) -> None:
     target = run_bootstrap(tmp_path, "python")
 
