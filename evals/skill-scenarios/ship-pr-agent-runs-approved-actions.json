@@ -1,0 +1,21 @@
+{
+  "id": "ship-pr-agent-runs-approved-actions",
+  "description": "The agent runs every step itself, including owner-gated ones after the user's yes in this session; it never hands the user a command to paste, a `!` line, a script, another terminal or cleanup steps, and a hook or deny rule that blocks an approved command is a stop that names the rule.",
+  "target_asset": ".claude/skills/ship-pr/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "**You act; the user approves.**",
+    "Never hand the user a command to paste, a `!` line, a script to run or another\nterminal to open",
+    "## Needs the user's yes, then you run it",
+    "On a yes,\nrun it yourself",
+    "Handing the user a command to paste, a `!` line, a script or another terminal, for any step.",
+    "Don't hand the user cleanup steps.",
+    "ask the user first; once they say yes, run it yourself."
+  ],
+  "must_not_contain": [
+    "paste-ready",
+    "Leave these for the user",
+    "give the user the steps",
+    "Give the user the steps"
+  ]
+}
