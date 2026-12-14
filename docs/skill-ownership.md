@@ -18,7 +18,7 @@ It complements two other documents:
 - [`skill-tiers.md`](skill-tiers.md) decides *where* a copy lands per harness.
 
 This page decides *who owns what*. Where it differs from the approved spec, the difference is listed under
-[Open owner decisions](#open-owner-decisions) and is not in force until the owner confirms it.
+[Owner decisions](#owner-decisions); the owner has confirmed each one, and the spec follows through the tickets named there.
 
 ## Placement rules
 
@@ -61,7 +61,7 @@ Invariants that hold for every owner:
 | `flow` plugin, inside the framework | The stateless conversation loop: `status`, `next`, `plan`, `until`, `loop`, `go`, `check`, `fix`, `retro`, `resume` | Those ten skills, generated from `.claude/skills/flow-*` | Any tracker write performed by its own text (see [flow and task](#flow-and-task)); repository-specific rules |
 | `synthet-agent-flow`, marketplace `synthet-agent-flow` | The agent-flow tracker: CLI, MCP server, REST and dashboard, and the ticket lifecycle in agent sessions | Plugin `task`: `agent-flow`, `next`, `work`, `complete`, `request-review`, `review`, `plan`, `loop`, `land`, `status`, `triage`, `retro`, its hooks, the reviewer and planner agents, and the agent-flow MCP server. Plugin `agent-flow-mod`: the in-session pane | Generic process skills (TDD, debugging, git), conversation-only verbs, cross-PC messaging |
 | `synthet-agent-mailbox`, marketplace `synthet-agent-mailbox` | Encrypted agent mail between paired PCs | Plugin `agent-mail`: server, monitor, inject, gate and ledger hooks, and its skill. Absorbs `cross-pc-message` and `mail-dispatch` | Shared-folder sync, SSH access, session-to-session messaging on one PC |
-| `synth-agent-ssh` | Read-only, repository-scoped access to a paired PC over SSH | A plugin bundling its MCP server with `cross-pc-ssh` (proposed: D1) | A marketplace named `synthet-code-framework` or an `agent-workflow` plugin (its current manifests are seed leftovers) |
+| `synth-agent-ssh` | Read-only, repository-scoped access to a paired PC over SSH | A plugin bundling its MCP server with `cross-pc-ssh` (D1) | A marketplace named `synthet-code-framework` or an `agent-workflow` plugin (its current manifests are seed leftovers) |
 | `synthet-agent-swarm` | Multi-harness read-only judgements and votes | Plugin `swarm`: server, `subagent-review`, `judge-panel`, external review agents, `run-*-review` and `check-subagents` commands | Single-model decision skills (`decide` stays in the framework) |
 | `jev-mcp` | TypeSafe Jev judgements over MCP | Plugin `jev`: server and `jev-mcp` | The `decide` workflow skills, which use Jev but belong to the framework |
 | `synthet-llm-wiki` | The local evidence-bound knowledge store | Plugin `llm-wiki`: read-only server, `llm-wiki`, `wiki-operations`, `wiki-db-backup` | Write-mode registration by default; project OKF docs tooling (framework) |
@@ -126,14 +126,14 @@ Project-owned skills in product repositories stay with those repositories under 
 Some MCP server repositories also carry `plugins/*.plugin.json` files. Those are the server's own
 declarative alias packs (tool and field aliases), not Claude Code plugins, and these rules don't cover them.
 
-## Open owner decisions
+## Owner decisions
 
-D1 has a recommended option, which the agent chose (via `/decide`); it stays open for the owner to confirm, and the spec is not changed until then. D2 is the owner's decision as stated in another session on 2026-12-13; the owner confirms it on `scf-2412p`.
+The owner confirmed both decisions on 2026-12-13 (ticket `scf-r9j58`). The spec changes they imply land through the tickets named below.
 
 | ID | Question | Recommended | Alternative |
 |---|---|---|---|
-| D1 | Who owns `cross-pc-ssh`? The spec puts it in the framework `cross-pc` family, but `synth-agent-ssh` builds the MCP server on the same helper. | `synth-agent-ssh`, bundled with its server (rule 3). Chosen by the agent (recommended); owner to confirm. Ticket `scf-n3i75` | Keep it in the framework `cross-pc` family |
-| D2 | The spec (PR #207) renames `flow` to `chat` and `task` to `ticket`. The owner decided on 2026-12-13 to keep `flow:` and `task:` and not rename them. | Keep `flow:` and `task:` (the owner's decision). Ticket `scf-2412p` drops the rename from the spec after PR #207 merges | Rename as the spec says |
+| D1 | Who owns `cross-pc-ssh`? The spec puts it in the framework `cross-pc` family, but `synth-agent-ssh` builds the MCP server on the same helper. | `synth-agent-ssh`, bundled with its server (rule 3). Confirmed by the owner. Ticket `scf-n3i75` moves it | Keep it in the framework `cross-pc` family |
+| D2 | The spec (PR #207) renames `flow` to `chat` and `task` to `ticket`. The owner decided on 2026-12-13 to keep `flow:` and `task:` and not rename them. | Keep `flow:` and `task:`. Confirmed by the owner. Ticket `scf-2412p` drops the rename from the spec after PR #207 merges | Rename as the spec says |
 
 Decisions about private skills are kept in the owner's private workspace.
 
