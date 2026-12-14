@@ -111,6 +111,9 @@ Leave these for the user, with a paste-ready command:
 
 Runbook gates and review sign-offs stay blocked; `/flow:go` can't stand in for them.
 
+Tracker steps only the user may take (approve, close past review with force, set a status, or unblock a `needs-human` ticket) get no paste-ready command:
+ask in this session with `flow_human_action {id, action, reason}`, which shows them an approval dialog.
+
 ### When to stop an item
 
 Stop the item and report it when:

@@ -1,6 +1,6 @@
 {
   "name": "agent-workflow",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "SDLC commands, review agents, and reusable agent skills from the synthet code framework.",
   "author": {
     "name": "synthet"

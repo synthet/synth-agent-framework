@@ -41,6 +41,9 @@ yourself, including ones the list handed to the user that you could do:
 
 - "Reply X and I'll do it", "say 'check replay'" or a paste-ready `!` command you're allowed to run: these
   are your steps. Do them.
+- A tracker step only the user may take (approve, close past review with force, set a status, or unblock a `needs-human` ticket): call
+  `flow_human_action {id, action, reason}`. It asks them in a dialog in this session; continue if they accept.
+  Never hand them an `agent-flow` command for another shell or `!`.
 - Committing on a branch, pushing a non-default branch without force and opening a PR, when the list showed
   that item: your steps. Merging, deploying, deleting data and editing permission policy stay with the user
   (or `/flow-go`).
