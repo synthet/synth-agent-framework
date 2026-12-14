@@ -100,7 +100,7 @@ Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) a
 | Owner | Plugin or tier | Skills |
 |---|---|---|
 | Framework | `flow` | flow-resume, flow-status, flow-next, flow-plan, flow-loop, flow-go, flow-check, flow-fix, flow-retro, flow-until |
-| Framework | `sdlc` | agent-memory, architecture-decisions, autonomous-run-contract, backlog-queue, critical-commit-audit, elaborate-spec, eval, karpathy-guidelines, lesson-to-skill, security-review, skill-authoring, systematic-debugging, test-driven-development, threat-modeling-agentic-tools, validate-implementation, verification-before-completion; the framework commands (and their `framework-<command>` flat aliases, such as framework-constitution) and review agents (pr-ready-hygiene, critical-commit-audit, external-*-review) |
+| Framework | `sdlc` | agent-memory, architecture-decisions, autonomous-run-contract, backlog-queue, critical-commit-audit, elaborate-spec, eval, karpathy-guidelines, lesson-to-skill, security-review, skill-authoring, systematic-debugging, test-driven-development, threat-modeling-agentic-tools, validate-implementation, verification-before-completion; the framework commands (and their `framework-<command>` flat aliases, such as framework-constitution) and review agents (pr-ready-hygiene, critical-commit-audit), except the swarm review commands and agents listed under synthet-agent-swarm |
 | Framework | `git` | commit-and-push, commit-conventions, fast-forward, merge-pr, release-bump, ship-pr |
 | Framework | `decide` | decide, decide-classify, decide-investigate, decide-review |
 | Framework | `cross-pc` | cross-pc-sync, cross-pc-coordination, repo-inventory; cross-pc-ssh until D1 |
@@ -110,14 +110,14 @@ Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) a
 | Framework | specialist packs | codebase-size-audit (maintenance), container-operations (containers), database-backups and database-migrations (database), electron-development (electron), feature-flag-lifecycle (rollout), gradio-development (gradio), logging-and-error-reporting (observability), rust-testing (rust), threejs-frame-conventions (threejs), typescript-monorepo-quality (typescript), unity-testing (unity), windows-keep-awake (windows) |
 | synthet-agent-flow | `task` | agent-flow, task-complete, task-land, task-loop, task-next, task-plan, task-request-review, task-review, task-status, task-triage, task-work (flat names), plus task retro |
 | synthet-agent-mailbox | `agent-mail` | cross-pc-message (was agent-mailbox), mail-dispatch |
-| synthet-agent-swarm | `swarm` | subagent-review, judge-panel |
+| synthet-agent-swarm | `swarm` | subagent-review, judge-panel, the external-*-review agents, and the run-codex-review, run-gemini-review, run-subagent-review and check-subagents commands with their `framework-*` aliases; the framework holds copies only until `scf-6hf2c` |
 | jev-mcp | `jev` | jev-mcp |
 | synthet-llm-wiki | `llm-wiki` | llm-wiki, wiki-operations, wiki-db-backup |
 | win-gui-mcp | `win-gui` | win-gui-mcp-usage |
 | everypixel-mcp | `everypixel` (`scf-qx3b0`) | everypixel-mcp |
 | synth-agent-ssh | its plugin (D1) | cross-pc-ssh |
 | Owner, private | private marketplace or private repository | Every skill the inventory reports that this table doesn't name; listed in the owner's private workspace |
-| Retired | none | use-jev (now decide), decide-with-agents (now decide-investigate), go, step-back, fix-it, retro, next-steps, step-by-step and resume-task (now flow-*), flow-complete, flow-land, flow-review and flow-work (now task-*), flow-goal (now flow-until), agent-mailbox (now cross-pc-message), cross-pc-messages (now cross-pc-sync) |
+| Retired | none | use-jev (now decide), decide-with-agents (now decide-investigate), go, step-back, fix-it and retro (now flow-*; the synced next-steps, step-by-step and resume-task are under Provider), flow-complete, flow-land, flow-review and flow-work (now task-*), flow-goal (now flow-until), agent-mailbox (now cross-pc-message), cross-pc-messages (now cross-pc-sync) |
 | Provider | claude.ai synced, Gemini bundles, third-party plugins | anthropic-skills:*, the synced resume-task, next-steps and step-by-step plugins (the owner removes all three in claude.ai; T-12 names only resume-task), Gemini's bigquery-*, dataform-bigquery, dbt-bigquery, gcp-*, data-autocleaning, building-data-apps, discovering-gcp-data-assets, enforcing-resource-attribution, google-cloud-auth-verification, ml-best-practices, notebook-guidance, schema-mapping, cursor-bridge, skill-repair; typesafe:typesafe-ai |
 
 Project-owned skills in product repositories stay with those repositories under rule 6.
@@ -128,7 +128,7 @@ declarative alias packs (tool and field aliases), not Claude Code plugins, and t
 
 ## Open owner decisions
 
-Each decision has a recommended option. The agent chose the recommended option for both (via `/decide`); they stay open for the owner to confirm, and the spec is not changed until then.
+D1 has a recommended option, which the agent chose (via `/decide`); it stays open for the owner to confirm, and the spec is not changed until then. D2 is the owner's decision as stated in another session on 2026-12-13; the owner confirms it on `scf-2412p`.
 
 | ID | Question | Recommended | Alternative |
 |---|---|---|---|
