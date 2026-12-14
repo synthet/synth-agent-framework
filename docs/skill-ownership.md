@@ -67,8 +67,9 @@ Invariants that hold for every owner:
 | `synthet-llm-wiki` | The local evidence-bound knowledge store | Plugin `llm-wiki`: read-only server, `llm-wiki`, `wiki-operations`, `wiki-db-backup` | Write-mode registration by default; project OKF docs tooling (framework) |
 | `win-gui-mcp` | Windows GUI automation over MCP | Plugin `win-gui`: server and `win-gui-mcp-usage` (or the server serves it, after the `scf-1ofxw` pilot) | Both delivery paths at once |
 | `everypixel-mcp` | MCP server for the Everypixel Labs API | Plugin `everypixel`: server and `everypixel-mcp` (rule 3; follow-up `scf-qx3b0`) | Copies of its skill elsewhere |
+| `lightroom-mcp`, `lightroom-classic-mcp` | MCP servers for Adobe Lightroom (cloud) and Lightroom Classic | A server-only plugin each: the server through `.mcp.json` with `userConfig`, and no skill (spec T-31 and T-33; `scf-ex4iw`, `scf-vmo73`) | Skills about other tools: the tracked `skills/memory` in `lightroom-classic-mcp` documents a different server and is held under rule 6 until `scf-i9h2c` decides its home; framework copies |
 | Private repositories and the owner's private marketplace | Skills and tools that can't be public | Their own skills, listed in the owner's private workspace | Anything referenced from a public repository |
-| Product and template repositories | Their own product | Only project-prefixed skills used inside the repository | Any plugin or marketplace manifest; seeded copies of library or plugin skills |
+| Product and template repositories | Their own product | Only project-prefixed skills used inside the repository | Any plugin or marketplace manifest, except a server-only plugin the spec gives an MCP server repository (rows above); seeded copies of library or plugin skills |
 
 ## flow and task
 
@@ -103,7 +104,7 @@ Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) a
 | Framework | `sdlc` | agent-memory, architecture-decisions, autonomous-run-contract, backlog-queue, critical-commit-audit, elaborate-spec, eval, karpathy-guidelines, lesson-to-skill, security-review, skill-authoring, systematic-debugging, test-driven-development, threat-modeling-agentic-tools, validate-implementation, verification-before-completion; the framework commands (and their `framework-<command>` flat aliases, such as framework-constitution) and review agents (pr-ready-hygiene, critical-commit-audit), except the swarm review commands and agents listed under synthet-agent-swarm |
 | Framework | `git` | commit-and-push, commit-conventions, fast-forward, merge-pr, release-bump, ship-pr |
 | Framework | `decide` | decide, decide-classify, decide-investigate, decide-review |
-| Framework | `cross-pc` | cross-pc-sync, cross-pc-coordination, repo-inventory; cross-pc-ssh until D1 |
+| Framework | `cross-pc` | cross-pc-sync, cross-pc-coordination, repo-inventory; cross-pc-ssh until `scf-n3i75` moves it (D1) |
 | Framework | `agent-ops` | accidental-data-loss-prevention, agent-runtime-handoff, agent-setup, bg-status, centralized-permissions, export-chat, hook-loopback-safety, housekeeping, session-messages, synthet-repos |
 | Framework | `knowledge` | archive-session-transcripts, consume |
 | Framework | `dev-tools` | app-icons, build, cli-tools-overview, data-config-tools, deploy, git-and-diff-workflows, graphify-knowledge-graph, install-checklist, lint-format-security, managing-python-dependencies, mcp-code-intelligence, mcp-server-design, remote-build, safe-command-patterns, search-and-navigation, search-tool-selection, structural-code-search, task-env-package-tools, windows-agent-tooling, wsl2-agent-tooling |
@@ -150,6 +151,7 @@ Filed under epic `scf-d94q7` with this charter (`scf-r9j58`):
 - `scf-2412p`: the spec drops the `chat`/`ticket` rename after PR #207 merges (D2).
 - `scf-hycqk`: the `housekeeping` skill names its harness generically, with no private path.
 - `scf-qx3b0`: `everypixel-mcp` ships its skill as a plugin bundling its MCP server (rule 3).
+- `scf-i9h2c`: the home of `lightroom-classic-mcp`'s tracked `memory` skill, which documents a different server.
 
 Existing tickets already cover the rest: `scf-kkxwt` (task copies), `scf-i50go` (mail), `scf-6hf2c`
 (swarm), `scf-gzyu8` (jev), `scf-odyd5` (wiki), `scf-zbz2i` (win-gui), and the per-project tickets
