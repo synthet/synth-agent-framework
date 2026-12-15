@@ -19,7 +19,7 @@ How this differs from neighbours:
 - `/flow:go` takes the recommended options and finishes every open item.
 - `/flow:loop` carries out a plan, one verified step at a time.
 - `/flow:status` reports where the work stands; it doesn't change anything.
-- `systematic-debugging` is the deeper root-cause loop for a failing test or a bug in code.
+- `sdlc:systematic-debugging` is the deeper root-cause loop for a failing test or a bug in code.
 
 ## 1. Name the target
 

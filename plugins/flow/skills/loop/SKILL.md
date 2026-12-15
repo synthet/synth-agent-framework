@@ -17,7 +17,7 @@ finished, verified work, not a checklist that stopped after step 1.
 How this differs from neighbours:
 - `/flow:loop` carries out a plan to completion, one verified step at a time.
 - `/flow:next` does only the next step, then stops.
-- `/implement` carries out an approved plan in a single pass.
+- `/sdlc:implement` carries out an approved plan in a single pass.
 - `/flow:status` reports what's finished and what's left.
 - `/flow:go` decides open questions and finishes the items without asking.
 - `/flow:fix` fixes the one problem the latest report named.

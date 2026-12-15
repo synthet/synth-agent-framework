@@ -179,3 +179,86 @@ def test_writes_nothing_with_a_ledger(world: dict[str, Path], tmp_path: Path) ->
     before = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*"))
     build(world)
     assert sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*")) == before
+
+
+def test_antigravity_combines_global_roots_and_detects_cross_root_duplicates(world: dict[str, Path]) -> None:
+    skill(world["user"] / ".gemini/config/skills", "decide", "Decide body.\n")
+    skill(world["user"] / ".gemini/antigravity-cli/skills", "decide", "Decide body.\n")
+    skill(world["user"] / ".gemini/skills", "everypixel-only", "Only in gemini skills.\n")
+    report = build(world)
+    surfaces = {e["surface"] for e in report["skills"]}
+    assert "gemini-config" not in surfaces
+    assert "antigravity" in surfaces
+    assert any(e["surface"] == "antigravity" and e["name"] == "everypixel-only" for e in report["skills"])
+    dups = [d for d in report["duplicates"] if d["surface"] == "antigravity" and d["names"] == ["decide"]]
+    assert len(dups) == 1
+    assert dups[0]["reason"] == "same name"
+    assert len(dups[0]["paths"]) == 2
+
+
+def test_antigravity_plugins_and_plugins_json_respect_enablement(world: dict[str, Path]) -> None:
+    user = world["user"]
+    # Direct plugin in ~/.gemini/config/plugins: enabled by default.
+    enabled_dir = user / ".gemini/config/plugins/flow-dir"
+    (enabled_dir / "plugin.json").parent.mkdir(parents=True, exist_ok=True)
+    (enabled_dir / "plugin.json").write_text(json.dumps({"name": "flow"}), encoding="utf-8")
+    skill(enabled_dir / "skills", "status", "Flow status.\n")
+    # Plugin shipped disabled in plugin.json, not overridden -> excluded.
+    shipped_off = user / ".gemini/config/plugins/off-by-default"
+    (shipped_off / ".antigravity-plugin").mkdir(parents=True, exist_ok=True)
+    (shipped_off / ".antigravity-plugin/plugin.json").write_text(
+        json.dumps({"name": "off-pack", "disabled": True}), encoding="utf-8"
+    )
+    skill(shipped_off / "skills", "hidden-off", "Hidden.\n")
+    # Plugin disabled via config.json override -> excluded even though plugin.json has no disabled flag.
+    config_off = user / ".gemini/config/plugins/disabled-in-config"
+    (config_off / ".gemini-plugin").mkdir(parents=True, exist_ok=True)
+    (config_off / ".gemini-plugin/plugin.json").write_text(json.dumps({"name": "muted"}), encoding="utf-8")
+    skill(config_off / "skills", "hidden-muted", "Muted.\n")
+    # Plugin declared via plugins.json with include_only and exclude.
+    ext_root = world["projects"] / "framework/plugins"
+    (ext_root / "decide/.antigravity-plugin").mkdir(parents=True, exist_ok=True)
+    (ext_root / "decide/.antigravity-plugin/plugin.json").write_text(json.dumps({"name": "decide"}), encoding="utf-8")
+    skill(ext_root / "decide/skills", "resolve", "Resolve body.\n")
+    (ext_root / "rust/.antigravity-plugin").mkdir(parents=True, exist_ok=True)
+    (ext_root / "rust/.antigravity-plugin/plugin.json").write_text(json.dumps({"name": "rust"}), encoding="utf-8")
+    skill(ext_root / "rust/skills", "testing", "Rust testing.\n")
+    (user / ".gemini/config/config.json").write_text(
+        json.dumps({"plugins": {"disabled-in-config": {"enabled": False}}}), encoding="utf-8"
+    )
+    (user / ".gemini/config/plugins.json").write_text(
+        json.dumps({"entries": [{"path": str(ext_root), "include_only": ["decide"]}]}), encoding="utf-8"
+    )
+    # Flat copy colliding with plugin skill flow:status.
+    skill(user / ".gemini/config/skills", "flow-status", "Flat status.\n")
+
+    report = build(world)
+    agy_names = {e["name"] for e in report["skills"] if e["surface"] == "antigravity"}
+    assert "flow:status" in agy_names
+    assert "decide:resolve" in agy_names
+    assert not any("hidden-off" in n or "hidden-muted" in n or "rust:" in n for n in agy_names)
+    dups = [sorted(d["names"]) for d in report["duplicates"] if d["surface"] == "antigravity"]
+    assert ["flow-status", "flow:status"] in dups
+
+
+def test_gemini_cli_extensions_and_flat_duplicate(world: dict[str, Path]) -> None:
+    user = world["user"]
+    ext = user / ".gemini/extensions/agent-mail"
+    ext.mkdir(parents=True, exist_ok=True)
+    (ext / "gemini-extension.json").write_text(json.dumps({"name": "agent-mail", "version": "0.1.0"}), encoding="utf-8")
+    skill(ext / "skills", "dispatch", "Mail dispatch.\n")
+    disabled_ext = user / ".gemini/extensions/muted-ext"
+    disabled_ext.mkdir(parents=True, exist_ok=True)
+    (disabled_ext / "gemini-extension.json").write_text(json.dumps({"name": "muted-ext"}), encoding="utf-8")
+    skill(disabled_ext / "skills", "muted-skill", "Muted.\n")
+    (user / ".gemini/extensions/extension-enablement.json").write_text(
+        json.dumps({"muted-ext": {"overrides": ["!*"]}}), encoding="utf-8"
+    )
+    skill(user / ".gemini/skills", "agent-mail-dispatch", "Flat dispatch.\n")
+
+    report = build(world)
+    gemini_names = {e["name"] for e in report["skills"] if e["surface"] == "gemini"}
+    assert "agent-mail:dispatch" in gemini_names
+    assert not any("muted-skill" in n for n in gemini_names)
+    dups = [sorted(d["names"]) for d in report["duplicates"] if d["surface"] == "gemini"]
+    assert ["agent-mail-dispatch", "agent-mail:dispatch"] in dups
