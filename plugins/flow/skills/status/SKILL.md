@@ -71,7 +71,9 @@ Omit empty rows. Keep it short: aim for 150 words when little changed, and never
 **Needs you** means only the user can do it: their judgement (which photos are duplicates, which option
 they prefer), their own words for a delete, a deploy or a merge, or something outside your access. If you
 could do it once they say yes ("reply X and I'll do it", a `!` command you're allowed to run), it's your
-item, not theirs. List it as yours, so `/flow:loop` picks it up.
+item, not theirs. List it as yours, so `/flow:loop` picks it up. A tracker step only the user may take
+(approve, close past review with force, set a status, or unblock a `needs-human` ticket) is listed as yours too: `flow_human_action` asks them in a dialog
+in this session. Never list it as an `agent-flow` command for them to run.
 
 ```markdown
 **Goal:** "<user's words>"

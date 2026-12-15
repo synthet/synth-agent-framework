@@ -73,7 +73,11 @@ themselves (`! <command>` in Claude Code), and make it paste-exact:
 - the full 40-character SHA for `gh pr merge --match-head-commit` (a short SHA is rejected);
 - quoted values that start with `#`, such as `--tint "#6A8759"` (Bash reads an unquoted `#` as the start
   of a comment and silently drops the argument);
-- the identity a tool requires, such as `--actor human:<name>` where agent identities may not force.
+
+A tracker step only the user may take (approve, close past review with force, set a status, or unblock
+a `needs-human` ticket) is not a command for them. Call `flow_human_action {id, action, reason}` in this
+session: it shows them an approval dialog you can't answer, and acts only if they accept. Never hand them
+an `agent-flow` command for another shell or `!`; it would run as your actor and be refused.
 
 Don't drive a GUI on a desktop the user is using. Stop if the foreground window changes.
 

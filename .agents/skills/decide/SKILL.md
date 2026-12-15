@@ -96,6 +96,7 @@ threshold.
 | Near-tie where one option is "keep as is / leave local" (0.51 vs 0.48) | Hold: leave the item unchanged and report it |
 | Split between a reversible option and a destructive one | Take the reversible one |
 | `jev_assess_risk` returns **deny** | Don't act. Hand it back with the exact command, e.g. `! gh pr merge 205 --merge` |
+| A tracker step only the user may take (approve, close past review with force, set a status, or unblock a `needs-human` ticket) | Call `flow_human_action {id, action, reason}`: the user answers an approval dialog in this session. Never give them an `agent-flow` command to run |
 | `jev_assess_risk` returns **ask** or **defer** on a permission, settings or protected-branch change | Still the user's call. Ask once in the summary; don't edit |
 | `jev_decide` returns `needs_clarification: false` | Implement without further questions, minus the parts that need the user |
 
