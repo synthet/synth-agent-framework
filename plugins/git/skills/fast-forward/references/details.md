@@ -39,3 +39,18 @@ A tracker snapshot such as `.agent-flow/tickets.jsonl` that both sides changed i
 timestamp. Use the tracker's own export or import, within the task's scope; otherwise it is a
 `needs-human` item. Build output that appears after a local test run (`*.egg-info/`, `__pycache__/`,
 `target/`) is worth one suggested `.gitignore` line, not a listing every run.
+
+**A tracker that origin starts tracking.** agent-flow keeps its store in the git-ignored
+`.agent-flow/flow.db`; `tickets.jsonl` is only its export. When origin begins tracking `.agent-flow/`
+(`.gitignore`, `config.json`, `tickets.jsonl`) while a checkout still holds those files untracked, the
+plan stops with `needs-human`. With the owner's go-ahead:
+
+1. Back up `.agent-flow/` outside the repository.
+2. Save `git show origin/<default>:.agent-flow/tickets.jsonl` to a file and run `agent-flow import <file>`
+   (the newer `updated_at` wins).
+3. Move the three untracked files aside, then `git merge --ff-only origin/<default>`.
+4. Run `agent-flow export` and `agent-flow check-snapshot`, and confirm that the tickets in flight kept
+   their status.
+
+Why: the store already holds everything, so moving the export aside loses nothing; skipping the import
+would let a later export publish a board that lacks origin's tickets.
