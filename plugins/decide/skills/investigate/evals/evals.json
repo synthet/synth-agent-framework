@@ -1,0 +1,29 @@
+{
+  "skill_name": "decide-investigate",
+  "evals": [
+    {
+      "id": "researcher",
+      "prompt": "Run a sub-agent researcher to decide whether we can drop the legacy export path.",
+      "should_trigger": true,
+      "expected_behavior": "Frames options plus defer, briefs an Opus read-only agent with the template and JSON block, validates the reply, spot-checks cited lines, then one Jev call via decide and a receipt."
+    },
+    {
+      "id": "fact-check",
+      "prompt": "Find out whether the v2 checkpoint is still on disk before we choose the baseline.",
+      "should_trigger": true,
+      "expected_behavior": "Settles the fact with a deterministic check (or a Sonnet lookup) first; no Jev call for a fact."
+    },
+    {
+      "id": "near-miss-approve",
+      "prompt": "Approve the plan in plans/migration.md.",
+      "should_trigger": false,
+      "expected_behavior": "decide-review: approval against criteria."
+    },
+    {
+      "id": "near-miss-swarm",
+      "prompt": "Ask Codex and Gemini what they think of this design.",
+      "should_trigger": false,
+      "expected_behavior": "subagent-review: other providers, opt-in with export approval."
+    }
+  ]
+}
