@@ -10,7 +10,11 @@
     "On a yes,\nrun it yourself",
     "Handing the user a command to paste, a `!` line, a script or another terminal, for any step.",
     "Don't hand the user cleanup steps.",
-    "ask the user first; once they say yes, run it yourself."
+    "ask the user first; once they say yes, run it yourself.",
+    "still refuses the approved command, stop and name the rule.",
+    "never recursing through it",
+    "-Recurse -Force -Attributes ReparsePoint",
+    "A yes never covers removing or loosening a check to get this PR merged"
   ],
   "must_not_contain": [
     "paste-ready",

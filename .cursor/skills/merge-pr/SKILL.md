@@ -250,10 +250,12 @@ merge succeeded. If it fails, check `gh pr view <n> --json state,mergeCommit` be
 - Return a shared checkout to its default branch, and fast-forward it only if it's clean.
 - Remove the worktree this run created. If a step created links inside it (`node_modules` from a package
   install, junctions), delete each link itself first, never recursing through it (`rm <link>`; on Windows
-  `cmd /c rmdir <junction>`), and confirm none are left (`find <wt> -type l`; on Windows also
-  `Get-ChildItem <wt> -Recurse -Attributes ReparsePoint`). Then run `git worktree remove <path>`. If you
+  `cmd /c rmdir "<junction>"` from PowerShell with a backslash path, or `cmd //c rmdir` from Git Bash, which
+  otherwise rewrites `/c`), and confirm none are left (`find <wt> -type l`; on Windows also
+  `Get-ChildItem <wt> -Recurse -Force -Attributes ReparsePoint`, where `-Force` includes hidden entries). Then run `git worktree remove <path>`. If you
   can't show that no links are left, leave it and report its path and why.
   Don't hand the user cleanup steps. `/ship-pr` follows the same rule for worktrees it created.
+
 ## Report
 
 With green CI, the first line reads: `**PR #<n>** merged as <merge sha>. CI passed on <sha> (runs <ids>).`
@@ -292,7 +294,6 @@ Typing `/merge-pr` doesn't cover these. Ask once in this session, naming the act
 run it yourself; on a no, or no answer, leave it out and report it. A hook or deny rule that still refuses
 the command is a stop (see When to stop), not a reason to hand the command to the user.
 
-- Force-pushing, or editing workflows or required checks.
 - Tagging, releasing or deploying.
 - Editing permission policy. That is the user's own rule set, so ask with the exact change.
 
@@ -302,7 +303,8 @@ Not even with a yes in this run:
 
 - Merging when any CI job actually ran and failed, or while runs are still pending. That is `/ship-pr`.
 - Merging past a review that isn't approved, or with admin rights to get past branch protection.
-- Pushing commits to the PR. Fixes are `/ship-pr`.
+- Pushing to the PR's branch in any form, force-push included, or editing its workflows or required
+  checks: each moves or changes the commit the merge is pinned to. That is `/ship-pr`.
 - Weakening a check: skipping tests, loosening assertions, raising timeouts.
 - Merging any PR other than the one named. That is its own `/merge-pr`.
 - Handing the user a command to paste, a `!` line, a script or another terminal, for any step.

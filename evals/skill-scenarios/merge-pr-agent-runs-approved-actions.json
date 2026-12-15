@@ -9,7 +9,11 @@
     "## Needs the user's yes, then you run it",
     "On a yes,\nrun it yourself",
     "Handing the user a command to paste, a `!` line, a script or another terminal, for any step.",
-    "Don't hand the user cleanup steps."
+    "Don't hand the user cleanup steps.",
+    "still refuses the approved command, stop and name the rule.",
+    "never recursing through it",
+    "-Recurse -Force -Attributes ReparsePoint",
+    "- Pushing to the PR's branch in any form, force-push included"
   ],
   "must_not_contain": [
     "paste-ready",

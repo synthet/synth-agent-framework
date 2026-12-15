@@ -190,8 +190,10 @@ gh pr merge <number> --merge --delete-branch --match-head-commit <sha>
 - Return a shared checkout to its default branch, and fast-forward it only if it's clean.
 - **Remove a worktree you created yourself, links first.** Removing a worktree can follow links inside
   its `node_modules` and empty the real folder they point at, including another repository. So delete each
-  link itself, never recursing through it (`rm <link>`; on Windows `cmd /c rmdir <junction>`), confirm
-  none are left (`find <wt> -type l`; on Windows also `Get-ChildItem <wt> -Recurse -Attributes ReparsePoint`),
+  link itself, never recursing through it (`rm <link>`; on Windows `cmd /c rmdir "<junction>"` from PowerShell with
+  a backslash path, or `cmd //c rmdir` from Git Bash, which otherwise rewrites `/c`), confirm none are left
+  (`find <wt> -type l`; on Windows also `Get-ChildItem <wt> -Recurse -Force -Attributes ReparsePoint`, where
+  `-Force` includes hidden entries),
   then `git worktree remove <wt>`. If you can't show that no links are left, leave the worktree and report
   its path and why. Don't hand the user cleanup steps.
 
@@ -203,7 +205,7 @@ the command is a stop (see When to stop), not a reason to hand the command to th
 
 - Force-push.
 - Changing a CI workflow or a required check, unless that file is the proven cause and the PR is
-  about it.
+  about it. A yes never covers removing or loosening a check to get this PR merged; that stays under Never.
 - Tagging, releasing or deploying.
 - Editing permission policy. That is the user's own rule set, so ask with the exact change.
 
