@@ -2,10 +2,13 @@
 """Report where each installed skill loads from, who owns it, and what is duplicated. Read-only.
 
 Surfaces group skill roots the way a harness loads them: Claude Code reads ~/.claude/skills, enabled plugins
-and claude.ai-synced skills; Codex reads ~/.agents/skills and ~/.codex/skills; each Gemini root and Cursor
-stand alone. Each skill is attributed to the framework library, a framework command alias, a repo's plugin,
-a repo's own project skill, a plugin or a synced provider - or reported as an orphan. Project repos are split
-into their own skills and copies seeded from the framework library.
+and claude.ai-synced skills; Codex reads ~/.agents/skills and ~/.codex/skills; Antigravity reads
+~/.gemini/config/skills, ~/.gemini/antigravity-cli/skills, ~/.gemini/skills, and enabled plugins in
+~/.gemini/config/plugins or ~/.gemini/config/plugins.json; Gemini CLI reads ~/.gemini/skills and enabled
+extensions in ~/.gemini/extensions; Cursor stands alone. Each skill is attributed to the framework library, a
+framework command alias, a repo's plugin, a repo's own project skill, a plugin or a synced provider - or
+reported as an orphan. Project repos are split into their own skills and copies seeded from the framework
+library.
 """
 
 from __future__ import annotations
@@ -29,8 +32,7 @@ _spec.loader.exec_module(agent_setup)
 FLAT_SURFACES = {
     "claude": [".claude/skills"],
     "codex": [".agents/skills", ".codex/skills"],
-    "gemini-config": [".gemini/config/skills"],
-    "antigravity": [".gemini/antigravity-cli/skills"],
+    "antigravity": [".gemini/config/skills", ".gemini/antigravity-cli/skills", ".gemini/skills"],
     "gemini": [".gemini/skills"],
     "cursor": [".cursor/skills"],
 }
@@ -89,20 +91,137 @@ def _sources(projects_root: Path, framework: Path) -> dict:
     return {"library": lib, "commands": commands, "repo_plugin": repo_plugin, "repo_own": repo_own}
 
 
+def _load_json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def _enabled_plugin_dirs(user: Path) -> list[tuple[str, Path]]:
-    def load(path: Path) -> dict:
-        try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-    enabled = {k for k, on in load(user / ".claude/settings.json").get("enabledPlugins", {}).items() if on}
-    installs = load(user / ".claude/plugins/installed_plugins.json").get("plugins", {})
+    enabled = {k for k, on in _load_json(user / ".claude/settings.json").get("enabledPlugins", {}).items() if on}
+    installs = _load_json(user / ".claude/plugins/installed_plugins.json").get("plugins", {})
     out = []
     for key in sorted(enabled):
         for install in installs.get(key, []):
             path = Path(install.get("installPath", ""))
             if path.is_dir():
                 out.append((key, path))
+    return out
+
+
+def _antigravity_manifest(plugin_dir: Path) -> dict | None:
+    for rel in ("plugin.json", ".antigravity-plugin/plugin.json", ".gemini-plugin/plugin.json"):
+        candidate = plugin_dir / rel
+        if candidate.is_file():
+            return _load_json(candidate)
+    return None
+
+
+def _antigravity_enabled(dir_name: str, manifest: dict, overrides: dict) -> bool:
+    override = overrides.get(dir_name)
+    if isinstance(override, dict) and isinstance(override.get("enabled"), bool):
+        return override["enabled"]
+    return not bool(manifest.get("disabled", False))
+
+
+def _resolve_config_path(raw: str, base: Path, user: Path) -> Path:
+    if raw.startswith("~/"):
+        return user / raw[2:]
+    p = Path(raw)
+    return p if p.is_absolute() else base / p
+
+
+def _matches_exclude(child: Path, patterns: list[str]) -> bool:
+    posix = child.as_posix()
+    for pat in patterns:
+        if "/" in pat:
+            if posix.endswith(pat):
+                return True
+        elif child.name == pat:
+            return True
+    return False
+
+
+def _plugins_json_dirs(config_path: Path, user: Path, seen_configs: set[Path]) -> list[Path]:
+    resolved_cfg = config_path.resolve()
+    if not config_path.is_file() or resolved_cfg in seen_configs:
+        return []
+    seen_configs.add(resolved_cfg)
+    data = _load_json(config_path)
+    out: list[Path] = []
+    for inh in data.get("inherits", []):
+        if not isinstance(inh, dict) or not isinstance(inh.get("path"), str):
+            continue
+        inc = [str(x) for x in inh.get("include_only") or []]
+        exc = [str(x) for x in inh.get("exclude") or []]
+        for child in _plugins_json_dirs(_resolve_config_path(inh["path"], config_path.parent, user), user, seen_configs):
+            if inc and not any(child.as_posix().endswith(p) if "/" in p else child.name == p for p in inc):
+                continue
+            if exc and _matches_exclude(child, exc):
+                continue
+            out.append(child)
+    for entry in data.get("entries", []):
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+            continue
+        root = _resolve_config_path(entry["path"], config_path.parent, user)
+        if not root.is_dir():
+            continue
+        inc = {str(x) for x in entry.get("include_only") or [] if "/" not in str(x) and ".." not in str(x)}
+        exc = [str(x) for x in entry.get("exclude") or []]
+        for child in sorted(root.iterdir(), key=lambda p: p.name):
+            if not child.is_dir() or child.name.startswith("."):
+                continue
+            if inc and child.name not in inc:
+                continue
+            if exc and _matches_exclude(child, exc):
+                continue
+            out.append(child)
+    return out
+
+
+def _enabled_antigravity_plugins(user: Path) -> list[tuple[str, Path]]:
+    overrides = _load_json(user / ".gemini/config/config.json").get("plugins", {})
+    if not isinstance(overrides, dict):
+        overrides = {}
+    candidates: list[Path] = []
+    plugins_root = user / ".gemini/config/plugins"
+    if plugins_root.is_dir():
+        candidates.extend(sorted((p for p in plugins_root.iterdir() if p.is_dir() and not p.name.startswith(".")), key=lambda p: p.name))
+    candidates.extend(_plugins_json_dirs(user / ".gemini/config/plugins.json", user, set()))
+    out, seen = [], set()
+    for child in candidates:
+        resolved = child.resolve()
+        if resolved in seen:
+            continue
+        manifest = _antigravity_manifest(child)
+        if manifest is None or not _antigravity_enabled(child.name, manifest, overrides):
+            continue
+        seen.add(resolved)
+        name = manifest.get("name") if isinstance(manifest.get("name"), str) and manifest.get("name") else child.name
+        out.append((name, child))
+    return out
+
+
+def _enabled_gemini_extensions(user: Path) -> list[tuple[str, Path]]:
+    ext_root = user / ".gemini/extensions"
+    if not ext_root.is_dir():
+        return []
+    enablement = _load_json(ext_root / "extension-enablement.json")
+    out = []
+    for child in sorted(ext_root.iterdir(), key=lambda p: p.name):
+        manifest_path = child / "gemini-extension.json"
+        if not child.is_dir() or child.name.startswith(".") or not manifest_path.is_file():
+            continue
+        manifest = _load_json(manifest_path)
+        if manifest.get("disabled"):
+            continue
+        name = manifest.get("name") if isinstance(manifest.get("name"), str) and manifest.get("name") else child.name
+        state = enablement.get(name) if isinstance(enablement.get(name), dict) else enablement.get(child.name)
+        if isinstance(state, dict) and (state.get("enabled") is False or state.get("overrides") == ["!*"]):
+            continue
+        out.append((name, child))
     return out
 
 
@@ -164,6 +283,16 @@ def build(user: Path, projects_root: Path, framework: Path, state: Path) -> dict
                 skills.append({"surface": "claude", "level": "plugin", "name": f"{skills_dir.parent.name}:{d.name}",
                                "path": str(d / "SKILL.md"), "link": None, "ledger": False,
                                "source_kind": "synced", "source": "claude.ai", "content": "n/a"})
+    for plugin, plugin_dir in _enabled_antigravity_plugins(user):
+        for d in _skill_dirs(plugin_dir / "skills"):
+            skills.append({"surface": "antigravity", "level": "plugin", "name": f"{plugin}:{d.name}",
+                           "path": str(d / "SKILL.md"), "link": _link_target(d), "ledger": False,
+                           "source_kind": "plugin", "source": f"antigravity:{plugin}", "content": "n/a"})
+    for ext, ext_dir in _enabled_gemini_extensions(user):
+        for d in _skill_dirs(ext_dir / "skills"):
+            skills.append({"surface": "gemini", "level": "plugin", "name": f"{ext}:{d.name}",
+                           "path": str(d / "SKILL.md"), "link": _link_target(d), "ledger": False,
+                           "source_kind": "plugin", "source": f"gemini-ext:{ext}", "content": "n/a"})
 
     duplicates, seen = [], set()
     for surface in sorted({e["surface"] for e in skills}):
