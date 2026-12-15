@@ -100,7 +100,7 @@ Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) a
 
 | Owner | Plugin or tier | Skills |
 |---|---|---|
-| Framework | `flow` | flow-resume, flow-status, flow-next, flow-plan, flow-loop, flow-go, flow-check, flow-fix, flow-retro, flow-until |
+| Framework | `flow` | flow-resume, flow-status, flow-recap, flow-next, flow-plan, flow-loop, flow-go, flow-check, flow-fix, flow-retro, flow-until |
 | Framework | `sdlc` | agent-memory, architecture-decisions, autonomous-run-contract, backlog-queue, critical-commit-audit, elaborate-spec, eval, karpathy-guidelines, lesson-to-skill, security-review, skill-authoring, systematic-debugging, test-driven-development, threat-modeling-agentic-tools, validate-implementation, verification-before-completion; the framework commands (and their `framework-<command>` flat aliases, such as framework-constitution) and review agents (pr-ready-hygiene, critical-commit-audit), except the swarm review commands and agents listed under synthet-agent-swarm |
 | Framework | `git` | commit-and-push, commit-conventions, fast-forward, merge-pr, release-bump, ship-pr |
 | Framework | `decide` | decide, decide-classify, decide-investigate, decide-review |

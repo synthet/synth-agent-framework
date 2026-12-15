@@ -1,6 +1,6 @@
 {
   "name": "agent-ops",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Agent setup, memory, permissions, housekeeping, session messages and runtime handoff.",
   "author": {
     "name": "synthet"

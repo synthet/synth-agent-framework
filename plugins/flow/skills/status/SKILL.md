@@ -16,6 +16,7 @@ to do next. A status report doesn't authorise new work.
 
 How this differs from neighbours:
 - `/flow:status` reports status and one next step for the work *in this conversation*.
+- `/flow:recap` tells the story so far (asked, done, decided, problems) without judging it or changing the list.
 - `/flow:plan` writes the plan into the task list; `/flow:next` does one step of it.
 - `/flow:loop` carries out a plan to completion.
 - `/flow:go` takes the recommended options and finishes the open items.
