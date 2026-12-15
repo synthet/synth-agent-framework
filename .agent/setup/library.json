@@ -706,6 +706,14 @@
       "family": "cross-pc"
     },
     {
+      "id": "cross-pc-handoff",
+      "source": ".claude/skills/cross-pc-handoff",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "family": "cross-pc"
+    },
+    {
       "id": "repo-inventory",
       "source": ".claude/skills/repo-inventory",
       "pack": "global",
