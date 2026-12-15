@@ -19,7 +19,7 @@ All notable changes to this framework are documented here. The format follows
 
 - Skills: a tracker step only the user may take (approve, close with force, set a status, unblock a
   `needs-human` ticket) goes through `flow_human_action`, an in-session approval dialog, never an `agent-flow`
-  command for the user's shell (flow-fix, flow-check, flow-go, flow-status, flow-loop, decide). flow 0.5.3.
+  command for the user's shell (flow-fix, flow-check, flow-go, flow-status, flow-loop, decide). flow 0.5.4.
 - `flow-goal` (`/flow:goal`, shipped in 0.5.1) is renamed `flow-until` (`/flow:until`), so typing `/flow:go` no
   longer autocompletes to two skills. `VERSION` moves to 0.5.2 so installed `flow` plugins pick up the rename.
 - **Breaking: the conversation-loop skills are one family, `flow-<verb>`, and also ship as the Claude Code
