@@ -21,6 +21,10 @@ Stage 1, which changes no skill folder:
 git -C $repo fetch origin 2>&1 | Out-String          # moves only remote-tracking refs
 git -C $repo cat-file -t $sha                          # must print: commit
 if (-not (Test-Path $wt)) { git -C $repo worktree add --detach $wt $sha 2>&1 | Out-String }
+# already applied? The owner or the peer's agent may have run it since the request.
+Get-ChildItem (Join-Path $state 'runs') -Directory | Sort-Object Name | Select-Object -Last 3 | ForEach-Object Name
+#   a run newer than the request: python $fw check --framework $wt --state $state --input <its receipt.json>
+#   (ok true, drift []) means it is installed; report that run, remove $wt and stop without applying
 Select-String -Path (Join-Path $state 'targets\*.json') -Pattern '<a skill it already owns>/SKILL.md' -List
 python $fw plan --scope global --framework $wt --state $state --out (Join-Path $state 'plan-full.json')
 # cut: keep operations whose relative path contains /<skill>/, update summary, write plan-cut.json,
@@ -33,7 +37,18 @@ with the paths as arguments. Nested PowerShell quoting breaks otherwise.
 Go on only if the printed operations are exactly the list the owner approved (for example 8 `create`s, 0
 conflicts) and the hashes equal the ones in the delivery note. Otherwise stop and show the owner.
 
-Stage 2:
+Whenever you stop after stage 1, for any reason, remove the worktree in the same script
+(`git -C $repo worktree remove $wt`). A worktree left at the merged commit invites a later apply from
+it; one such stray apply hit 116 conflicts and rewrote a config file after the owner had already installed.
+
+Stage 2. Right before applying, check again that nobody applied since your plan. A run folder newer than
+`plan-cut.json` means stop: remove the worktree and report that run instead of applying.
+
+```powershell
+$plan=Get-Item (Join-Path $state 'plan-cut.json')
+Get-ChildItem (Join-Path $state 'runs') -Directory | ? { $_.LastWriteTime -gt $plan.LastWriteTime } | Select Name, LastWriteTime
+# any row: stop here, remove the worktree (last line below) and report
+```
 
 ```powershell
 $ap = python $fw apply --framework $wt --state $state --input (Join-Path $state 'plan-cut.json') 2>&1 | Out-String; $ap
@@ -41,6 +56,9 @@ $ap = python $fw apply --framework $wt --state $state --input (Join-Path $state 
 python $fw check --framework $wt --state $state --input <receipt>   # ok true, drift []
 git -C $repo worktree remove $wt; Test-Path $wt                      # False
 ```
+
+Remove the worktree on every exit path, including a refused or stopped apply, and confirm `Test-Path $wt` is
+`False` before you report.
 
 PowerShell prints git's progress on stderr as `NativeCommandError` blocks. That is noise. Read the git
 lines inside them.

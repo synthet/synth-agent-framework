@@ -1,0 +1,14 @@
+{
+  "name": "knowledge",
+  "version": "0.5.2",
+  "description": "Archive session transcripts and consume sources into notes.",
+  "author": {
+    "name": "synthet"
+  },
+  "homepage": "https://github.com/synthet/synthet-code-framework",
+  "repository": "https://github.com/synthet/synthet-code-framework",
+  "keywords": [
+    "knowledge",
+    "skills"
+  ]
+}

@@ -20,7 +20,7 @@ How this differs from neighbours:
 - `/flow:resume` recovers a thread from *earlier sessions*.
 - `/flow:status` reports status against the pinned goal. `/flow:check` feeds it a contract check first.
 - `/flow:loop` and `/flow:go` carry out the plan.
-- `validate-implementation` is the formal per-criterion harness for a spec file.
+- `sdlc:validate-implementation` is the formal per-criterion harness for a spec file.
 - `task:work` implements an agent-flow ticket and records its evidence.
 
 ## 1. Retrieve the contract
@@ -38,9 +38,9 @@ source that exists, and say which one you used:
 
    Without that folder, skip this source. `NOT_INITIALIZED` is expected there, so never run
    `agent-flow init` to make it work.
-2. **A spec or plan file** that the ticket's `spec_ref` or the conversation names (`/spec` or `/plan`
-   output, a plan file). Read its criteria as `validate-implementation` does.
-3. **The backlog item** from the project's provider (see `backlog-queue`): a Local Markdown item or a
+2. **A spec or plan file** that the ticket's `spec_ref` or the conversation names (`/sdlc:spec` or `/sdlc:plan`
+   output, a plan file). Read its criteria as `sdlc:validate-implementation` does.
+3. **The backlog item** from the project's provider (see `sdlc:backlog-queue`): a Local Markdown item or a
    GitHub issue.
 4. **The pinned goal:** the task-list item `Goal: <request>`, or the user's first request word for word
    (the `flow:status` rule). If no source has explicit criteria, derive candidates from the request and

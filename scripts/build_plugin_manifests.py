@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Write Claude and Cursor plugin manifests that point at the existing trees.
+"""Write the Claude family-plugin manifests, the marketplace, and the Cursor manifests.
 
 ``.claude/`` remains the source of truth for skills, commands, agents, and rules.
-This script does not copy those files. The ``flow`` plugin's skills are generated
-from ``.claude/skills/flow-*`` by ``sync_assistant_trees.py``. Claude loads ``.claude`` by its default
-layout. Cursor loads ``.cursor`` and sets ``mcpServers`` so a local
-``.cursor/mcp.json`` is not packaged with the plugin.
+``sync_assistant_trees.py`` generates each family plugin's files under
+``plugins/<family>`` from the families in ``.agent/setup/library.json``; this script
+writes their ``plugin.json`` and one marketplace entry each. A plugin keeps the version
+in its existing ``plugin.json`` (bump it there when its files change); a new plugin
+starts at ``VERSION``. Cursor still loads ``.cursor`` as one plugin and sets
+``mcpServers`` so a local ``.cursor/mcp.json`` is not packaged with it.
 """
 
 from __future__ import annotations
@@ -18,78 +20,99 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = "agent-workflow"
 MARKETPLACE = "synthet-code-framework"
 DESCRIPTION = (
+    "Agent skills, commands and review agents from the synthet code framework, "
+    "one plugin per family."
+)
+# Cursor still installs the whole .cursor tree as one plugin.
+CURSOR_DESCRIPTION = (
     "SDLC commands, review agents, and reusable agent skills "
     "from the synthet code framework."
 )
+FAMILY_KEYWORDS = {"flow": ["workflow", "status", "plan", "retro"]}
 REPOSITORY = "https://github.com/synthet/synthet-code-framework"
-FLOW = "flow"
-FLOW_DESCRIPTION = (
-    "Stateless conversation loop: status, next, plan, loop, go, check, fix, "
-    "retro and resume, from the conversation alone."
-)
+LIBRARY = Path(".agent/setup/library.json")
+FAMILY_DESCRIPTIONS = {
+    "flow": "Stateless conversation loop: status, next, plan, until, loop, go, check, fix, "
+    "retro and resume, from the conversation alone.",
+    "sdlc": "Framework commands, review agents, and process skills: specification, "
+    "implementation, architecture, testing, security and verification.",
+    "git": "Commits, branches, pull requests, merges and releases.",
+    "dev-tools": "Build, deployment, search, toolchains, MCP development and repo checks.",
+    "agent-ops": "Agent setup, memory, permissions, housekeeping, session messages and runtime handoff.",
+    "decide": "Settle open decisions with deterministic checks, sub-agent investigation and Jev: "
+    "resolve, classify, investigate, review.",
+    "cross-pc": "Coordinate, sync and inspect work across paired PCs.",
+    "knowledge": "Archive session transcripts and consume sources into notes.",
+}
+PACK_DESCRIPTION = "Opt-in {family} specialist skills from the synthet code framework."
 
 
 def version(root: Path) -> str:
     return (root / "VERSION").read_text(encoding="utf-8").strip()
 
 
+def families(root: Path) -> list[str]:
+    library = json.loads((root / LIBRARY).read_text(encoding="utf-8"))
+    return sorted({s["family"] for s in library["skills"] if s.get("family") and s.get("pack") != "retired"})
+
+
+def plugin_version(root: Path, family: str) -> str:
+    """The version in the plugin's existing manifest, else VERSION for a new plugin."""
+    path = root / "plugins" / family / ".claude-plugin" / "plugin.json"
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))["version"]
+    return version(root)
+
+
+def family_description(family: str) -> str:
+    return FAMILY_DESCRIPTIONS.get(family, PACK_DESCRIPTION.format(family=family))
+
+
 def documents(root: Path) -> dict[str, dict]:
-    current = version(root)
-    claude_plugin = {
-        "name": NAME,
-        "version": current,
-        "description": DESCRIPTION,
+    base = {
         "author": {"name": "synthet"},
         "homepage": REPOSITORY,
         "repository": REPOSITORY,
-        "keywords": ["sdlc", "skills", "agents"],
-    }
-    flow_plugin = {
-        **claude_plugin,
-        "name": FLOW,
-        "description": FLOW_DESCRIPTION,
-        "keywords": ["workflow", "status", "plan", "retro"],
     }
     cursor_plugin = {
-        **claude_plugin,
+        "name": NAME,
+        "version": version(root),
+        "description": CURSOR_DESCRIPTION,
+        **base,
+        "keywords": ["sdlc", "skills", "agents"],
         "mcpServers": {},
     }
-    claude_market = {
+    docs: dict[str, dict] = {".cursor/.cursor-plugin/plugin.json": cursor_plugin}
+    entries = []
+    for family in families(root):
+        description = family_description(family)
+        docs[f"plugins/{family}/.claude-plugin/plugin.json"] = {
+            "name": family,
+            "version": plugin_version(root, family),
+            "description": description,
+            **base,
+            "keywords": FAMILY_KEYWORDS.get(family, [family, "skills"]),
+        }
+        entries.append({"name": family, "source": f"./plugins/{family}", "description": description})
+    docs[".claude-plugin/marketplace.json"] = {
         "name": MARKETPLACE,
         "description": DESCRIPTION,
         "owner": {"name": "synthet"},
-        "plugins": [
-            {
-                "name": NAME,
-                "source": "./.claude",
-                "description": DESCRIPTION,
-            },
-            {
-                "name": FLOW,
-                "source": "./plugins/flow",
-                "description": FLOW_DESCRIPTION,
-            },
-        ],
+        "plugins": entries,
     }
-    cursor_market = {
+    docs[".cursor-plugin/marketplace.json"] = {
         "name": MARKETPLACE,
         "owner": {"name": "synthet"},
-        "metadata": {"description": DESCRIPTION},
+        "metadata": {"description": CURSOR_DESCRIPTION},
         "plugins": [
             {
                 "name": NAME,
                 "source": ".cursor",
-                "description": DESCRIPTION,
+                "description": CURSOR_DESCRIPTION,
             }
         ],
     }
-    return {
-        ".claude/.claude-plugin/plugin.json": claude_plugin,
-        ".cursor/.cursor-plugin/plugin.json": cursor_plugin,
-        "plugins/flow/.claude-plugin/plugin.json": flow_plugin,
-        ".claude-plugin/marketplace.json": claude_market,
-        ".cursor-plugin/marketplace.json": cursor_market,
-    }
+    return docs
 
 
 def write(root: Path) -> None:

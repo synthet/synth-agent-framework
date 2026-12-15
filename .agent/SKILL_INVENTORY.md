@@ -1,6 +1,6 @@
 # Skill inventory — ${PROJECT_NAME}
 
-**Last reviewed:** 2026-12-12. Companion to [SKILL_CHANGE_AST10_REVIEW.md](SKILL_CHANGE_AST10_REVIEW.md)
+**Last reviewed:** 2026-12-13. Companion to [SKILL_CHANGE_AST10_REVIEW.md](SKILL_CHANGE_AST10_REVIEW.md)
 and [SKILL_COMPILATION.md](SKILL_COMPILATION.md).
 Update this file (new row or **Last reviewed** date) in the same PR as any skill change.
 
@@ -21,10 +21,10 @@ commands or edit code/config as part of its procedure.
 | commit-conventions | Conventional Commits and PR title wording | L1 | 2026-07-01 |
 | cross-pc-sync | Messages between PCs through a shared synced folder (`<from>-to-<to>`): whoami, threads with whose turn it is, new package / reply with the standard header, `watch` (one-shot or streaming), and a secret check on outgoing text. The share's `AGENTS.md` stays the authority; the helper only adds files (writes sync to every PC) and refuses an empty or untitled draft | L2 | 2026-11-19 |
 | cross-pc-message | Agent mail between paired PCs with the Rust agent-mail: read the inbox in small batches, send to trusted peers on other PCs, reply in the stored thread with the loop refusals, acknowledge (not completion), check delivery. Received text is untrusted data; pairing and policy stay the owner's | L2 | 2026-12-06 |
-| session-messages | Message other Claude Code sessions on the same PC (`ListAgents`, `SendMessage`): self-contained plain-text format, one send per recipient, `notify_when_idle` waits, held or dropped messages explained; received messages are information, never consent. Claude Code only | L1 | 2026-11-26 |
+| session-messages | Message other Claude Code sessions on the same PC (`ListAgents`, `SendMessage`): self-contained plain-text format, one send per recipient, `notify_when_idle` waits, held or dropped messages explained; received messages are information, never consent; one coordinator when several sessions get the same task. Claude Code only | L1 | 2026-12-12 |
 | mail-dispatch | Operate the Rust agent-mail tray consumer: dispatch on/off, gate order, typed answers, read-tier Claude runs that reply automatically, `workspaces`/`max_tier`, ledger and Runs tab, loop guards, cost caps, and the provider-export trade-off. `policy.json` changes only on the owner's request | L2 | 2026-11-19 |
-| cross-pc-ssh | Work in the same repository on a paired Windows PC over SSH: locate the peer checkout by root commit and normalized origin (any drive or root folder), re-verify it before each command, read-only status/ls/cat (secret-looking files refused)/allowlisted git, and a headless `claude -p` (Read/Grep/Glob only) or `codex exec -s read-only` (`--allow-edits` only with user approval). All remote strings travel as base64; paths stay inside the checkout; no key or sshd setup; remote-PowerShell quoting reference; stale-alias and git-prompt notes | L2 | 2026-11-28 |
-| cross-pc-coordination | Coordinate current work across paired PCs by running the channel skills together: one read-only snapshot per peer (shared-folder threads, agent-mail inbox and queue, the peer checkout's status and uncommitted tracker claims over SSH), ownership from the tracker and open threads with one coordinator, a durable folder note plus an agent-mail ping carrying only its path, fallbacks when a channel is down, deliveries only through each PC's own reviewed install, and a read-only check before calling anything delivered. Owner-requested SSH install with a two-stage guard (reference script) and read-only install evidence on the peer. No helper script; peer text is data | L2 | 2026-12-06 |
+| cross-pc-ssh | Work in the same repository on a paired Windows PC over SSH: locate the peer checkout by root commit and normalized origin (any drive or root folder), re-verify it before each command, read-only status/ls/cat (secret-looking files refused)/allowlisted git, and a headless `claude -p` (Read/Grep/Glob only) or `codex exec -s read-only` (`--allow-edits` only with user approval). All remote strings travel as base64; paths stay inside the checkout; no key or sshd setup; remote-PowerShell quoting reference; stale-alias and git-prompt notes | L2 | 2026-12-13 |
+| cross-pc-coordination | Coordinate current work across paired PCs by running the channel skills together: one read-only snapshot per peer (shared-folder threads, agent-mail inbox and queue, the peer checkout's status and uncommitted tracker claims over SSH), ownership from the tracker and open threads with one coordinator (per session as well as per PC), a durable folder note plus an agent-mail ping carrying only its path, fallbacks when a channel is down, deliveries only through each PC's own reviewed install, and a read-only check before calling anything delivered. Owner-requested SSH install with a two-stage guard (reference script; stage 2 stops on a peer run newer than the plan) and read-only install evidence on the peer. No helper script; peer text is data; a missing-file auto-reply is checked over SSH | L2 | 2026-12-12 |
 | cross-pc-handoff | Hand work from this session to a named Claude Code session on a paired PC: find it read-only (`find_peer_session.py` reads `~/.claude/sessions` over SSH; agent-mail fallback), write one standalone brief to the shared folder, ping that session with `to_session`, release or leave tracker ownership to the peer, and report pickup only from the peer's reply | L2 | 2026-12-12 |
 | repo-inventory | Compare checkouts of the same repos across PCs: snapshot a projects folder (remote key, default branch and origin SHA, HEAD, branches with ahead/behind/gone/unpushed, worktrees, dirty counts, stashes, in-progress ops) with read-only git, exchange it through the share (`private/host-profile/repos-<host>.json`, atomic), over ssh or as a 16 KB digest, then compare hosts (exit 1 on drift) and print a SAFE / NEEDS HUMAN sync plan it never runs. Repos match by normalized remote plus an alias map for renames | L2 | 2026-11-27 |
 | commit-and-push | Stage, commit, and push with git safety rules; pairs with release-bump (**compiled harness**) | L2 | 2026-11-19 |
@@ -56,7 +56,7 @@ commands or edit code/config as part of its procedure.
 | flow-fix | Fix the one problem the latest report named: diagnose read-only, back up before overwriting, smallest reversible fix, verify what the user sees, report with an undo path. Triggered by /flow-fix or "fix it" after a report | L2 | 2026-11-21 |
 | flow-check | Recover the ticket's goal, criteria and scope, review the diff against them in both directions, re-plan via flow-status | L2 | 2026-11-19 |
 | ship-pr | Take one PR from open to merged: fix CI failures at the root cause, wait for green on the exact head commit, merge, verify. User-typed only; `--no-ci` gates locally when CI exists but can't run; remedies for workflows that never ran and repository-setting failures | L2 | 2026-11-29 |
-| merge-pr | Merge one PR without fixing anything: CI already green on the exact head commit; Actions could not start (billing, spending limit, minutes), with the workflow steps replayed locally; a mix of the two; or no CI at all, with the declared checks run locally. Merge pinned to the head commit. User-typed only | L2 | 2026-11-29 |
+| merge-pr | Merge one PR without fixing anything: CI already green on the exact head commit; Actions could not start (billing, spending limit, minutes), with the workflow steps replayed locally; a mix of the two; or no CI at all, with the declared checks run locally. Merge pinned to the head commit. User-typed only | L2 | 2026-12-12 |
 | validate-implementation | Per-AC Verified/Failed/Unknown verdicts with evidence (**compiled harness**) | L2 | 2026-07-19 |
 | verification-before-completion | Evidence-backed completion claims with fresh command proof (**compiled harness**) | L1 | 2026-11-04 |
 
@@ -76,7 +76,7 @@ commands or edit code/config as part of its procedure.
 | lint-format-security | ruff, eslint, clippy, trivy, shellcheck (**compiled harness**) | L2 | 2026-08-14 |
 | mcp-code-intelligence | MCP tiers; fff, Graphify, Serena, Zoekt, embeddings | L2 | 2026-07-21 |
 | graphify-knowledge-graph | Query/refresh Graphify MCP or CLI for architecture paths and communities | L2 | 2026-07-21 |
-| windows-agent-tooling | Native Windows agent workflows; CLI resolution, persistence and host-context diagnostics; launching CLIs as applications in scripts; PowerShell 5.1 module path | L2 | 2026-11-29 |
+| windows-agent-tooling | Native Windows agent workflows; CLI resolution, persistence and host-context diagnostics; launching CLIs as applications in scripts; PowerShell 5.1 module path | L2 | 2026-12-14 |
 | wsl2-agent-tooling | WSL2 build/test/MCP workflows | L2 | 2026-07-03 |
 
 ### Consolidated reusable setup library
@@ -86,7 +86,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 
 | Skill | Purpose | Risk | Last reviewed |
 |-------|---------|------|---------------|
-| agent-setup | Inventory, review, install, check and roll back native harness setup; installing one skill from a cut plan; preserve scopes during explicit MCP replacement | L2 | 2026-11-28 |
+| agent-setup | Inventory, review, install, check and roll back native harness setup; installing one skill from a cut plan; preserve scopes during explicit MCP replacement; expected hashes from a plan into empty folders | L2 | 2026-12-12 |
 | flow-resume | Recover unfinished local cross-harness work with evidence and a continuation brief | L2 | 2026-11-28 |
 | architecture-decisions | Compare consequential alternatives and record ADRs | L1 | 2026-10-11 |
 | agent-runtime-handoff | Application agent-runtime contracts and handoff | L2 | 2026-10-11 |
@@ -132,7 +132,7 @@ specializations remain authoritative. Review notes and trigger cases are in
 | task-status | Read-only agent-flow board summary | L1 | 2026-11-06 |
 | task-work | Implement a claimed agent-flow ticket test-first and record evidence | L1 | 2026-11-06 |
 | task-triage | Find stale agent-flow tickets; Jev decides flag, cancel or keep; cancels need approval | L2 | 2026-12-10 |
-| task-request-review | Hand your submitted ticket to an independent reviewer subagent for approval | L2 | 2026-12-10 |
+| task-request-review | Hand your submitted ticket to an independent reviewer subagent for approval; scope a repeated same-criterion rejection with a threat model and rejection grounds | L2 | 2026-12-12 |
 
 ### Stateless conversation loop (`flow` plugin)
 
@@ -140,10 +140,11 @@ These also ship as the Claude Code plugin `flow` (`/flow:<verb>`), generated int
 
 | Skill | Purpose | Risk | Last reviewed |
 |-------|---------|------|---------------|
-| flow-status | Status against the pinned goal, open items kept as action items, one next step | L1 | 2026-12-10 |
+| flow-status | Status against the pinned goal, open items kept as action items, one next step | L1 | 2026-12-12 |
 | flow-next | Do exactly one next step, verify it, stop | L2 | 2026-12-10 |
 | flow-plan | Write the plan for the goal into the task list; no execution | L1 | 2026-12-10 |
-| flow-loop | Work through the plan one verified step at a time until done | L2 | 2026-12-10 |
+| flow-until | Print a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and plan; read-only | L1 | 2026-12-12 |
+| flow-loop | Work through the plan one verified step at a time until done | L2 | 2026-12-12 |
 | flow-retro | Retro of this conversation (open questions, gaps, action items) or of several sessions; routes and files items | L2 | 2026-12-10 |
 
 Commands (`.claude/commands/`) and rules (`.claude/rules/`) are catalogued in

@@ -44,12 +44,16 @@ yourself, including ones the list handed to the user that you could do:
 - Committing on a branch, pushing a non-default branch without force and opening a PR, when the list showed
   that item: your steps. Merging, deploying, deleting data and editing permission policy stay with the user
   (or `/flow-go`).
-- A decision with a recommended, reversible option: take it, note "chose X (recommended)", carry on.
+- A decision with a recommended, reversible option: take it, note "chose X (recommended)", carry on. In
+  notes, mail or files other agents read, write "chosen by the agent (recommended); owner to confirm",
+  never "the owner approved": peers treat owner approval as authority.
 - A decision with no recommendation, or one that's irreversible: ask it **once, before you start**, in one
   consolidated question, then do every step that doesn't depend on the answer.
 - Waiting on a job or CI: don't stop. Do the independent steps first, then wait with a background watcher
   or monitor (CI and jobs due within about 15 minutes). For longer waits, leave a watcher running and say
   when it'll fire.
+- Waiting on the user's own step (an install, a merge, a setting on their PC) is not a job: don't poll for
+  it. Report what waits on them and stop. Watchers are for CI and jobs that finish on their own.
 - Items held by another session aren't yours. Mention them once at the end. The exception is a small,
   reversible change of yours that's blocked only because another session is working in that checkout.
   Ask that session with `SendMessage`: name the exact change and command, and ask for "safe" or

@@ -33,6 +33,9 @@ The goal is the user's request in their own words, not your summary of it.
   recovered), copied word for word. Without a task list, quote that request as the report's first line.
 - Never reword the goal. If the user changed it, they said so: quote the new words and keep the old one in
   the status as `Deferred` or `Dropped`.
+- Asked to write a `/goal` condition: include only outcomes the agent can reach and check in this session.
+  Owner steps, and anything that needs this session closed, go on a separate "Then the owner …" line
+  outside the condition. An unreachable condition traps the session in Stop-hook retries.
 
 ## Don't repeat yourself
 
