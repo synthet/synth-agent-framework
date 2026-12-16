@@ -14,6 +14,12 @@ All notable changes to this framework are documented here. The format follows
   got done and its evidence, who decided what, what went wrong and what waits on them. Read-only; it recommends no
   next step and writes no tasks or tickets. flow 0.5.5.
 
+- `flow-tracks` (`/flow:tracks`): recaps recent work in the current project, or in all projects when asked: working
+  tracks, epics with progress, features in progress, what landed and what waits on the user. It works from any
+  subfolder, worktree or workspace folder, with or without a tracker. A bundled read-only collector reads git,
+  `gh` and `agent-flow list`, reports worktrees, clones and renamed remotes of a repository once, flags tickets
+  whose PR already merged, and names every source it could not read. flow 0.5.6.
+
 - `flow-until` (`/flow:until`): writes a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and
   plan (one end state, checks shown in the transcript, user-owned stops, a turn bound, under 4,000 characters) and
   prints it. Read-only. `VERSION` moves to 0.5.1, which every plugin manifest reads, so installed `flow` plugin

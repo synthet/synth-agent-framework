@@ -1,0 +1,456 @@
+#!/usr/bin/env python3
+"""Collect recent work in a project (for /flow-tracks): epics, tickets, PRs and commits.
+
+By default it covers the repository you are in, from any subfolder or worktree. In a folder that isn't a
+repository it covers the repositories directly under it. `--all`, `--root` and `--repo` choose others.
+
+Read-only. It runs `git` queries, `gh` reads and `agent-flow list`, and prints a digest (or `--json`) to
+stdout. It never fetches, and it uses no `agent-flow` command that changes a tracker (`ready` expires
+leases, so it isn't used). Worktrees, clones and renamed remotes of one repository are reported once.
+Commits and PRs count only when they are the user's own, so a fork doesn't report its upstream's work;
+`--everyone` lifts that. A source that can't be read is listed under "unread", so a gap is never mistaken
+for "nothing happened".
+
+Standard library only.
+
+Examples
+  python3 collect.py                          # the current project or workspace folder
+  python3 collect.py --all                    # plus every registered agent-flow project
+  python3 collect.py --root ~/src --days 14   # every repository directly under ~/src
+  python3 collect.py --everyone               # teammates' commits and PRs too
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Sequence
+
+UTC = timezone.utc
+IN_FLIGHT = ("claimed", "in_progress", "review", "blocked")
+MAX_ROWS = 15
+PR_LIMIT = 100
+
+
+def run(args: list[str], cwd: Path | None = None, timeout: int = 60) -> tuple[str | None, str]:
+    """Return (stdout, "") on success, or (None, reason)."""
+    exe = shutil.which(args[0])
+    if not exe:
+        return None, f"{args[0]} not installed"
+    try:
+        done = subprocess.run(
+            [exe, *args[1:]], cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=timeout, stdin=subprocess.DEVNULL,
+        )
+    except subprocess.TimeoutExpired:
+        return None, f"{args[0]} timed out after {timeout}s"
+    except OSError as exc:
+        return None, f"{args[0]}: {exc}"
+    if done.returncode:
+        lines = (done.stderr or done.stdout or "").strip().splitlines()
+        return None, (lines[-1] if lines else f"{args[0]} exit {done.returncode}")[:200]
+    return done.stdout, ""
+
+
+def run_json(args: list[str], cwd: Path | None = None):
+    out, err = run(args, cwd)
+    if out is None:
+        return None, err
+    try:
+        return json.loads(out), ""
+    except ValueError:
+        return None, f"{args[0]} did not return JSON"
+
+
+def when(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def normalize_remote(url: str) -> str:
+    """host/owner/name in lower case, without scheme, user or .git, so clones compare equal."""
+    url = re.sub(r"^[a-z+]+://", "", url.strip(), flags=re.I)
+    url = re.sub(r"^[^@/]+@", "", url)
+    url = re.sub(r"^([^/:]+):(?!\d+/)", r"\1/", url)
+    return re.sub(r"(\.git)?/*$", "", url).lower()
+
+
+# ------------------------------------------------------------------ which repositories
+
+def registry() -> tuple[list[Path], str]:
+    data, err = run_json(["agent-flow", "workspaces", "list", "--json"])
+    if data is None:
+        return [], err
+    return [Path(w["root"]) for w in data.get("workspaces", []) if w.get("available")], ""
+
+
+def identify(path: Path) -> dict | None:
+    """Resolve a path to its main checkout and the key its worktrees and clones share."""
+    out, _ = run(["git", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], path)
+    if not out or len(out.splitlines()) < 2:
+        return None
+    top, common = (Path(line) for line in out.splitlines()[:2])
+    main = common.parent if common.name == ".git" else top
+    remote, _ = run(["git", "config", "--get", "remote.origin.url"], main)
+    key = normalize_remote(remote) if remote and remote.strip() else str(common).lower()
+    return {"key": key, "path": main, "top": top, "has_remote": bool(remote and remote.strip())}
+
+
+def canonical(key: str) -> str:
+    """Follow a GitHub rename: an old remote URL still works for git, but names a different key."""
+    if not key.startswith("github.com/"):
+        return key
+    data, _ = run_json(["gh", "repo", "view", key.removeprefix("github.com/"), "--json", "nameWithOwner"])
+    return f"github.com/{data['nameWithOwner']}".lower() if data else key
+
+
+def discover(repos: list[Path], roots: list[Path], use_registry: bool, follow_renames: bool) -> tuple[list[dict], list[dict]]:
+    unread: list[dict] = []
+    paths = list(repos)
+    if use_registry:
+        found, err = registry()
+        paths += found
+        if err:
+            unread.append({"source": "agent-flow project registry", "reason": err})
+    for root in roots:
+        if root.is_dir():
+            paths += sorted(p for p in root.iterdir() if (p / ".git").exists())
+        else:
+            unread.append({"source": str(root), "reason": "no such folder"})
+    with ThreadPoolExecutor(8) as pool:
+        found_repos = list(pool.map(identify, paths))
+        keys = sorted({r["key"] for r in found_repos if r})
+        renamed = dict(zip(keys, pool.map(canonical, keys))) if follow_renames else {}
+    merged: dict[str, dict] = {}
+    for path, repo in zip(paths, found_repos):
+        if repo is None:
+            if path in repos:
+                unread.append({"source": str(path), "reason": "not a git repository"})
+            continue
+        repo["key"] = renamed.get(repo["key"], repo["key"])
+        kept = merged.setdefault(repo["key"], {**repo, "checkouts": []})
+        if str(repo["path"]) not in kept["checkouts"]:
+            kept["checkouts"].append(str(repo["path"]))
+        if path in repos:
+            kept.setdefault("named", repo["top"])
+    return list(merged.values()), unread
+
+
+# ------------------------------------------------------------------ one repository
+
+def ticket_row(t: dict, now: datetime) -> dict:
+    row = {k: t.get(k) for k in ("id", "title", "status", "priority", "owner", "parent", "updated_at", "pr_url")}
+    row["title"] = (row["title"] or "")[:160]
+    row["criteria"] = f"{t.get('ac_verified') or 0}/{t.get('ac_total') or 0}"
+    lease = when(t.get("lease_until"))
+    if t.get("status") in ("claimed", "in_progress"):
+        row["lease_expired"] = lease is None or lease < now
+    if t.get("status") == "blocked":
+        for field in ("blocked_reason", "unblock_condition"):
+            text = " ".join((t.get(field) or "not given").split())
+            row[field] = text if len(text) <= 240 else text[:240] + "..."
+    if "needs-human" in (t.get("labels") or []):
+        row["needs_human"] = True
+    return {k: v for k, v in row.items() if v is not None}
+
+
+def merged_pr(ticket: dict, merged: Sequence[dict]) -> int | None:
+    """The merged PR whose branch names this ticket; its tracker status is then out of date."""
+    found = re.compile(rf"(?<![a-z0-9]){re.escape(ticket['id'])}(?![a-z0-9])", re.I)
+    return next((pr["number"] for pr in merged if found.search(pr["headRefName"])), None)
+
+
+def summarize_tickets(tickets: list[dict], since: datetime, now: datetime, merged: Sequence[dict] = ()) -> dict:
+    def recent(t: dict, field: str = "updated_at") -> bool:
+        at = when(t.get(field))
+        return at is not None and at >= since
+
+    def newest(rows: list[dict], field: str = "updated_at") -> list[dict]:
+        return sorted(rows, key=lambda t: t.get(field) or "", reverse=True)
+
+    children: dict[str, list[dict]] = {}
+    for t in tickets:
+        if t.get("parent"):
+            children.setdefault(t["parent"], []).append(t)
+
+    epics = []
+    for epic in (t for t in tickets if t.get("type") == "epic"):
+        kids = [k for k in children.get(epic["id"], []) if k["status"] != "cancelled"]
+        if epic["status"] == "cancelled" or not (recent(epic) or any(recent(k) for k in kids)):
+            continue
+        counts: dict[str, int] = {}
+        for k in kids:
+            counts[k["status"]] = counts.get(k["status"], 0) + 1
+        epics.append({
+            "id": epic["id"], "title": epic["title"][:160], "status": epic["status"],
+            "done": counts.get("done", 0), "total": len(kids), "by_status": counts,
+            "last_activity": max([epic.get("updated_at") or ""] + [k.get("updated_at") or "" for k in kids]),
+        })
+
+    work = [t for t in tickets if t.get("type") != "epic"]
+    open_work = newest([t for t in work if t["status"] in IN_FLIGHT])
+    flight = [t for t in open_work if recent(t)]
+    landed = newest([t for t in work if t["status"] == "done" and recent(t, "closed_at")], "closed_at")
+    return {
+        "epics": sorted(epics, key=lambda e: e["last_activity"], reverse=True),
+        "in_flight_count": len(flight),
+        "in_flight": [{**ticket_row(t, now), **({"merged_pr": n} if (n := merged_pr(t, merged)) else {})}
+                      for t in flight[:MAX_ROWS]],
+        "stale_in_flight": [f"{t['id']} ({t['status']}" + (f", PR #{n} merged)" if (n := merged_pr(t, merged)) else ")")
+                            for t in open_work if not recent(t)],
+        "done_count": len(landed),
+        "done": [{"id": t["id"], "title": t["title"][:120], "parent": t.get("parent"), "closed_at": t["closed_at"]}
+                 for t in landed[:MAX_ROWS]],
+        "ready_count": sum(t["status"] == "ready" for t in work),
+        "created_count": sum(recent(t, "created_at") for t in work),
+    }
+
+
+def checks(rollup: list[dict] | None) -> str:
+    states = {(c.get("conclusion") or c.get("state") or c.get("status") or "").upper() for c in rollup or []}
+    if not states:
+        return "none"
+    if states & {"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}:
+        return "failing"
+    return "passing" if states <= {"SUCCESS", "NEUTRAL", "SKIPPED"} else "pending"
+
+
+def pull_requests(repo: dict, since: datetime, login: str | None) -> tuple[dict | None, str]:
+    """Open and recently merged PRs. Filtered here, because gh's search doesn't follow a renamed repository."""
+    slug = repo["key"].removeprefix("github.com/")
+    base = ["gh", "pr", "list", "-R", slug, "--limit", str(PR_LIMIT)]
+    fields = "number,title,url,author,createdAt,headRefName"
+    opened, err = run_json([*base, "--state", "open", "--json",
+                            fields + ",baseRefName,isDraft,updatedAt,mergeable,reviewDecision,statusCheckRollup"])
+    if opened is None:
+        return None, err
+    merged, err = run_json([*base, "--state", "merged", "--json", fields + ",mergedAt"])
+    if merged is None:
+        return None, err
+    partial = any(len(rows) >= PR_LIMIT and (when(rows[-1]["createdAt"]) or since) >= since
+                  for rows in (opened, merged))
+
+    def own(pr: dict) -> bool:
+        author = (pr.pop("author", None) or {}).get("login", "")
+        return login is None or author.lower() == login.lower()
+
+    opened = [pr for pr in opened if own(pr)]
+    all_merged = merged
+    merged = [pr for pr in merged if own(pr) and (when(pr.get("mergedAt")) or since) >= since]
+    for pr in opened:
+        pr["checks"] = checks(pr.pop("statusCheckRollup", None))
+        pr["stale"] = (when(pr.get("updatedAt")) or since) < since
+    merged.sort(key=lambda pr: pr["mergedAt"], reverse=True)
+    return {"open": opened, "merged_count": len(merged), "merged": merged[:MAX_ROWS], "partial": partial,
+            "all_merged": all_merged}, ""
+
+
+def checkout(top: Path) -> tuple[dict | None, str]:
+    """The branch and uncommitted files of the checkout the user is in or named."""
+    out, err = run(["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch"], top)
+    if out is None:
+        return None, err
+    lines = out.splitlines()
+    head = {k: v for k, _, v in (line[2:].partition(" ") for line in lines if line.startswith("# "))}
+    branch = head.get("branch.head", "")
+    state = {"path": str(top), "branch": "detached HEAD" if branch == "(detached)" else branch,
+             "uncommitted": sum(not line.startswith("# ") for line in lines)}
+    if "branch.ab" in head:
+        ahead, behind = head["branch.ab"].split()
+        state |= {"upstream": head["branch.upstream"], "ahead": int(ahead), "behind": -int(behind)}
+    return state, ""
+
+
+def own_authors(path: Path, login: str | None) -> list[str]:
+    email, _ = run(["git", "config", "--get", "user.email"], path)
+    authors = [f"<{email.strip()}>"] if email and email.strip() else []
+    # GitHub writes squash merges as login@users.noreply.github.com or id+login@users.noreply.github.com.
+    return authors + ([f"{login}@users.noreply.github.com"] if login else [])
+
+
+def collect(repo: dict, since: datetime, now: datetime, with_prs: bool, login: str | None, everyone: bool) -> dict:
+    path, unread = repo["path"], []
+    result: dict = {"name": repo["key"].rsplit("/", 1)[-1] if repo["has_remote"] else path.name,
+                    "path": str(path), "checkouts": len(repo["checkouts"])}
+    if "named" in repo:
+        state, err = checkout(repo["named"])
+        if state is None:
+            unread.append({"source": "git status", "reason": err})
+        else:
+            result["checkout"] = state
+
+    # Local branches and the remote branches as of the last fetch; this never fetches.
+    authors = [] if everyone else own_authors(path, login)
+    log, err = run(["git", "log", "--branches", "--remotes", "--no-merges", "--fixed-strings",
+                    "--regexp-ignore-case", f"--since={since.isoformat()}", "--format=%cI%x09%s",
+                    *(f"--author={a}" for a in authors)], path)
+    if not authors and not everyone:
+        unread.append({"source": "own commits", "reason": "no git user.email or GitHub login; everyone's are counted"})
+    if log is None:
+        unread.append({"source": "git log", "reason": err})
+    lines = (log or "").splitlines()
+    result["commits"] = len(lines)
+    refs, _ = run(["git", "for-each-ref", "--sort=-committerdate", "--count=40",
+                   "--format=%(refname:short)%09%(committerdate:iso-strict)", "refs/heads"], path)
+    result["branches"] = [
+        {"name": name, "last_commit": at}
+        for name, _, at in (r.partition("\t") for r in (refs or "").splitlines())
+        if (when(at) or since) >= since
+    ][:MAX_ROWS]
+
+    prs: dict = {}
+    all_merged: list[dict] = []
+    if with_prs and repo["key"].startswith("github.com/"):
+        found, err = pull_requests(repo, since, login)
+        if found is None:
+            unread.append({"source": "pull requests", "reason": err})
+        else:
+            prs = result["prs"] = found
+            all_merged = prs.pop("all_merged")
+            if prs.pop("partial"):
+                unread.append({"source": "older pull requests", "reason": f"only the newest {PR_LIMIT} were checked"})
+
+    if (path / ".agent-flow").is_dir():
+        tickets, err = run_json(["agent-flow", "list", "--all", "--json", "-C", str(path)], path)
+        if tickets is None:
+            unread.append({"source": "tracker", "reason": err})
+        else:
+            result["tracker"] = summarize_tickets(tickets, since, now, all_merged)
+    if not result.get("tracker"):
+        result["subjects"] = [line.partition("\t")[2][:120] for line in lines[:MAX_ROWS]]
+
+    tracker = result.get("tracker") or {}
+    result["unread"] = unread
+    result["active"] = bool(
+        "named" in repo or lines or tracker.get("epics") or tracker.get("in_flight") or tracker.get("done")
+        or prs.get("merged") or any(not pr["stale"] for pr in prs.get("open", [])))
+    return result
+
+
+# ------------------------------------------------------------------ digest
+
+def leftovers(r: dict) -> str:
+    stale = len((r.get("tracker") or {}).get("stale_in_flight", []))
+    prs = len((r.get("prs") or {}).get("open", []))
+    parts = [f"{stale} old in-flight tickets"] * bool(stale) + [f"{prs} old open PRs"] * bool(prs)
+    parts += [f"unread {u['source']}: {u['reason']}" for u in r["unread"]]
+    return f" ({'; '.join(parts)})" if parts else ""
+
+
+def digest(data: dict) -> str:
+    out = [f"Recent work {data['since']} to {data['until']}; commits and PRs by {data['counted']}"]
+
+    def rows(title: str, items: list[str], total: int | None = None) -> None:
+        if items:
+            more = f" ({len(items)} of {total} shown)" if total and total > len(items) else ""
+            out.append(f"{title}{more}:")
+            out.extend(f"  - {item}" for item in items)
+
+    for r in data["repositories"]:
+        t, p = r.get("tracker"), r.get("prs")
+        facts = [f"{r['commits']} commits"]
+        if t:
+            facts += [f"{t['done_count']} tickets done", f"{t['created_count']} created", f"{t['ready_count']} ready"]
+        if p:
+            facts += [f"{p['merged_count']} PRs merged"]
+        out += ["", f"## {r['name']} - {', '.join(facts)}", r["path"]]
+        if c := r.get("checkout"):
+            where = f" in {c['path']}" if Path(c["path"]) != Path(r["path"]) else ""
+            synced = (f", {c['ahead']} ahead and {c['behind']} behind {c['upstream']} as of the last fetch"
+                      if "upstream" in c else "")
+            out.append(f"checkout{where}: on {c['branch']}, {c['uncommitted']} uncommitted files{synced}")
+        if t:
+            rows("epics", [f"{e['id']} [{e['status']}] {e['done']}/{e['total']} done: {e['title']} {e['by_status']}"
+                           for e in t["epics"]])
+            rows("in flight", [
+                f"{x['id']} {x['status']} AC {x['criteria']}"
+                + (f" PR #{x['merged_pr']} already merged" if x.get("merged_pr") else "")
+                + (" lease expired" if x.get("lease_expired") else "")
+                + (" needs-human" if x.get("needs_human") else "")
+                + (f" epic {x['parent']}" if x.get("parent") else "") + f": {x['title']}"
+                + (f" | blocked: {x.get('blocked_reason')}; until: {x.get('unblock_condition')}"
+                   if x["status"] == "blocked" else "")
+                for x in t["in_flight"]], t["in_flight_count"])
+            if t["stale_in_flight"]:
+                out.append(f"in flight but untouched in this period: {', '.join(t['stale_in_flight'])}")
+            rows("done", [f"{x['id']}" + (f" epic {x['parent']}" if x.get("parent") else "") + f": {x['title']}"
+                          for x in t["done"]], t["done_count"])
+        else:
+            rows("commits", r.get("subjects", []), r["commits"])
+        if p:
+            rows("open PRs", [
+                f"#{x['number']} {x['title']} [checks {x['checks']}, {str(x.get('mergeable')).lower()}"
+                + (", draft" if x.get("isDraft") else "") + (", old" if x["stale"] else "")
+                + f"] into {x['baseRefName']}" for x in p["open"]])
+            rows("merged PRs", [f"#{x['number']} {x['title']}" for x in p["merged"]], p["merged_count"])
+        if not t:
+            rows("branches", [b["name"] for b in r["branches"]])
+        rows("unread", [f"{u['source']}: {u['reason']}" for u in r["unread"]])
+    if data["quiet"]:
+        out += ["", "quiet: " + ", ".join(data["quiet"])]
+    rows("unread", [f"{u['source']}: {u['reason']}" for u in data["unread"]])
+    return "\n".join(out)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--repo", action="append", type=Path, default=[], help="repository to include (repeatable)")
+    ap.add_argument("--root", action="append", type=Path, default=[],
+                    help="folder whose direct subfolders are repositories (repeatable)")
+    ap.add_argument("--days", type=float, default=7, help="how far back to look (default 7)")
+    ap.add_argument("--all", action="store_true", help="also every registered agent-flow project")
+    ap.add_argument("--no-prs", action="store_true", help="skip GitHub pull requests")
+    ap.add_argument("--everyone", action="store_true", help="count everyone's commits and PRs, not only the user's")
+    ap.add_argument("--json", action="store_true", help="print the full data instead of the digest")
+    args = ap.parse_args(argv)
+
+    now = datetime.now(UTC)
+    since = now - timedelta(days=args.days)
+    repos = [p.expanduser().resolve() for p in args.repo]
+    roots = [p.expanduser().resolve() for p in args.root]
+    here = None
+    if not repos and not roots:
+        here = Path.cwd()
+        if identify(here):
+            repos = [here]
+        else:
+            roots = [here]  # a workspace folder that holds repositories
+    with_prs = not args.no_prs
+    found, unread = discover(repos, roots, args.all, with_prs)
+    if here and not found:
+        unread.append({"source": str(here), "reason": "no git repository here or directly under it"})
+    login = None
+    if with_prs and not args.everyone:
+        user, err = run_json(["gh", "api", "user"])
+        login = (user or {}).get("login")
+        if not login:
+            unread.append({"source": "GitHub login", "reason": f"{err}; PRs are not filtered by author"})
+    with ThreadPoolExecutor(6) as pool:
+        results = list(pool.map(lambda r: collect(r, since, now, with_prs, login, args.everyone), found))
+    results.sort(key=lambda r: r["commits"], reverse=True)
+    data = {
+        "since": since.isoformat(timespec="minutes"), "until": now.isoformat(timespec="minutes"),
+        "counted": "everyone" if args.everyone else "you",
+        "repositories": [r for r in results if r["active"]],
+        "quiet": sorted(r["name"] + leftovers(r) for r in results if not r["active"]),
+        "unread": unread,
+    }
+    print(json.dumps(data, indent=1, ensure_ascii=False) if args.json else digest(data))
+    return 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    raise SystemExit(main())
