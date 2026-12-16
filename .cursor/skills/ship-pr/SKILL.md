@@ -5,7 +5,7 @@ capability: "Fix a pull request's CI failures and merge it once CI is green on i
 side_effect_level: remote_write
 approval_required: true
 requires_tools: "git and gh; the project's own test commands."
-output_schema: "One table of each CI failure with its cause, fix and evidence, then the merge commit, what was verified, and anything left with the reason and a paste-ready command."
+output_schema: "One table of each CI failure with its cause, fix and evidence, then the merge commit, what was verified, and anything left with the reason and what unblocks it (the user's yes, which you then act on, or the rule that blocks it)."
 risk_class: high
 disable-model-invocation: true
 ---
@@ -15,6 +15,13 @@ disable-model-invocation: true
 `/ship-pr` means: **take this PR from open to merged, fixing CI on the way.** Typing it approves
 pushing fixes to this PR's branch and merging this PR, and nothing else. It is not standing approval.
 Never run this skill on your own initiative.
+
+**You act; the user approves.** Every step here, including the ones that need the user's yes, is run by you
+with `git` and `gh`. Ask for a yes once, in this session (a question naming the action and its target),
+then run the command yourself. Never hand the user a command to paste, a `!` line, a script to run or another
+terminal to open: once they have said yes, asking them to carry it out as well makes no sense. If a hook or
+deny rule still refuses the approved command, stop and name the rule. That is a policy decision, and the
+same command run from another shell would only get around it.
 
 One PR per run. If the user names none, use the current branch's PR. If that's ambiguous, stop and ask.
 
@@ -65,7 +72,7 @@ and passed,** even when the checks already look green. A new commit on the PR re
        workflows arrived in its first push). Turning Actions off and on (Settings → Actions, or
        `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=false`, then `enabled=true`
        with `allowed_actions=all`) and pushing a new commit starts them. It is a repository setting, so
-       ask the user first.
+       ask the user first; once they say yes, run it yourself.
      - **The repository has no CI.** Neither branch has workflow files, and neither the head commit
        nor the base branch's latest commits have any check runs or commit statuses. Go to step 2a,
        which takes the place of the watch.
@@ -181,22 +188,37 @@ gh pr merge <number> --merge --delete-branch --match-head-commit <sha>
   run isn't finished until they have all completed. Report a failure; don't push a fix without a new
   request. With no CI there is nothing to watch; say so.
 - Return a shared checkout to its default branch, and fast-forward it only if it's clean.
-- **Leave worktrees for the user.** Removing a worktree can follow links inside its `node_modules`
-  and empty the real folder they point at, including another repository. Give the user the steps
-  instead: remove the links first, then the worktree.
+- **Remove a worktree you created yourself, links first.** Removing a worktree can follow links inside
+  its `node_modules` and empty the real folder they point at, including another repository. So delete each
+  link itself, never recursing through it (`rm <link>`; on Windows `cmd /c rmdir "<junction>"` from PowerShell with
+  a backslash path, or `cmd //c rmdir` from Git Bash, which otherwise rewrites `/c`), confirm none are left
+  (`find <wt> -type l`; on Windows also `Get-ChildItem <wt> -Recurse -Force -Attributes ReparsePoint`, where
+  `-Force` includes hidden entries),
+  then `git worktree remove <wt>`. If you can't show that no links are left, leave the worktree and report
+  its path and why. Don't hand the user cleanup steps.
+
+## Needs the user's yes, then you run it
+
+Typing `/ship-pr` doesn't cover these. Ask once in this session, naming the action and target. On a yes,
+run it yourself; on a no, or no answer, leave it out and report it. A hook or deny rule that still refuses
+the command is a stop (see When to stop), not a reason to hand the command to the user.
+
+- Force-push.
+- Changing a CI workflow or a required check, unless that file is the proven cause and the PR is
+  about it. A yes never covers removing or loosening a check to get this PR merged; that stays under Never.
+- Tagging, releasing or deploying.
+- Editing permission policy. That is the user's own rule set, so ask with the exact change.
 
 ## Never
 
-Leave these for the user, with a paste-ready command where one helps:
+Not even with a yes in this run:
 
-- Force-push, or merging with admin rights to get past branch protection.
+- Merging with admin rights to get past branch protection.
 - Weakening a check to pass it: skipping or deleting tests, loosening assertions, raising timeouts or
   coverage thresholds, or skipping commit hooks. A timeout may change only with evidence that the
   limit itself is the bug.
-- Changing a CI workflow or a required check, unless that file is the proven cause and the PR is
-  about it.
-- Editing permission policy, or tagging, releasing or deploying.
-- Merging any PR other than the one named.
+- Merging any PR other than the one named. That is its own `/ship-pr`.
+- Handing the user a command to paste, a `!` line, a script or another terminal, for any step.
 
 ## When to stop
 
@@ -221,7 +243,8 @@ Report once, at the end:
 ```
 
 Then give the merge commit, what ran on the final commit, the base branch CI result, anything
-skipped, and each item left with its reason and command. Say plainly what wasn't verified, and any cause you didn't establish.
+skipped, and each item left with its reason and what unblocks it: the user's yes (ask for it; you
+run the command after), or the rule that blocked it. Say plainly what wasn't verified, and any cause you didn't establish.
 When step 2a was the gate, say the merge rested on a local run, list each command with its result,
 and suggest adding CI. When step 2b was the gate, say the merge was made without CI on the user's
 `--no-ci`, list each check that didn't run with the reason from its annotation, each local command
