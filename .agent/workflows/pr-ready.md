@@ -19,7 +19,7 @@ separately by the `validate-implementation` skill — do not conflate the two.
 4. **Testing** — Commands run and results.
 5. **Trace evidence (optional)** — Link to any sanitized JSONL trace artifact that supports the validation story.
 6. **Suggested commit message** — Prefer Conventional Commits.
-7. **PR description** — Paste-ready Markdown.
+7. **PR description** — Paste-ready Markdown that includes the decisions and how to revert.
 
 ## Definition of done
 

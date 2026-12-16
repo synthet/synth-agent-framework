@@ -47,9 +47,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
-- Seeded `.claude/settings.json` denies force pushes and access to `.env`, `.env.*` (except `.env.example`) and
-  `secrets.json`. `settings.write.example.json` lists the `gh pr` subcommands it allows, so it no longer approves
-  `gh pr merge` or `gh pr close`.
+- Seeded `.claude/settings.json` denies force pushes, and reading or editing `.env`, `.env.*` (except
+  `.env.example`) and `secrets.json`. `settings.write.example.json` has the same deny rules and lists the `gh pr`
+  subcommands it allows, so it no longer approves `gh pr merge` or `gh pr close`.
 - `/audit-instructions` sorts hard rules into deny rule, hook, CI check or judgment. `/decompose` keeps parallel
   subtasks off the same files. `/pr-ready` reports decisions made and how to revert. `test-driven-development` adds
   differential and property tests. sdlc 0.5.3.

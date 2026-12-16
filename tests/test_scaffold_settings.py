@@ -65,3 +65,8 @@ def test_write_example_does_not_approve_a_merge() -> None:
     assert _matches(allow, "Bash", "gh pr create --fill")
     for command in ("gh pr merge 1", "gh pr close 1"):
         assert not _matches(allow, "Bash", command)
+
+
+def test_write_example_keeps_the_seeded_deny_rules() -> None:
+    # People copy the example over settings.json, which must not drop the deny rules.
+    assert _rules("settings.write.example.json", "deny") == _rules("settings.json", "deny")

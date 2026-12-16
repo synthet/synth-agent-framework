@@ -28,7 +28,7 @@ per-criterion verification; do not conflate "meets spec" with "mergeable".
 4. **Testing** — Commands run and results.
 5. **Trace evidence (optional)** — Link to any sanitized JSONL trace artifact that supports the validation story.
 6. **Suggested commit message** — Prefer [Conventional Commits](https://www.conventionalcommits.org/); use skill `commit-conventions` if present.
-7. **PR description** — Paste-ready Markdown; align with `templates/pull_request_template.md` if the repo uses it.
+7. **PR description** — Paste-ready Markdown that includes the decisions and how to revert; align with `templates/pull_request_template.md` if the repo uses it.
 
 ## Self-review
 
