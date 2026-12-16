@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -202,7 +203,7 @@ def test_run_hook_audits_and_falls_back(env, tmp_path, monkeypatch):
 def test_render_native_rules(env):
     policy = env[0]
     claude = render("claude", policy)
-    assert "Bash(git status:*)" in claude["allow"] and "Bash(git push:*)" in claude["ask"]
+    assert "Bash(git status:*)" in claude["allow"] and "Bash(git rebase:*)" in claude["ask"]
     assert "Bash(git push --force:*)" in claude["deny"] and "Read(~/.ssh/**)" in claude["deny"]
     assert 'prefix_rule(pattern=["git", "push"], decision="prompt")' in render("codex", policy)["rules_file"]
     assert render("grok", policy)["ui"]["permission_mode"] == "auto"
@@ -217,3 +218,48 @@ def test_render_native_rules(env):
         assert classify(prefix, policy).tier == "T2", prefix
     for prefix in policy.raw["native"]["ask"]:
         assert classify(prefix + " x", policy).tier in ("T0", "T1"), prefix
+
+
+def _without_claude_lists(policy):
+    raw = copy.deepcopy(policy.raw)
+    raw["native"].pop("claude", None)
+    return Policy.from_dict(raw)
+
+
+def test_claude_without_own_lists_renders_the_shared_prefixes(env):
+    shared = _without_claude_lists(env[0])
+    native, claude = shared.raw["native"], render("claude", shared)
+    for key in ("ask", "deny"):
+        shell = [r for r in claude[key] if r.startswith(("Bash(", "PowerShell("))]
+        assert shell == [f"{tool}({p}:*)" for p in native[key] for tool in ("Bash", "PowerShell")]
+    assert "Bash(git push:*)" in claude["ask"] and "Read(**/.env)" in claude["deny"]
+
+
+def test_claude_own_lists_narrow_the_shared_ones(env):
+    claude = render("claude", env[0])
+    for tool in ("Bash", "PowerShell"):
+        for prefix in ("git push", "git merge", "gh pr merge", "curl"):
+            assert f"{tool}({prefix}:*)" not in claude["ask"]
+        for pattern in ("git push *--delete*", "git -C * push * +*", "git -C * reset --hard", "curl *--data*", "git log *--output*"):
+            assert f"{tool}({pattern})" in claude["ask"]
+        for pattern in ("git push -f*", "git push * -f*", "git -C * push *--force*", "git -C * push * -f*"):
+            assert f"{tool}({pattern})" in claude["deny"]
+    for name in (".env", ".env.*", "secrets.json"):
+        assert f"Read(//**/{name})" in claude["deny"] and f"Edit(//**/{name})" in claude["deny"]
+        assert f"Read(**/{name})" not in claude["deny"]
+    for key in ("allow", "ask", "deny"):
+        assert len(claude[key]) == len(set(claude[key]))
+
+
+def test_claude_own_lists_leave_other_harnesses_alone(env):
+    shared = _without_claude_lists(env[0])
+    for harness in ("codex", "antigravity", "cursor", "grok"):
+        assert render(harness, env[0]) == render(harness, shared)
+
+
+@pytest.mark.parametrize("own", [{"drop": {"ask": ["git psuh"]}}, {"add": {"asks": ["git push"]}}])
+def test_claude_own_lists_reject_typos(env, own):
+    raw = copy.deepcopy(env[0].raw)
+    raw["native"]["claude"] = own
+    with pytest.raises(ValueError, match="native.claude"):
+        render("claude", Policy.from_dict(raw))
