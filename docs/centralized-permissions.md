@@ -75,8 +75,8 @@ settings.
 
 These are text patterns, so they cover the usual spellings, not every one. Known gaps: `-f` hidden in a longer
 flag group (`push -uqf`), `curl` data flags grouped with flags other than `s` and `sS`, and commands built at run
-time. `git merge` and `gh pr merge`, including `--admin`, don't ask. Branch protection on the server is the real
-limit.
+time. `git merge`, `gh pr create` and `gh pr merge`, including `--admin`, don't ask. Branch protection on the
+server is the real limit.
 
 `apply` still replaces Claude's `allow`, `ask` and `deny` lists. Read the plan diff first, and add any hand-made
 rule you want to keep to `native.claude`. MCP tool rules can't be listed there, so `apply` removes them.

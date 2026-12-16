@@ -239,8 +239,10 @@ def test_claude_without_own_lists_renders_the_shared_prefixes(env):
 def test_claude_own_lists_narrow_the_shared_ones(env):
     claude = render("claude", env[0])
     for tool in ("Bash", "PowerShell"):
-        for prefix in ("git push", "git merge", "gh pr merge", "curl"):
+        for prefix in ("git push", "git merge", "gh pr create", "gh pr merge", "curl"):
             assert f"{tool}({prefix}:*)" not in claude["ask"]
+        for prefix in ("gh pr close", "gh pr comment", "gh issue create"):
+            assert f"{tool}({prefix}:*)" in claude["ask"]
         for pattern in ("git push *--delete*", "git -C * push * +*", "git -C * reset --hard", "curl *--data*", "git log *--output*"):
             assert f"{tool}({pattern})" in claude["ask"]
         for pattern in ("git push -f*", "git push * -f*", "git -C * push *--force*", "git -C * push * -f*"):
@@ -254,6 +256,7 @@ def test_claude_own_lists_narrow_the_shared_ones(env):
 
 def test_claude_own_lists_leave_other_harnesses_alone(env):
     shared = _without_claude_lists(env[0])
+    assert "gh pr create" in shared.raw["native"]["ask"]
     for harness in ("codex", "antigravity", "cursor", "grok"):
         assert render(harness, env[0]) == render(harness, shared)
 
