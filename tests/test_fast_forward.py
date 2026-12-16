@@ -201,7 +201,9 @@ def test_line_ending_only_change_is_noted_not_blocking(env, tmp_path):
 def test_local_commits_and_divergence_need_human(env, tmp_path):
     work, other = setup(tmp_path)
     commit(work, "c.txt", "local\n")
-    assert "local commit" in plan(work, tmp_path)["repos"][0]["rows"][0]["reason"]
+    reason = plan(work, tmp_path)["repos"][0]["rows"][0]["reason"]
+    assert "local commit" in reason
+    assert "/ship-pr" in reason and "land mode" not in reason
     push_new(other)
     assert "diverged" in plan(work, tmp_path)["repos"][0]["rows"][0]["reason"]
 

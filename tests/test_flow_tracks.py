@@ -147,6 +147,7 @@ def test_sessions_are_listed_by_title_without_their_words(tmp_path, tools, capsy
     rows = {s["title"]: s for s in entry["sessions"]}
     assert set(rows) == {"Fix the widget", "Topic work", "Release train"}
     assert entry["session_count"] == 3
+    assert entry["sessions_left_out"] == {"scripted": 1, "untitled": 1}
     assert rows["Release train"]["prs"] == [7]
     assert rows["Release train"]["from"] == str(away)
     assert "from" not in rows["Topic work"]
@@ -154,7 +155,73 @@ def test_sessions_are_listed_by_title_without_their_words(tmp_path, tools, capsy
     out = capsys.readouterr().out
     assert "Release train" in out and "#7" in out
     assert "private words" not in out
+    assert "sessions left out: 1 scripted, 1 untitled" in out
     assert "sessions" not in report(capsys, "--repo", str(repo), "--no-sessions")["repositories"][0]
+
+
+def append(tmp_path: Path, name: str, *lines: str) -> None:
+    path = tmp_path / "claude" / "projects" / "any-folder" / f"{name}.jsonl"
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write("".join("\n" + line for line in lines))
+
+
+def turn_in(cwd: Path, at: str = RECENT, branch: str = "other") -> str:
+    return json.dumps({"type": "user", "cwd": str(cwd), "gitBranch": branch, "entrypoint": "cli", "timestamp": at},
+                      separators=(",", ":"))
+
+
+def test_a_session_counts_for_every_folder_it_worked_in(tmp_path, tools, capsys):
+    repo, away = make_repo(tmp_path / "widget"), tmp_path / "away"
+    away.mkdir()
+    session(tmp_path, "moved-on", repo, "Started here")
+    append(tmp_path, "moved-on", *[turn_in(repo, branch="topic")] * 50, turn_in(away))
+    session(tmp_path, "long-gone", repo, "Here only long ago", at=OLD)
+    append(tmp_path, "long-gone", turn_in(away))
+    quoted = {"type": "user", "cwd": str(away), "timestamp": RECENT, "entrypoint": "cli", "input": {"cwd": str(repo)}}
+    session(tmp_path, "mentions", away, "Only names the folder")
+    append(tmp_path, "mentions", json.dumps(quoted, separators=(",", ":")))
+    data = report(capsys, "--repo", str(repo), "--no-prs")
+    rows = data["repositories"][0]["sessions"]
+    assert [(s["title"], s["branch"]) for s in rows] == [("Started here", "topic")]
+    assert data["unread"] == []
+
+
+def test_sessions_from_removed_worktrees(tmp_path, tools, capsys):
+    repo = make_repo(tmp_path / "widget")
+    session(tmp_path, "usual-layout", tmp_path / "widget.worktrees" / "gone" / "src", "Merged and cleaned up")
+    session(tmp_path, "anywhere", tmp_path / "scratch" / "gone", "Cannot be placed")
+    data = report(capsys, "--repo", str(repo), "--no-prs")
+    assert [s["title"] for s in data["repositories"][0]["sessions"]] == ["Merged and cleaned up"]
+    assert [u["source"] for u in data["unread"]] == ["session folders"]
+    assert data["unread"][0]["reason"].endswith(f"unknown: {tmp_path / 'scratch'}")
+
+
+ODD_LINES = [
+    '["type":"pr-link"]', '[{"type":"pr-link"}]', '"\\"type\\":\\"pr-link\\""',
+    '{"type":"pr-link","prRepository":7,"prNumber":1}', '{"type":"pr-link","prRepository":"acme/widget","prNumber":null}',
+    '{"cwd":null,"timestamp":null}', '{"cwd":"x","timestamp":null}', '{"cwd":"x","timestamp":5}',
+    '{"cwd":"x","timestamp":"yesterday"}', '{"type":"ai-title","aiTitle":null}', '{"type":"ai-title","aiTitle":["x"]}',
+    '{"type":"ai-title","x":' + "[" * 100_000 + "]" * 100_000 + "}",
+    '{"x":[' + ",".join(['{"type":"pr-link"}'] * 20_000) + "]}",
+]
+
+
+def test_odd_records_do_not_stop_the_recap(tmp_path, tools, capsys, monkeypatch):
+    repo = make_repo(tmp_path / "widget", "https://github.com/acme/widget.git")
+    session(tmp_path, "odd", repo, f"Still {chr(0xD800)} listed", pr=("acme/widget", 7))
+    append(tmp_path, "odd", *ODD_LINES)
+    entry = report(capsys, "--repo", str(repo))["repositories"][0]
+    assert [(s["title"], s["prs"]) for s in entry["sessions"]] == [("Still ? listed", [7])]
+    assert collect.main(["--repo", str(repo)]) == 0
+    capsys.readouterr().out.encode("utf-8")
+
+    def broken(path: Path) -> None:
+        raise TypeError("a shape nobody expected")
+
+    monkeypatch.setattr(collect, "read_session", broken)
+    data = report(capsys, "--repo", str(repo), "--no-prs")
+    assert data["repositories"][0]["commits"] == 1
+    assert data["unread"] == [{"source": "Claude Code sessions", "reason": "1 files could not be read"}]
 
 
 def test_missing_session_folder_is_reported(tmp_path, tools, capsys, monkeypatch):
