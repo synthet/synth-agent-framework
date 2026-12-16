@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from jev_engineering.permission.grammar import Policy
-from jev_engineering.permission.installer import apply_all, plan_all, plan_antigravity_cli, rollback_permissions
+from jev_engineering.permission.installer import apply_all, plan_all, plan_antigravity_cli, plan_cursor_hooks, rollback_permissions
 from jev_engineering.permission.render import render_antigravity
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -141,3 +141,22 @@ def test_antigravity_summary_matches_rendered_flag(mock_env):
     summary = plan_antigravity_cli(home, policy).summary
     assert f"allowNonWorkspaceAccess={str(rendered).lower()}" in summary
     assert f"allowNonWorkspaceAccess={str(not rendered).lower()}" not in summary
+
+
+def test_cursor_hooks_file_has_a_version_and_only_the_shell_gate(tmp_path):
+    path = tmp_path / ".cursor" / "hooks.json"
+    path.parent.mkdir()
+    fresh = json.loads(plan_cursor_hooks(tmp_path).after)
+    assert fresh["version"] == 1, "Cursor ignores a hooks file without a version"
+    assert list(fresh["hooks"]) == ["beforeShellExecution"]
+
+    gate = {"command": "uv run python -m jev_engineering.permission hook --harness cursor", "timeout": 12}
+    other = {"command": "other-tool check"}
+    path.write_text(json.dumps({"version": 2, "hooks": {"beforeMCPExecution": [gate, other], "stop": [other]}}), encoding="utf-8")
+    data = json.loads(plan_cursor_hooks(tmp_path).after)
+    assert data["version"] == 2
+    assert data["hooks"]["beforeMCPExecution"] == [other] and data["hooks"]["stop"] == [other]
+
+    path.write_text(json.dumps({"hooks": {"beforeMCPExecution": [gate]}}), encoding="utf-8")
+    data = json.loads(plan_cursor_hooks(tmp_path).after)
+    assert data["version"] == 1 and "beforeMCPExecution" not in data["hooks"]

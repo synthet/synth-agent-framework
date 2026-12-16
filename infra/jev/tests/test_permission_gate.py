@@ -178,6 +178,20 @@ def test_adapters_roundtrip(env):
     assert encode("grok", decide(op(repo, "git status", harness="grok"), policy, high, approve_allowed=False)) == {"decision": "defer"}
 
 
+def test_cursor_event_takes_the_folder_from_one_workspace_root(env):
+    policy, repo, _, _ = env
+    # shape of a real Cursor CLI event: cwd is empty and the folder is in workspace_roots
+    event = {"conversation_id": "c", "generation_id": "g", "command": "git status --short", "cwd": "", "sandbox": False,
+             "hook_event_name": "beforeShellExecution", "workspace_roots": [str(repo)]}
+    high = DecisionClient(FixtureBackend(SCORES_HIGH))
+    assert decide(normalize("cursor", event), policy, high).outcome == "approve"
+    assert decide(normalize("cursor", {**event, "command": "git push origin x"}), policy, high).outcome == "ask"
+    for roots in ([], [str(repo), str(repo.parent)], None, str(repo), [7]):
+        v = decide(normalize("cursor", {**event, "workspace_roots": roots}), policy, high)
+        assert (v.outcome, v.reason) == ("fallback", "missing-or-invalid-cwd"), roots
+    assert normalize("cursor", {**event, "cwd": str(repo.parent)}).cwd == str(repo.parent)
+
+
 def test_run_hook_audits_and_falls_back(env, tmp_path, monkeypatch):
     policy, repo, _, _ = env
     policy_file = tmp_path / "policy.json"

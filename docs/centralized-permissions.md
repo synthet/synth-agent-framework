@@ -96,7 +96,7 @@ rule you want to keep to `native.claude`. MCP tool rules can't be listed there, 
 |---|---|---|---|
 | **Claude Code** | `PermissionRequest` (`Bash\|PowerShell`) | `{"decision": {"behavior": "allow"}}` | `{}` (abstain to native auto mode prompt) |
 | **Codex** | `PermissionRequest` | `{"decision": {"behavior": "allow"}}` | `{}` (abstain to native reviewer prompt) |
-| **Cursor** | `beforeShellExecution`, `beforeMCPExecution` | `{"permission": "allow"}` | `{"permission": "ask"}` |
+| **Cursor** | `beforeShellExecution` | `{"permission": "allow"}` | `{"permission": "ask"}` |
 | **Antigravity** | `PreToolUse` (`run_command\|ask_permission`) | `{"decision": "allow"}` | `{"decision": "force_ask"}` (T1) / `{"decision": "ask"}` |
 | **Grok** | `PreToolUse` | *(Cannot approve directly; allow = "not blocked")* | `{"decision": "ask"}` (T1) / defer |
 
