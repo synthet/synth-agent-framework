@@ -27,6 +27,12 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `flow-loop`: a command that may raise a permission prompt runs in its own script with a short timeout, never
+  bundled with read-only checks. flow 0.5.7.
+- `accidental-data-loss-prevention`: look inside a worktree, branch, stash or folder before running or
+  recommending its deletion; the description now covers those. agent-ops 0.5.4.
+- `cross-pc-sync` v6: asks that write to a database, library or shared config, or that merge, are marked as
+  needing the owner's OK on the peer. Publish the v6 manifest to the share before installing. cross-pc 0.5.4.
 - Skills: a tracker step only the user may take (approve, close with force, set a status, unblock a
   `needs-human` ticket) goes through `flow_human_action`, an in-session approval dialog, never an `agent-flow`
   command for the user's shell (flow-fix, flow-check, flow-go, flow-status, flow-loop, decide). flow 0.5.4.
