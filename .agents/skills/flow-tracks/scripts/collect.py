@@ -8,7 +8,7 @@ Read-only. It runs `git` queries, `gh` reads and `agent-flow list`, and prints a
 stdout. It never fetches, and it uses no `agent-flow` command that changes a tracker (`ready` expires
 leases, so it isn't used). Worktrees, clones and renamed remotes of one repository are reported once.
 Sessions come from Claude Code's local session files: only the title, dates, branch, folder and linked PRs are
-read, never the conversation. Chats exported to the checkout's root folder are listed by file name.
+read, never the conversation. Scripted and untitled sessions are only counted. Chats exported to the checkout's root folder are listed by file name.
 Commits and PRs count only when they are the user's own, so a fork doesn't report its upstream's work;
 `--everyone` lifts that. A source that can't be read is listed under "unread", so a gap is never mistaken
 for "nothing happened".
@@ -34,7 +34,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Iterator, Sequence
 
 UTC = timezone.utc
 IN_FLIGHT = ("claimed", "in_progress", "review", "blocked")
@@ -155,63 +155,75 @@ def discover(repos: list[Path], roots: list[Path], use_registry: bool, follow_re
 
 # ------------------------------------------------------------------ Claude Code sessions and exported chats
 
-def find_record(data: mmap.mmap, pattern: bytes, wanted: Callable[[dict], bool], last: bool = False) -> dict | None:
-    """The first (or last) JSON line that contains the pattern and passes the test."""
+def records(data: mmap.mmap, pattern: bytes, last: bool = False) -> Iterator[dict]:
+    """Each JSON line that contains the pattern, once, from the start or from the end. Cut-off lines are skipped."""
     pos = len(data) if last else 0
     while True:
         pos = data.rfind(pattern, 0, pos) if last else data.find(pattern, pos)
         if pos < 0:
-            return None
+            return
         start, end = data.rfind(b"\n", 0, pos) + 1, data.find(b"\n", pos)
         end = len(data) if end < 0 else end
         try:
             record = json.loads(data[start:end])
-        except ValueError:
+        except (ValueError, RecursionError):
             record = None
-        if isinstance(record, dict) and wanted(record):
-            return record
+        if isinstance(record, dict):
+            yield record
         pos = start if last else end
 
 
+def text(value: object, limit: int = 120) -> str:
+    """One printable line, or "" when the value isn't text."""
+    return " ".join(value.split())[:limit].encode("utf-8", "replace").decode() if isinstance(value, str) else ""
+
+
 def read_session(path: Path) -> dict | None:
-    """Title, dates, branch, folder and linked PRs of one interactive session; None for automated or untitled runs."""
+    """Title, linked PRs, and for each folder the session worked in, its last date and branch there."""
     with path.open("rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        title = find_record(data, b'"type":"ai-title"', lambda r: r.get("type") == "ai-title", last=True)
-        turn = find_record(data, b'"cwd":"', lambda r: "cwd" in r and "timestamp" in r, last=True)
-        if not title or not turn or str(turn.get("entrypoint", "")).startswith("sdk"):
-            return None
-        prs = set()
-        for match in re.finditer(rb'"type":"pr-link"', data):
-            end = data.find(b"\n", match.start())
-            line = data[data.rfind(b"\n", 0, match.start()) + 1:len(data) if end < 0 else end]
-            try:
-                link = json.loads(line)
-            except ValueError:
-                continue
-            if link.get("type") == "pr-link" and link.get("prRepository"):
-                prs.add((link["prRepository"].lower(), link.get("prNumber")))
-    return {"id": path.stem, "title": " ".join(str(title.get("aiTitle") or "").split())[:120], "cwd": turn["cwd"],
-            "branch": turn.get("gitBranch"), "last_active": turn["timestamp"], "prs": prs}
+        title = next((name for r in records(data, b'"type":"ai-title"', last=True)
+                      if r.get("type") == "ai-title" and (name := text(r.get("aiTitle")))), "")
+        folders = []
+        for raw in {m[0] for m in re.finditer(rb'"cwd":"(?:[^"\\\n]|\\.)*"', data)}:
+            for r in records(data, raw, last=True):
+                at = r.get("timestamp")
+                # The same key can sit deeper in a record, as a command's argument; only the record's own counts.
+                if isinstance(at, str) and when(at) and r.get("cwd") == json.loads(b"{" + raw + b"}")["cwd"]:
+                    folders.append({"path": r["cwd"], "branch": text(r.get("gitBranch")), "at": at,
+                                    "scripted": str(r.get("entrypoint", "")).startswith("sdk")})
+                    break
+        prs = {(r["prRepository"].lower(), r["prNumber"]) for r in records(data, b'"type":"pr-link"')
+               if r.get("type") == "pr-link" and isinstance(r.get("prRepository"), str)
+               and isinstance(r.get("prNumber"), int)}
+    if not folders:
+        return None
+    folders.sort(key=lambda f: when(f["at"]) or datetime.min.replace(tzinfo=UTC), reverse=True)
+    return {"id": path.stem, "title": title, "scripted": folders[0]["scripted"], "folders": folders, "prs": prs}
 
 
 def read_sessions(since: datetime) -> tuple[list[dict], list[dict]]:
+    """Sessions active in the period, newest first, each with only the folders it worked in during the period."""
     root = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
     if not root.is_dir():
         return [], [{"source": "Claude Code sessions", "reason": f"no folder {root}"}]
 
-    def load(path: Path) -> dict | None | OSError:
+    def load(path: Path) -> dict | None | Exception:
         try:
             stat = path.stat()
             return read_session(path) if stat.st_size and stat.st_mtime >= since.timestamp() else None
-        except OSError as exc:
+        except Exception as exc:  # the format is Claude Code's own and can change; one odd file must not stop the recap
             return exc
 
     with ThreadPoolExecutor(8) as pool:
         loaded = list(pool.map(load, root.glob("*/*.jsonl")))
-    failed = [x for x in loaded if isinstance(x, OSError)]
-    found = [x for x in loaded if isinstance(x, dict) and (when(x["last_active"]) or since) >= since]
-    unread = [{"source": "Claude Code sessions", "reason": f"{len(failed)} files could not be read"}] if failed else []
-    return sorted(found, key=lambda s: s["last_active"], reverse=True), unread
+    failed = sum(isinstance(x, Exception) for x in loaded)
+    found = []
+    for s in (x for x in loaded if isinstance(x, dict)):
+        s["folders"] = [f for f in s["folders"] if (when(f["at"]) or since) >= since]
+        if s["folders"]:
+            found.append(s)
+    unread = [{"source": "Claude Code sessions", "reason": f"{failed} files could not be read"}] if failed else []
+    return sorted(found, key=lambda s: s["folders"][0]["at"], reverse=True), unread
 
 
 def inside(path: str, folder: Path) -> bool:
@@ -219,16 +231,45 @@ def inside(path: str, folder: Path) -> bool:
     return child == parent or child.startswith(parent.rstrip(os.sep) + os.sep)
 
 
-def repo_sessions(repo: dict, folders: list[Path], sessions: list[dict]) -> list[dict]:
-    """Sessions that ran in one of the repository's folders, or that linked one of its PRs from elsewhere."""
-    rows = []
+def without_worktree(path: str) -> str:
+    """The checkout a <repository>.worktrees/<name> folder belongs to, which still tells once the worktree is gone."""
+    return re.sub(r"\.worktrees[\\/].*", "", path, flags=re.S)
+
+
+def repo_sessions(repo: dict, folders: list[Path], sessions: list[dict]) -> tuple[list[dict], dict]:
+    """Sessions that worked in one of the repository's folders, or that linked one of its PRs from elsewhere,
+    and how many were left out because they were scripted or have no title."""
+    rows, left_out = [], {"scripted": 0, "untitled": 0}
     for s in sessions:
         prs = sorted(number for name, number in s["prs"] if f"github.com/{name}" in repo["keys"])
-        here = any(inside(s["cwd"], folder) for folder in folders)
-        if here or prs:
-            row = {"id": s["id"], "title": s["title"], "last_active": s["last_active"], "prs": prs}
-            rows.append({**row, "branch": s["branch"]} if here else {**row, "from": s["cwd"]})
-    return rows
+        here = next((f for f in s["folders"] if any(
+            inside(p, folder) for folder in folders for p in (f["path"], without_worktree(f["path"])))), None)
+        if not here and not prs:
+            continue
+        if s["scripted"] or not s["title"]:
+            left_out["scripted" if s["scripted"] else "untitled"] += 1
+            continue
+        latest = here or s["folders"][0]
+        row = {"id": s["id"], "title": s["title"], "last_active": latest["at"], "prs": prs}
+        rows.append({**row, "branch": here["branch"]} if here else {**row, "from": text(latest["path"], 300)})
+    return sorted(rows, key=lambda r: r["last_active"], reverse=True), left_out
+
+
+def lost_folders(sessions: list[dict]) -> list[dict]:
+    """Sessions whose folder is gone and no longer tells which repository it was."""
+    lost: dict[str, set[str]] = {}
+    for s in (s for s in sessions if s["title"] and not s["scripted"]):
+        for path in (f["path"] for f in s["folders"] if not os.path.isdir(f["path"])):
+            home = Path(without_worktree(path))
+            if not any((p / ".git").exists() for p in (home, *home.parents)):
+                gone = next((p for p in (home, *home.parents) if p.parent.is_dir()), home)
+                lost.setdefault(text(str(gone), 300), set()).add(s["id"])
+    if not lost:
+        return []
+    names = sorted(lost)
+    more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+    return [{"source": "session folders", "reason": f"{len(set().union(*lost.values()))} sessions worked in folders "
+             f"that no longer exist, so their repository is unknown: {', '.join(names[:3])}{more}"}]
 
 
 EXPORT_NAME = re.compile(r"(\d{4}-\d\d-\d\d-\d{6})-.+\.(txt|md)")
@@ -435,8 +476,8 @@ def collect(repo: dict, since: datetime, now: datetime, with_prs: bool, login: s
     result["branches"] = [{"name": name, "last_commit": at} for name, at in
                           sorted(branches.items(), key=lambda b: when(b[1]) or since, reverse=True)][:MAX_ROWS]
     if sessions is not None:
-        rows = repo_sessions(repo, folders, sessions)
-        result |= {"session_count": len(rows), "sessions": rows[:MAX_ROWS],
+        rows, left_out = repo_sessions(repo, folders, sessions)
+        result |= {"session_count": len(rows), "sessions": rows[:MAX_ROWS], "sessions_left_out": left_out,
                    "exports": exported_chats(list(dict.fromkeys(clones + repo["named"])), since)}
 
     prs: dict = {}
@@ -540,6 +581,8 @@ def digest(data: dict) -> str:
             + (f", PRs {', '.join(f'#{n}' for n in s['prs'])}" if s["prs"] else "")
             + (f", run from {s['from']}" if s.get("from") else "")
             for s in r.get("sessions", [])], r.get("session_count"))
+        if any((r.get("sessions_left_out") or {}).values()):
+            out.append("sessions left out: " + ", ".join(f"{n} {kind}" for kind, n in r["sessions_left_out"].items() if n))
         rows("exported chats", [x["file"] for x in r.get("exports", [])])
         rows("unread", [f"{u['source']}: {u['reason']}" for u in r["unread"]])
     if data["quiet"]:
@@ -585,7 +628,7 @@ def main(argv: list[str] | None = None) -> int:
     sessions = None
     if not args.no_sessions:
         sessions, missing = read_sessions(since)
-        unread += missing
+        unread += missing + lost_folders(sessions)
     with ThreadPoolExecutor(6) as pool:
         results = list(pool.map(lambda r: collect(r, since, now, with_prs, login, args.everyone, sessions), found))
     results.sort(key=lambda r: r["commits"], reverse=True)
