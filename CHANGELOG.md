@@ -40,6 +40,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `centralized-permissions`: warns that `manage_permissions apply` replaces Claude's whole rule lists, and adds notes
+  on `//` path anchors, deny hooks that fail closed, combined short flags and testing rules. agent-ops 0.5.5.
 - **Breaking: `/fast-forward` only syncs.** Its land mode (commit, push, PR, merge) moved to `/ship-pr`, so each
   delivery job has one owner: `commit-and-push` stops at the pushed branch, `/ship-pr` runs the whole cycle,
   `/merge-pr` merges a PR that needs no fixes, `/fast-forward` levels the local default branch. The table is in
