@@ -8,6 +8,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `/ship-pr` runs the full delivery cycle. With no PR yet, it commits the intended files on a branch, scans
+  everything the PR would add, pushes and opens the PR; then, as before, it waits for CI, fixes failures and merges.
+  It ends with a fast-forward of the local default branch. Before merging it now also stops for a missing review
+  or ticket approval, as `/merge-pr` does. git 0.5.4.
+
 - Family plugins (skill-plugins T-2): each live library skill names a `family`, or an `external` `{repo, source}` when another repo owns it. `sync_assistant_trees.py` generates `plugins/<family>` for every family: names lose the family prefix (`decide` becomes `/decide:resolve`), and skill, command and `../<id>/` references are rewritten from the library. `sdlc` also carries the framework commands and the review agents, except the swarm-owned ones. Every plugin keeps its own version, and a test fails when a plugin's files change without a version bump. The family field does not change what the installer delivers (that is T-3).
 
 - `flow-recap` (`/flow:recap`): tells a returning user what happened in this conversation: what they asked, what
@@ -31,6 +36,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- **Breaking: `/fast-forward` only syncs.** Its land mode (commit, push, PR, merge) moved to `/ship-pr`, so each
+  delivery job has one owner: `commit-and-push` stops at the pushed branch, `/ship-pr` runs the whole cycle,
+  `/merge-pr` merges a PR that needs no fixes, `/fast-forward` levels the local default branch. The table is in
+  `docs/skill-ownership.md`. No skill is renamed.
 - Skills: a tracker step only the user may take (approve, close with force, set a status, unblock a
   `needs-human` ticket) goes through `flow_human_action`, an in-session approval dialog, never an `agent-flow`
   command for the user's shell (flow-fix, flow-check, flow-go, flow-status, flow-loop, decide). flow 0.5.4.

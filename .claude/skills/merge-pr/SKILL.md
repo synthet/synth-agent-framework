@@ -27,9 +27,9 @@ same command run from another shell would only get around it.
 
 One PR per run. If the user names none, use the current branch's PR. If that's ambiguous, stop and ask.
 
-How this differs from `/ship-pr`: `/ship-pr` works from CI results. It fixes CI failures and merges once
-CI is green.
-`/merge-pr` doesn't need CI and never fixes anything. It merges when CI is already green, and when
+How this differs from `/ship-pr`: `/ship-pr` works from CI results. It runs the whole cycle: it can start
+from local work, opens the PR, fixes CI failures, merges once CI is green and fast-forwards the default branch.
+`/merge-pr` needs an open PR, doesn't need CI, and never commits, pushes or fixes anything. It merges when CI is already green, and when
 GitHub gave no CI result at all: no job could start, no run ever registered, or the repository has no
 CI. Then a local run on the head commit is the evidence. When the user typed `/merge-pr`, handle those
 cases here; don't send them to `/ship-pr`. A job that started and failed is a real failure: stop and

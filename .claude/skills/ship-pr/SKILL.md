@@ -1,20 +1,29 @@
 ---
 name: ship-pr
-description: "Take one GitHub PR from open to merged: read its failing CI jobs, find the root cause, fix and push, wait for green on the exact head commit (in a repository with no CI, or with --no-ci when CI exists but can't run, a local run of its checks on that commit), merge, verify and clean up. Runs only when the user types /ship-pr, with a PR number, URL or branch and optionally --no-ci; with none it uses the current branch's PR."
-capability: "Fix a pull request's CI failures and merge it once CI is green on its exact head commit (or, with no CI, or with --no-ci when CI can't run, once its checks pass locally on that commit), within fixed limits."
+description: "The full delivery cycle for one change, from local work or an open PR to merged: with no PR yet, commit the intended files, scan them, push a branch and open the PR; then wait for CI, fix its failures at the root cause, wait for green on the exact head commit (in a repository with no CI, or with --no-ci when CI exists but can't run, a local run of its checks on that commit), merge, verify, and fast-forward the local default branch. Runs only when the user types /ship-pr, with a PR number, URL or branch and optionally --no-ci; with none it uses the current branch's PR, or the checkout's local work when there is no PR."
+capability: "Commit, push and open a pull request for local work when there is none, fix its CI failures, merge it once CI is green on its exact head commit (or, with no CI, or with --no-ci when CI can't run, once its checks pass locally on that commit), and fast-forward the local default branch, within fixed limits."
 side_effect_level: remote_write
 approval_required: true
 requires_tools: "git and gh; the project's own test commands."
-output_schema: "One table of each CI failure with its cause, fix and evidence, then the merge commit, what was verified, and anything left with the reason and what unblocks it (the user's yes, which you then act on, or the rule that blocks it)."
+output_schema: "What was committed and left out when the run started from local work, one table of each CI failure with its cause, fix and evidence, then the merge commit, the local default branch's final ahead/behind, what was verified, and anything left with the reason and what unblocks it (the user's yes, which you then act on, or the rule that blocks it)."
 risk_class: high
 disable-model-invocation: true
 ---
 
 # Ship PR
 
-`/ship-pr` means: **take this PR from open to merged, fixing CI on the way.** Typing it approves
-pushing fixes to this PR's branch and merging this PR, and nothing else. It is not standing approval.
+`/ship-pr` means: **take this change all the way to merged, fixing CI on the way.** It starts from an open
+PR, or from local work that has no PR yet. Typing it approves, for this one change: committing the
+intended files and opening its PR when there is none, pushing fixes to that PR's branch, merging that PR,
+and fast-forwarding the local default branch afterwards. Nothing else. It is not standing approval.
 Never run this skill on your own initiative.
+
+| Skill | Starts from | Stops at |
+|---|---|---|
+| `commit-and-push` | Local work | A pushed branch: no PR, no merge |
+| **`/ship-pr`** | Local work or an open PR | Merged, with the local default branch level |
+| `/merge-pr` | An open PR that needs no fixes | Merged: never commits, pushes or fixes |
+| `/fast-forward` | A default branch behind its remote | Level: never commits, pushes or merges |
 
 **You act; the user approves.** Every step here, including the ones that need the user's yes, is run by you
 with `git` and `gh`. Ask for a yes once, in this session (a question naming the action and its target),
@@ -23,12 +32,52 @@ terminal to open: once they have said yes, asking them to carry it out as well m
 deny rule still refuses the approved command, stop and name the rule. That is a policy decision, and the
 same command run from another shell would only get around it.
 
-One PR per run. If the user names none, use the current branch's PR. If that's ambiguous, stop and ask.
+One PR per run. If the user names none, use the current branch's PR. If the current branch has no open PR,
+start from its local work (step 0). If that's ambiguous, stop and ask.
 
 **Option `--no-ci`** (`/ship-pr 27 --no-ci`): the user accepts a local gate when the repository has
 CI but it can't run, for example because Actions stopped at a spending limit. It changes only step 2b
 and applies only to the PR named in that same command. Never infer it from earlier messages, and never
 carry it to another PR or a later run.
+
+## 0. No PR yet: start from local work
+
+Skip this step when the target already has an open PR. Uncommitted changes next to an open PR aren't part
+of it: leave them alone and list them in the report.
+
+1. **The repository.** Read `gh repo view --json nameWithOwner,defaultBranchRef,visibility` for `origin`. In a
+   fork, `gh` defaults to the parent, so name the repository on every call (`--repo <owner>/<name>`). Never
+   open the PR against an upstream the project treats as read-only.
+2. **Other sessions.** If one is active in this checkout (`ListAgents`, a held ticket), ask it before
+   committing or switching branches, and wait for "safe".
+3. **Decide what belongs.** Take the tracked changes the user's request covers, and the new files that
+   request created. **Every other untracked file stays untracked** unless the user names it: those are often
+   notes, exports or machine config (`*.local.*`, `.env*`). List the branch's unpushed commits too, because the
+   PR will carry them. Show the files, the commits and the diff stat. If you can't tell whose a change or
+   commit is, ask. With nothing to ship, say so and stop.
+4. **Use a branch.** On a feature branch, stay on it. On the default branch, create one with
+   `git switch --no-track -c <branch>`, named by the project's pattern. If the default branch held local
+   commits, the new branch keeps them; then `git branch -f --no-track <default> origin/<default>` moves only that
+   pointer back. Never use `git reset` for this: it can discard uncommitted work.
+5. **Commit.** Stage paths explicitly (never `git add -A`), check that `git diff --cached --stat` lists exactly
+   the intended files, and write a Conventional Commit. Keep the commit hooks on.
+6. **Run the checks CI will run** (step 2a's way of finding them) when they run on this PC. A failure is
+   cheaper to fix before the push.
+7. **Secrets gate before the push.** Scan everything the PR would add
+   (`git diff origin/<default>...HEAD`), not only the last commit, for tokens, keys, machine paths and personal
+   identities. **A hit blocks the push.** Removing it in a later commit isn't enough, because the branch's
+   history still carries it: stop and report.
+8. **Push and open the PR.**
+
+   ```bash
+   git push origin <branch>
+   gh pr create --repo <owner>/<name> --base <default> --head <branch> --title "<subject>" --body-file <body.md>
+   ```
+
+   Push without `-u`: an upstream setting writes to `.git/config`. The body says what changed and how it was
+   checked, and names the ticket (`Refs <id>`) or issue when the project tracks work.
+
+That PR is now the one this run ships. Go on with step 1.
 
 ## 1. Confirm the target
 
@@ -148,7 +197,8 @@ Handle every failing job, one cause at a time.
 6. **Fix minimally.** Keep each cause in its own commit, staged by path. Keep unrelated files out.
 7. **Push** with `git push origin <branch>`. If the repository is public, first scan the added lines
    for machine paths, identities and credentials. If the branch is behind and needs updating, merge
-   the base branch in, because a rebase would need a force-push.
+   the base branch in, because a rebase would need a force-push. Regenerate generated files rather than
+   hand-merging them.
 8. **Wait for CI on the new head,** then go back to step 2. With no CI, rerun step 2a on the new head.
 
 Stop after **three** fix-and-push rounds, and report what you learned. Don't rerun a job in the hope
@@ -163,6 +213,16 @@ Merging is the last step. Immediately before it, re-read the PR and confirm all 
 - the PR is mergeable with no conflicts, and no review has changed;
 - no new commits arrived.
 
+**Review sign-off still applies,** also to a PR this run opened. Typing `/ship-pr` never stands in for a
+review. Stop before the merge when:
+
+- `reviewDecision` is `REVIEW_REQUIRED` or `CHANGES_REQUESTED`, or `mergeStateStatus` is `BLOCKED`; or
+- the project tracks work (an `.agent-flow/` folder), the PR body says `Refs <ticket>`, and that ticket isn't
+  approved (`done`) by a reviewer other than its author. Submit it for review if it's yours; never approve it.
+
+"PR open, CI green, waiting for review" is then the finished result of the run. Say who has to review, and
+that typing `/ship-pr <number>` again after the approval merges it.
+
 **Stacked PRs.** Before merging, list open PRs whose base is this PR's head branch:
 `gh pr list --base <head-branch> --state open`. If there are any:
 
@@ -174,7 +234,8 @@ Merging is the last step. Immediately before it, re-read the PR and confirm all 
   (`git diff <base> <reviewed-head>` is empty when the base holds exactly the parent's tree), and
   gate the new head again. Prefer merge commits for a stack when the repository allows them.
 
-Use the merge method the repository's recent PRs used, and pin the commit so nothing newer can slip in:
+Use the merge method the repository's recent PRs used, and pin the commit so nothing newer can slip in.
+The flag takes the **full 40-character SHA**; a short one is rejected:
 
 ```bash
 gh pr merge <number> --merge --delete-branch --match-head-commit <sha>
@@ -187,7 +248,21 @@ gh pr merge <number> --merge --delete-branch --match-head-commit <sha>
   minutes for them to start, and watch each with `gh run watch <id> --exit-status > /dev/null`. The
   run isn't finished until they have all completed. Report a failure; don't push a fix without a new
   request. With no CI there is nothing to watch; say so.
-- Return a shared checkout to its default branch, and fast-forward it only if it's clean.
+- **Fast-forward the local default branch,** in this repository only and never by force. Fetch `origin`, then:
+  - **This checkout holds the merged branch or the default branch:** compare its uncommitted tracked and
+    untracked files with the incoming ones (`git diff --name-only HEAD origin/<default>`). With no overlap,
+    `git switch <default>` and `git merge --ff-only origin/<default>`; unrelated edits stay where they are. On
+    an overlap, leave the checkout alone and report the files.
+  - **No worktree holds the default branch,** and this checkout is on other work:
+    `git fetch origin <default>:<default>` moves only the ref, and refuses anything but a fast-forward.
+  - **Another worktree holds it:** fast-forward it there, after the session using it says it is safe.
+  - **It diverged or has local commits:** leave it and report it.
+
+  `git rev-list --left-right --count <default>...origin/<default>` must then print `0 0`. Delete the merged local
+  branch with `git branch -d`, never `-D`. Never stash, reset or discard files to get there. For several
+  repositories, or to sort out what blocked this, the user can type `/fast-forward`.
+- **`gh pr merge` can fail after the merge succeeded:** it switches the local branch, and a modified tracked
+  file stops that. Read `gh pr view <number> --json state,mergeCommit` before retrying anything.
 - **Remove a worktree you created yourself, links first.** Removing a worktree can follow links inside
   its `node_modules` and empty the real folder they point at, including another repository. So delete each
   link itself, never recursing through it (`rm <link>`; on Windows `cmd /c rmdir "<junction>"` from PowerShell with
@@ -225,6 +300,7 @@ Not even with a yes in this run:
 Stop and report when:
 
 - A hook or deny rule blocks a command. **Never reword a command to get past a block.**
+- A review or ticket approval is missing (step 4).
 - A failure has no clear fix inside this PR's scope.
 - The fix would change what the PR does, or needs a product decision.
 - Conflicts need a judgment call about someone else's work.
@@ -242,7 +318,9 @@ Report once, at the end:
 | KeepOne test | Flaky test | abc1234: wait for the load | Forced the race; same error, then passes |
 ```
 
-Then give the merge commit, what ran on the final commit, the base branch CI result, anything
+If the run started from local work, open with what was committed, the PR it opened, and the files left out
+with the reason. Then give the merge commit (or that the PR waits for review), what ran on the final commit,
+the base branch CI result, the local default branch's final ahead/behind, anything
 skipped, and each item left with its reason and what unblocks it: the user's yes (ask for it; you
 run the command after), or the rule that blocked it. Say plainly what wasn't verified, and any cause you didn't establish.
 When step 2a was the gate, say the merge rested on a local run, list each command with its result,

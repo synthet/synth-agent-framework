@@ -1,8 +1,8 @@
 ---
 name: commit-and-push
-description: Use when the user asks to commit and push, publish, ship, or prepare a release commit. Guides staging only intended changes, writing a Conventional Commit, committing, and pushing to origin after verifying status and diff.
+description: "Use when the user asks to commit, push, or commit and push local work, or to commit a finished release bump. Guides staging only intended changes, writing a Conventional Commit, committing, and pushing the branch to origin after verifying status and diff. Stops at the pushed branch: it opens no PR and merges nothing. For the full cycle to a merged PR the user types /git:ship-pr; to merge a ready PR, /git:merge-pr; to catch up with the remote, /git:fast-forward."
 capability: "commit-and-push agent asset workflow"
-side_effect_level: local_write
+side_effect_level: remote_write
 approval_required: false
 requires_tools: "python .claude/skills/commit-and-push/scripts/harness.py; git; gh optional"
 output_schema: "Inspect/verify report; commit/push only when explicitly executed"
@@ -11,7 +11,8 @@ risk_class: medium
 
 # Commit and push (compiled harness)
 
-Ship local work only when the user explicitly asks. Pair with `git:release-bump` when
+Commit and push local work only when the user explicitly asks, and stop at the pushed branch. Opening and
+merging a PR is `/git:ship-pr`, which only the user types: if they asked for the whole cycle, say so. Pair with `git:release-bump` when
 `VERSION` / `CHANGELOG.md` were promoted.
 
 ## Invoke
