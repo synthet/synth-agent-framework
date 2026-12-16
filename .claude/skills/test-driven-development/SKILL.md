@@ -68,6 +68,11 @@ If exploratory code was written first, treat it as a spike: set it aside, write 
 then implement from the test. If discarding would be risky or expensive, tell the user and convert
 the existing behavior into tests before changing it further.
 
+When behavior must stay the same (a migration, a rewrite, a swapped dependency), write a **differential
+test** first: run a set of inputs, generated ones included, through the current code, save the results,
+and compare the new code with them. Explain each difference before accepting it. Re-recording the saved
+results to get green removes the check.
+
 ## Test quality rules
 
 Prefer tests that:
@@ -77,6 +82,9 @@ Prefer tests that:
 - Use small fixtures and deterministic data.
 - Cover one reason to fail per test and name the scenario in domain language.
 - Cover edge cases and errors that define the contract.
+- Use a **property test** with generated inputs for a rule that holds for every input (a round trip, an
+  ordering, a total that must match). Use the project's property-testing library, or a seeded loop if it
+  has none, and print the failing input.
 
 Avoid tests that:
 
@@ -125,3 +133,5 @@ Avoid tests that:
 - [ ] Production code is the minimal change needed to pass.
 - [ ] Targeted and relevant broader tests pass.
 - [ ] No test was weakened to fit the implementation.
+
+Sources: "Rethinking Claude Code best practices" (claude.dev) for differential and property tests.

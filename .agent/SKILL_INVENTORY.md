@@ -1,6 +1,6 @@
 # Skill inventory — ${PROJECT_NAME}
 
-**Last reviewed:** 2026-12-15. Companion to [SKILL_CHANGE_AST10_REVIEW.md](SKILL_CHANGE_AST10_REVIEW.md)
+**Last reviewed:** 2026-12-16. Companion to [SKILL_CHANGE_AST10_REVIEW.md](SKILL_CHANGE_AST10_REVIEW.md)
 and [SKILL_COMPILATION.md](SKILL_COMPILATION.md).
 Update this file (new row or **Last reviewed** date) in the same PR as any skill change.
 
@@ -42,7 +42,7 @@ commands or edit code/config as part of its procedure.
 | skill-authoring | Create and improve first-party skills with progressive disclosure and eval guidance | L2 | 2026-11-09 |
 | subagent-review | Review-only external CLI orchestration and structured lightweight decisions (`swarm_decide`) via MCP | L1 | 2026-10-25 |
 | systematic-debugging | Evidence-first root-cause debugging with reproduce/minimise/hypothesis/regression loop | L2 | 2026-07-14 |
-| test-driven-development | Red-green-refactor workflow for behavior changes with practical test seams | L2 | 2026-11-29 |
+| test-driven-development | Red-green-refactor workflow for behavior changes with practical test seams, differential and property tests | L2 | 2026-12-16 |
 | rust-testing | Cargo/nextest unit tests beside modules | L2 | 2026-08-14 |
 | threat-modeling-agentic-tools | Threat-model MCP/tool abuse and injection | L1 | 2026-07-01 |
 | decide | Entry point of the decide family: frame open decisions, settle facts by check, route, one batched Jev call, act on confident reversible picks, hand back the rest; owns thresholds, hard limits and receipts (`scripts/decision_tool.py`). Replaces `use-jev` | L2 | 2026-12-11 |
@@ -98,7 +98,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 | electron-development | Main/preload/renderer and desktop testing contracts | L2 | 2026-10-11 |
 | feature-flag-lifecycle | Flag promotion, rollback and removal | L2 | 2026-10-11 |
 | gradio-development | Blocks/session/event graphs and diagnostics | L2 | 2026-10-11 |
-| hook-loopback-safety | Authenticated local hook queues and event handling | L2 | 2026-10-26 |
+| hook-loopback-safety | Authenticated local hook queues and event handling; Claude Code Stop hook exit codes | L2 | 2026-12-16 |
 | judge-panel | Authorized external vision review and Jev adjudication | L2 | 2026-10-11 |
 | logging-and-error-reporting | Bounded, redacted observability and failures | L2 | 2026-10-11 |
 | typescript-monorepo-quality | Workspace boundaries, shared schemas and checks | L2 | 2026-10-11 |
@@ -106,7 +106,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 | windows-keep-awake | Explicit bounded Windows sleep prevention | L2 | 2026-10-11 |
 | jev-mcp | Typed semantic Choice/Score/Noul decisions over sanitized state | L2 | 2026-10-11 |
 | llm-wiki | Explicit-root local wiki query, ingestion and validation; copying a store to another PC | L2 | 2026-11-27 |
-| centralized-permissions | Centralized cross-harness permission gate (`infra/jev` + `_agent-infra/jev`), T0-T4 classification, and coin-flip adjudication; auto-mode custom-rule authoring reference; Claude rule-writing notes | L2 | 2026-12-15 |
+| centralized-permissions | Centralized cross-harness permission gate (`infra/jev` + `_agent-infra/jev`), T0-T4 classification, and coin-flip adjudication; auto-mode custom-rule authoring reference; Claude rule-writing notes | L2 | 2026-12-16 |
 
 Git/fork/PR guidance, environment/dependency guidance and MCP diagnostics were
 merged into their existing skills. Existing inventory entries and project-native

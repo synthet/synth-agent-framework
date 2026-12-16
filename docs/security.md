@@ -20,6 +20,7 @@ okf_version: 0.1
 ## Agent permission model
 
 - **Default read-only mode:** the scaffolded `.claude/settings.json` allowlist permits only repository inspection (`Bash(git status)`, `Bash(git diff:*)`, `Bash(git log:*)`) and `WebSearch`.
+- **Deny rules for what can't be undone:** the same file denies force pushes, and reading or editing `.env`, `.env.*` and `secrets.json` (`.env.example` stays open). A shell rule matches the command text, so other spellings (`git push -uf`, `git push origin +main`) get through: protect the default branch on the server too.
 - **Opt-in local writes:** maintainers can opt into local repository writes by copying or merging `.claude/settings.write.example.json` into the active Claude settings. Treat `git add` and `git commit` as local write permissions and enable only for tasks that need them.
 - **Remote writes are distinct:** `gh pr`, `gh issue`, and `gh project` mutate remote GitHub state, can notify collaborators, and can trigger automations. They require explicit task intent and target verification; local-write approval alone is insufficient.
 - **External export requires explicit approval:** before sending code, prompts, logs, artifacts, generated reports, or review bundles to external providers, obtain explicit approval and verify no secrets or proprietary material are included.

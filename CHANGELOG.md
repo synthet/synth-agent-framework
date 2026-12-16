@@ -47,6 +47,14 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- Seeded `.claude/settings.json` denies force pushes and access to `.env`, `.env.*` (except `.env.example`) and
+  `secrets.json`. `settings.write.example.json` lists the `gh pr` subcommands it allows, so it no longer approves
+  `gh pr merge` or `gh pr close`.
+- `/audit-instructions` sorts hard rules into deny rule, hook, CI check or judgment. `/decompose` keeps parallel
+  subtasks off the same files. `/pr-ready` reports decisions made and how to revert. `test-driven-development` adds
+  differential and property tests. sdlc 0.5.3.
+- `hook-loopback-safety`: Claude Code `Stop` hook exit codes. `centralized-permissions`: a narrow allow rule is
+  applied before the auto-mode classifier. agent-ops 0.5.7.
 - `flow-loop`: a command that may raise a permission prompt runs in its own script with a short timeout, never
   bundled with read-only checks. flow 0.5.10.
 - `accidental-data-loss-prevention`: look inside a worktree, branch, stash or folder before running or
