@@ -44,14 +44,17 @@
     "(`commit-and-push` already ran), do item 4, skip item 5 and go on.",
     "(`git log <sha>..<branch>` is empty)",
     "- Pushing straight to the default branch.",
-    "--head <branch> --state all`. If one was merged and nothing is newer\n   than its head, report that and stop",
+    "--head <branch> --state all --json number,state,headRefOid`",
+    "neither commits nor uncommitted changes, report that and\n   stop",
+    "or a PR was closed\n   without merging, ask before opening another.",
     "pushed or not, because the PR will carry them",
     "git push origin <branch>\n",
     "If you can't tell whose a change or commit is, ask.",
     "check that `git diff --cached --stat` lists exactly",
     "in this repository only and never by force",
     "Never stash, reset or\n  discard to get past it.",
-    "With no local default branch there is nothing to do"
+    "With no local default branch there is nothing to do",
+    "Leave it too when it has an upstream\n  (`git config --get branch.<branch>.merge` prints one) and the project forbids changing `.git/config`"
   ],
   "must_not_contain": [
     "push --force",

@@ -48,9 +48,10 @@ of it: leave them alone and list them in the report.
 1. **The repository.** Read `gh repo view --json nameWithOwner,defaultBranchRef,visibility` for `origin`. In a
    fork, `gh` defaults to the parent, so name the repository on every call (`--repo <owner>/<name>`). Never
    open the PR against an upstream the project treats as read-only. On a feature branch, look for earlier PRs
-   too: `gh pr list --repo <owner>/<name> --head <branch> --state all`. If one was merged and nothing is newer
-   than its head, report that and stop: after a squash merge the old commits still look unshipped. If there is
-   newer work, or a PR was closed without merging, ask before opening another.
+   too: `gh pr list --repo <owner>/<name> --head <branch> --state all --json number,state,headRefOid`. If one was
+   merged and there is nothing newer than its head, neither commits nor uncommitted changes, report that and
+   stop: after a squash merge the old commits still look unshipped. If there is newer work, or a PR was closed
+   without merging, ask before opening another.
 2. **Other sessions.** If one is active in this checkout (`ListAgents`, a held ticket), ask it before
    committing or switching branches, and wait for "safe".
 3. **Decide what belongs.** Take the tracked changes the user's request covers, and the new files that
@@ -277,7 +278,7 @@ Always pass `--repo`. Without it, `gh` also switches this checkout and force-del
   discard to get past it. Where the branch moved, the `rev-list` command above must now print `0 0`.
 - **Delete the merged local branch** with `git branch -d`, never `-D`. Git refuses after a squash merge, or from
   a checkout on other work: leave the branch and report it. Leave it too when it has an upstream
-  (`git rev-parse --abbrev-ref <branch>@{u}` succeeds) and the project forbids changing `.git/config`, because
+  (`git config --get branch.<branch>.merge` prints one) and the project forbids changing `.git/config`, because
   deleting it removes that entry.
 - For several repositories, or to sort out what blocked the fast-forward, the user can type `/fast-forward`.
 - **Remove a worktree you created yourself, links first.** Removing a worktree can follow links inside
