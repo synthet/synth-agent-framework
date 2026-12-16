@@ -1,16 +1,6 @@
 # fast-forward: details
 
-Load this when a run crosses PCs, hits CI that looks wrong, or runs under Git Bash on Windows.
-
-## Checks that look green or red for the wrong reason
-
-- **Zero check runs is unknown.** A repository can have Actions enabled and active workflows yet no runs at
-  all. Look at `gh run list --commit <full sha>` and the repository's runs, not only the PR's check list.
-  `gh pr checks` exits non-zero while checks are pending: that means wait.
-- **Classify a failure from the job log:** a repository setting (for example dependency review on a
-  repository without the dependency graph), an infrastructure error, or a real failure. Only a real
-  failure belongs to the PR. If the default branch's own latest run fails the same way, report it as
-  already broken on the base; the PR can't fix it.
+Load this when a run crosses PCs, runs under Git Bash on Windows, or meets a generated snapshot.
 
 ## Across PCs
 

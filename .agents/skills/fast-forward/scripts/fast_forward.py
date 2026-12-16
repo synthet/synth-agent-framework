@@ -347,7 +347,7 @@ def plan_repo(rec: dict) -> list[dict]:
     if ahead and behind:
         return human(f"{d} diverged from origin ({ahead} ahead, {behind} behind): needs a reviewed preservation plan")
     if ahead:
-        return human(f"{d} has {ahead} local commit(s) not on origin: land them through a PR (land mode), don't push")
+        return human(f"{d} has {ahead} local commit(s) not on origin: ship them through a PR (/ship-pr), don't push")
     here = rec.get("holder") and norm(rec["holder"]) == norm(rec["path"])
     real = [t["path"] for t in rec["tracked"] if not t["eol_only"]]
     differ = [c["path"] for c in rec.get("collisions", []) if not c["same"]]

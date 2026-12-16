@@ -5,7 +5,7 @@ capability: "Merge a pull request whose CI passed on its head commit, or on loca
 side_effect_level: remote_write
 approval_required: true
 requires_tools: "git and gh; the commands in the repository's workflow files, or its declared build, lint and test commands when it has none."
-output_schema: "Which case held (the green run ids; the passed run ids plus the not-started annotation for a mixed result; or why remote CI could not run, with run ids and the annotation; or that no run registered for the head commit, with the repository's last run; or that the head commit has no workflows and no runs), a table of each local workflow step with its exit code when one ran, the merge commit, and anything left with the reason and a paste-ready command."
+output_schema: "Which case held (the green run ids; the passed run ids plus the not-started annotation for a mixed result; or why remote CI could not run, with run ids and the annotation; or that no run registered for the head commit, with the repository's last run; or that the head commit has no workflows and no runs), a table of each local workflow step with its exit code when one ran, the merge commit, and anything left with the reason and what unblocks it (the user's yes, which you then act on, or the rule that blocks it)."
 risk_class: high
 disable-model-invocation: true
 ---
@@ -18,11 +18,18 @@ or the repository has none), the evidence is a local run. When only some runs st
 replayed locally. Typing it approves merging this PR and nothing else. It is not
 standing approval, and it never pushes fixes. Never run this skill on your own initiative.
 
+**You act; the user approves.** Every step here, including the ones that need the user's yes, is run by you
+with `git` and `gh`. Ask for a yes once, in this session (a question naming the action and its target),
+then run the command yourself. Never hand the user a command to paste, a `!` line, a script to run or another
+terminal to open: once they have said yes, asking them to carry it out as well makes no sense. If a hook or
+deny rule still refuses the approved command, stop and name the rule. That is a policy decision, and the
+same command run from another shell would only get around it.
+
 One PR per run. If the user names none, use the current branch's PR. If that's ambiguous, stop and ask.
 
-How this differs from `/git:ship-pr`: `/git:ship-pr` works from CI results. It fixes CI failures and merges once
-CI is green.
-`/git:merge-pr` doesn't need CI and never fixes anything. It merges when CI is already green, and when
+How this differs from `/git:ship-pr`: `/git:ship-pr` works from CI results. It runs the whole cycle: it can start
+from local work, opens the PR, fixes CI failures, merges once CI is green and fast-forwards the default branch.
+`/git:merge-pr` needs an open PR, doesn't need CI, and never commits, pushes or fixes anything. It merges when CI is already green, and when
 GitHub gave no CI result at all: no job could start, no run ever registered, or the repository has no
 CI. Then a local run on the head commit is the evidence. When the user typed `/git:merge-pr`, handle those
 cases here; don't send them to `/git:ship-pr`. A job that started and failed is a real failure: stop and
@@ -228,24 +235,26 @@ Immediately before merging, re-read the PR and confirm:
 Use the merge method the repository's recent PRs used, pinned to the checked commit:
 
 ```bash
-gh pr merge <n> --merge --delete-branch --match-head-commit <sha>
+gh pr merge <n> --repo <owner>/<name> --merge --delete-branch --match-head-commit <sha>
 ```
 
-Run it from a clean checkout. `gh` switches the local branch after merging, and a modified tracked
-file (for example an `.agent-flow/tickets.jsonl` snapshot) makes that local step fail after the remote
-merge succeeded. If it fails, check `gh pr view <n> --json state,mergeCommit` before retrying anything.
+Always pass `--repo`. Without it, `gh` also switches this checkout and force-deletes the local branch, which
+loses commits made after the push. With it, `gh` deletes only the remote branch. If the command fails, check `gh pr view <n> --json state,mergeCommit` before retrying anything.
 
 ## 5. Verify and clean up
 
 - Confirm the PR shows as merged and record the merge commit. With green CI, the base branch's run on
   the merge commit is the usual follow-up. Otherwise note that the base branch's CI will also be
   blocked, or that there is none; say so rather than waiting for it.
-- Return a shared checkout to its default branch, and fast-forward it only if it's clean.
-- Remove the worktree this run created with `git worktree remove <path>`, but only if no step created
-  links inside it (`node_modules` from a package install, junctions). Otherwise leave it and give the
-  user the steps: remove the links first, then the worktree. This differs from `/git:ship-pr`, which leaves
-  every worktree for the user, on purpose: `/git:merge-pr` made this one itself, fresh, and ran every step
-  in it, so it knows whether any links exist.
+- Leave the local checkout, branches and default branch as they are. The user can type `/git:fast-forward` to
+  level the default branch.
+- Remove the worktree this run created. If a step created links inside it (`node_modules` from a package
+  install, junctions), delete each link itself first, never recursing through it (`rm <link>`; on Windows
+  `cmd /c rmdir "<junction>"` from PowerShell with a backslash path, or `cmd //c rmdir` from Git Bash, which
+  otherwise rewrites `/c`), and confirm none are left (`find <wt> -type l`; on Windows also
+  `Get-ChildItem <wt> -Recurse -Force -Attributes ReparsePoint`, where `-Force` includes hidden entries). Then run `git worktree remove <path>`. If you
+  can't show that no links are left, leave it and report its path and why.
+  Don't hand the user cleanup steps. `/git:ship-pr` follows the same rule for worktrees it created.
 
 ## Report
 
@@ -279,18 +288,29 @@ Say what CI would have covered that the local run didn't (other platforms, matri
 and name what would make CI run again (for example, raising the Actions spending limit, or checking
 why the workflow stopped triggering) or, with no CI, that there is none to run.
 
+## Needs the user's yes, then you run it
+
+Typing `/git:merge-pr` doesn't cover these. Ask once in this session, naming the action and target. On a yes,
+run it yourself; on a no, or no answer, leave it out and report it. A hook or deny rule that still refuses
+the command is a stop (see When to stop), not a reason to hand the command to the user.
+
+- Tagging, releasing or deploying.
+- Editing permission policy. That is the user's own rule set, so ask with the exact change.
+
 ## Never
 
-Leave these for the user, with a paste-ready command where one helps. A paste-ready
+Not even with a yes in this run:
+
+- Merging when any CI job actually ran and failed, or while runs are still pending. That is `/git:ship-pr`.
+- Merging past a review that isn't approved, or with admin rights to get past branch protection.
+- Pushing to the PR's branch in any form, force-push included, or editing its workflows or required
+  checks: each moves or changes the commit the merge is pinned to. That is `/git:ship-pr`.
+- Weakening a check: skipping tests, loosening assertions, raising timeouts.
+- Merging any PR other than the one named. That is its own `/git:merge-pr`.
+- Handing the user a command to paste, a `!` line, a script or another terminal, for any step.
+
 `gh pr merge --match-head-commit` takes the full 40-character `headRefOid`; a short SHA is rejected
 ("Could not coerce value ... to GitObjectID").
-
-- Merging when any CI job actually ran and failed, or while runs are still pending.
-- Merging past a review that isn't approved, or with admin rights to get past branch protection.
-- Pushing commits to the PR, force-pushing, or editing workflows or required checks.
-- Weakening a check: skipping tests, loosening assertions, raising timeouts.
-- Editing permission policy, tagging, releasing or deploying.
-- Merging any PR other than the one named.
 
 ## When to stop
 
