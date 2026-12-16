@@ -76,6 +76,12 @@ python -m scripts.manage_permissions verify
 ## 3. Workflows
 
 ### Workflow A: Plan & Apply Global Settings
+> **`apply` replaces Claude's whole `allow`, `ask` and `deny` lists** with what
+> `permission-policy.json` renders. If the live lists were tuned by hand, it brings back prompts the owner
+> removed and drops rules the policy doesn't have. Before `apply`, read the Claude part of the plan diff.
+> If it removes a live rule or adds an old prompt, stop and update the policy first. The owner approves each
+> machine.
+
 1. **Dry-Run Plan:**
    ```bash
    python -m scripts.manage_permissions plan
@@ -151,6 +157,24 @@ When coding agents prompt with multiple implementation options (e.g., Antigravit
 - **Redaction First:** Secrets (`.env`, `secrets.json`, tokens) are never sent to Jev or logged in plaintext.
 - **Auditing Mandatory:** An unaudited decision cannot approve. If SQLite WAL write fails, the gate abstains.
 - **Preserve Credentials:** Never touch API keys, tokens, or `.git/config` during permission setup.
+
+### Writing Claude Code deny and ask rules
+
+These fail quietly, so test each one:
+
+- **Anchor secret paths with `//`.** In user settings, `Read(**/.env)` covers only the session's own
+  folders. `Read(//**/.env)` covers the whole disk. Pair each `Read` deny with an `Edit` deny.
+  `Read(//**/.env.*)` also blocks `.env.example`, and no allow rule can reopen it.
+- **Make a deny hook fail closed.** A `PreToolUse` hook that crashes or times out lets the call through
+  unless its entry has `"onFailure": "block"` (Claude Code 2.1.295 or later). With it, a missing script or
+  interpreter blocks every matching call, so test the hook first and tell the owner how to remove the key.
+- **Cover combined short flags in every position.** `git push -f *` misses `git push -fu`, and
+  `git push * -f *` misses `git push --dry-run -fu`. Use `git push -f*` and `git push * -f*`, plus the
+  `git -C * push` forms. `-uf` still gets through, so keep a branch ruleset on the server.
+- **Test in a throwaway repository, with a control.** Run `claude -p --settings <file> --setting-sources
+  project --permission-mode auto` against a local bare remote, using `--dry-run`. Check that the bad forms are
+  refused and that a plain push and an ordinary file read still work. Test with Code Mode on as well if
+  anyone uses it.
 
 ### Claude Code Mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`)
 

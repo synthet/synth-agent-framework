@@ -31,6 +31,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `centralized-permissions`: warns that `manage_permissions apply` replaces Claude's whole rule lists, and adds notes
+  on `//` path anchors, deny hooks that fail closed, combined short flags and testing rules. agent-ops 0.5.5.
 - Skills: a tracker step only the user may take (approve, close with force, set a status, unblock a
   `needs-human` ticket) goes through `flow_human_action`, an in-session approval dialog, never an `agent-flow`
   command for the user's shell (flow-fix, flow-check, flow-go, flow-status, flow-loop, decide). flow 0.5.4.
