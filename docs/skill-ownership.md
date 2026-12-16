@@ -85,8 +85,9 @@ because the same verb applies at two scopes.
 | Hand-off | To a `task` skill, when a tracker write is needed | Never calls `flow` |
 
 `flow:tracks` is the exception on scope: it recaps the current project's recent work across sessions, and
-all projects when asked. It reads git, pull requests and, where they exist, agent-flow boards. It writes nothing
-and works without a tracker. One board in detail stays with `task:status`.
+all projects when asked. It reads git, pull requests, the titles and dates of local Claude Code sessions and,
+where they exist, agent-flow boards. It writes nothing, works without a tracker and never reads a session's
+conversation, which stays with `flow:resume`. One board in detail stays with `task:status`.
 
 The dependency runs one way: `flow` may name a `task` skill to hand off to, and `task` never depends on
 `flow`. Reading a ticket's acceptance criteria (`flow:check`) counts as a read. Filing tickets from

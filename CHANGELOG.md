@@ -14,6 +14,10 @@ All notable changes to this framework are documented here. The format follows
   got done and its evidence, who decided what, what went wrong and what waits on them. Read-only; it recommends no
   next step and writes no tasks or tickets. flow 0.5.5.
 
+- `flow-tracks` lists the project's recent interactive Claude Code sessions (title, date, branch and linked PRs, never
+  the conversation) and chats exported to the checkout's root folder. It also reads every separate clone of a
+  repository, so work that exists only in a second clone is counted; before, it was dropped without notice. flow 0.5.7.
+
 - `flow-tracks` (`/flow:tracks`): recaps recent work in the current project, or in all projects when asked: working
   tracks, epics with progress, features in progress, what landed and what waits on the user. It works from any
   subfolder, worktree or workspace folder, with or without a tracker. A bundled read-only collector reads git,

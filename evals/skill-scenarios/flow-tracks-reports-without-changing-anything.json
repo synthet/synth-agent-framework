@@ -6,7 +6,8 @@
   "must_contain": [
     "side_effect_level: read_only",
     "It changes nothing: no files, no task list, no",
-    "This skill reads no transcripts.",
+    "never reads the conversation.",
+    "Never report something as landed from a session alone",
     "**Scope:** the current project, unless the user asks for more.",
     "Never widen the scope on your own",
     "never as in progress",

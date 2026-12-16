@@ -43,7 +43,7 @@ def commit(path: Path, subject: str, email: str = "me@example.com") -> None:
 
 
 @pytest.fixture
-def tools(monkeypatch):
+def tools(monkeypatch, tmp_path):
     """Fake gh and agent-flow. Set replies by a substring of the command; anything else fails."""
     replies: dict[str, object] = {}
     calls: list[list[str]] = []
@@ -60,6 +60,8 @@ def tools(monkeypatch):
         return None, f"{args[0]} not installed"
 
     monkeypatch.setattr(collect, "run", fake)
+    (tmp_path / "claude" / "projects").mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))  # never the real sessions
     return replies, calls
 
 
@@ -91,6 +93,90 @@ def test_worktrees_clones_and_renamed_remotes_are_one_repository(tmp_path, tools
     data = report(capsys, "--root", str(tmp_path / "src"), "--repo", str(main))
     assert [r["name"] for r in data["repositories"]] == ["widget"]
     assert data["repositories"][0]["checkouts"] == 2
+
+
+def test_work_in_a_second_clone_is_counted_once(tmp_path, tools, capsys, monkeypatch):
+    replies, _ = tools
+    seed = make_repo(tmp_path / "seed")
+    for name in ("a", "b"):
+        git(tmp_path, "clone", "-q", str(seed), str(tmp_path / "src" / name))
+        git(tmp_path / "src" / name, "config", "user.email", "me@example.com")
+        git(tmp_path / "src" / name, "config", "user.name", "Me")
+        (tmp_path / "src" / name / ".agent-flow").mkdir()
+    git(tmp_path / "src" / "b", "switch", "-q", "-c", "only-b")
+    commit(tmp_path / "src" / "b", "feat: only in b")
+    old, new = ticket("x-aaaaa", "in_progress", version=1), ticket("x-aaaaa", "done", version=2)
+    replies[f"-C {tmp_path / 'src' / 'a'}"] = [old]
+    replies[f"-C {tmp_path / 'src' / 'b'}"] = [new, ticket("x-bbbbb", "review")]
+    entry = report(capsys, "--no-prs", "--root", str(tmp_path / "src"))["repositories"][0]
+    assert entry["commits"] == 2
+    assert "only-b" in [b["name"] for b in entry["branches"]]
+    assert entry["clones"] == [str(tmp_path / "src" / "a"), str(tmp_path / "src" / "b")]
+    assert (entry["tracker"]["done_count"], entry["tracker"]["in_flight_count"]) == (1, 1)
+
+
+def session(tmp_path: Path, name: str, cwd: Path, title: str | None, at: str = RECENT, entrypoint: str = "cli",
+            pr: tuple[str, int] | None = None) -> None:
+    turn = {"type": "user", "cwd": str(cwd), "gitBranch": "topic", "entrypoint": entrypoint, "timestamp": at,
+            "message": {"content": 'private words, and a quoted "type":"ai-title" line'}}
+    lines: list[dict] = [{"type": "mode"}, turn]
+    if title:
+        lines += [{"type": "ai-title", "aiTitle": "First guess"}, {"type": "ai-title", "aiTitle": title}]
+    if pr:
+        lines.append({"type": "pr-link", "prRepository": pr[0], "prNumber": pr[1], "timestamp": at})
+    folder = tmp_path / "claude" / "projects" / "any-folder"
+    folder.mkdir(exist_ok=True)
+    (folder / f"{name}.jsonl").write_text(
+        "".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines) + '{"type":"cut off', encoding="utf-8")
+
+
+def test_sessions_are_listed_by_title_without_their_words(tmp_path, tools, capsys):
+    repo = make_repo(tmp_path / "widget", "https://github.com/acme/widget.git")
+    tree = tmp_path / "elsewhere" / "topic"
+    git(repo, "worktree", "add", "-q", "-b", "topic", str(tree))
+    away = tmp_path / "away"
+    session(tmp_path, "in-subfolder", repo / "src", "Fix the widget")
+    session(tmp_path, "in-worktree", tree, "Topic work")
+    session(tmp_path, "by-pr", away, "Release train", pr=("Acme/Widget", 7))
+    session(tmp_path, "unrelated", away, "Something else", pr=("acme/other", 8))
+    session(tmp_path, "lookalike", tmp_path / "widget-two", "Other widget")
+    session(tmp_path, "old", repo, "Long ago", at=OLD)
+    session(tmp_path, "headless", repo, "Scripted", entrypoint="sdk-cli")
+    session(tmp_path, "untitled", repo, None)
+    entry = report(capsys, "--repo", str(repo))["repositories"][0]
+    rows = {s["title"]: s for s in entry["sessions"]}
+    assert set(rows) == {"Fix the widget", "Topic work", "Release train"}
+    assert entry["session_count"] == 3
+    assert rows["Release train"]["prs"] == [7]
+    assert rows["Release train"]["from"] == str(away)
+    assert "from" not in rows["Topic work"]
+    assert collect.main(["--repo", str(repo)]) == 0
+    out = capsys.readouterr().out
+    assert "Release train" in out and "#7" in out
+    assert "private words" not in out
+    assert "sessions" not in report(capsys, "--repo", str(repo), "--no-sessions")["repositories"][0]
+
+
+def test_missing_session_folder_is_reported(tmp_path, tools, capsys, monkeypatch):
+    repo = make_repo(tmp_path / "widget")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "nowhere"))
+    data = report(capsys, "--repo", str(repo), "--no-prs")
+    assert data["unread"] == [{"source": "Claude Code sessions", "reason": f"no folder {tmp_path / 'nowhere' / 'projects'}"}]
+
+
+def test_exported_chats_in_the_checkout_root_are_listed(tmp_path, tools, capsys):
+    repo = make_repo(tmp_path / "widget")
+    day = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    (repo / f"{day}-101500-fix-the-widget.txt").write_text(" Claude Code v2.1.0\n\n> private words\n", encoding="utf-8")
+    (repo / f"{day}-111500-plan.md").write_text("# Chat export\n\n- Harness: Codex\n", encoding="utf-8")
+    (repo / f"{day}-121500-meeting-notes.md").write_text("# Notes\n", encoding="utf-8")
+    (repo / "2020-01-01-101500-old.txt").write_text("Claude Code v1", encoding="utf-8")
+    (repo / "requirements.txt").write_text("Claude Code v1", encoding="utf-8")
+    entry = report(capsys, "--repo", str(repo), "--no-prs")["repositories"][0]
+    assert [Path(x["file"]).name for x in entry["exports"]] == [f"{day}-111500-plan.md", f"{day}-101500-fix-the-widget.txt"]
+    assert collect.main(["--repo", str(repo), "--no-prs"]) == 0
+    out = capsys.readouterr().out
+    assert "fix-the-widget" in out and "private words" not in out
 
 
 def test_works_without_tracker_or_gh_and_says_what_it_could_not_read(tmp_path, tools, capsys):
@@ -163,8 +249,10 @@ def test_current_checkout_is_described(tmp_path, tools, capsys, monkeypatch):
     monkeypatch.chdir(topic)
     entry = report(capsys, "--no-prs")["repositories"][0]
     assert Path(entry["path"]) == main
-    assert Path(entry["checkout"].pop("path")) == topic
-    assert entry["checkout"] == {"branch": "topic", "uncommitted": 1}
+    assert Path(entry["here"][0].pop("path")) == topic
+    assert entry["here"] == [{"branch": "topic", "uncommitted": 1}]
+    both = report(capsys, "--no-prs", "--repo", str(main), "--repo", str(topic))["repositories"][0]
+    assert [c["branch"] for c in both["here"]] == ["main", "topic"]
     git(topic, "checkout", "-q", "--detach")
     assert collect.main(["--no-prs"]) == 0
     assert "on detached HEAD, 1 uncommitted files" in capsys.readouterr().out
@@ -221,9 +309,10 @@ def test_collector_runs_only_reading_commands(tmp_path, tools, capsys):
     assert collect.main(["--all", "--repo", str(repo)]) == 0
     assert "x-aaaaa in_progress" in capsys.readouterr().out
     seen = {tuple(c[:3]) if c[0] != "git" else tuple(c[:2]) for c in calls}
-    assert seen <= {("git", "rev-parse"), ("git", "config"), ("git", "log"), ("git", "for-each-ref"),
+    assert seen <= {("git", "rev-parse"), ("git", "config"), ("git", "log"), ("git", "for-each-ref"), ("git", "worktree"),
                     ("git", "--no-optional-locks"),
                     ("agent-flow", "workspaces", "list"), ("agent-flow", "list", "--all"),
                     ("gh", "repo", "view"), ("gh", "api", "user"), ("gh", "pr", "list")}
     assert all("--get" in c for c in calls if c[:2] == ["git", "config"])
+    assert all(c[2] == "list" for c in calls if c[:2] == ["git", "worktree"])
     assert all(c[2] == "status" for c in calls if c[1] == "--no-optional-locks")
