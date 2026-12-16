@@ -49,7 +49,7 @@
     "allow_read_exceptions": ["**/.env.example"],
     "claude": {
       "drop": {
-        "ask": ["git push", "git merge", "gh pr merge", "curl"],
+        "ask": ["git push", "git merge", "gh pr create", "gh pr merge", "curl"],
         "deny_read": ["**/.env", "**/.env.*", "**/secrets.json"]
       },
       "add": {
