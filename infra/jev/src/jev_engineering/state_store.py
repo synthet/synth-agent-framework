@@ -87,6 +87,12 @@ class StateStore:
         ).fetchall()
         return [dict(row) for row in rows]
 
+    def session_permission_rows(self, harness: str, session: str) -> list[dict[str, Any]]:
+        rows = self._db.execute(
+            "SELECT cwd, command FROM permission_audit WHERE harness = ? AND session = ?", (harness, session)
+        ).fetchall()
+        return [dict(row) for row in rows]
+
     def create_task(self, goal: str, task_id: str | None = None) -> str:
         task_id = task_id or uuid.uuid4().hex
         self._db.execute(

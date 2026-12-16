@@ -192,6 +192,43 @@ def test_cursor_event_takes_the_folder_from_one_workspace_root(env):
     assert normalize("cursor", {**event, "cwd": str(repo.parent)}).cwd == str(repo.parent)
 
 
+def test_cursor_asks_once_the_shell_may_have_left_the_workspace_root(env, tmp_path):
+    policy, repo, _, _ = env
+    policy_file = tmp_path / "policy.json"
+    policy_file.write_text(json.dumps(policy.raw), encoding="utf-8")
+
+    def run(command, session: str | None = "s", **extra):
+        event = {"conversation_id": session, "command": command, "cwd": "", "hook_event_name": "beforeShellExecution",
+                 "workspace_roots": [str(repo)], **extra}
+        return run_hook("cursor", json.dumps(event), root=tmp_path / "jev-root", policy_file=policy_file,
+                        backend=FixtureBackend(SCORES_HIGH))["permission"]
+
+    # Cursor's shell keeps its folder between calls, but the next event still has cwd "" and the old root
+    assert run("git status") == "allow" and run("git log --grep cd-rom") == "allow"
+    assert run("cd src") == "allow"
+    assert run("git status") == "ask" and run("git diff") == "ask", "the folder is unknown for the rest of the session"
+    assert run("git status", cwd=str(repo)) == "allow", "an explicit folder is judged as given"
+    assert run("rm -rf /") == "deny"
+    assert run("git status", session="other") == "allow"
+    assert run("git status", session=None) == "ask"
+    assert run("python -m pytest -q", session="p") == "allow" and run("git status", session="p") == "allow"
+
+    (tmp_path / "broken" / "data" / "state.db").mkdir(parents=True)  # a folder where the audit database should be
+    event = {"conversation_id": "s", "command": "rm -rf /", "cwd": "", "workspace_roots": [str(repo)]}
+    broken = [run_hook("cursor", json.dumps({**event, "command": c}), root=tmp_path / "broken", policy_file=policy_file)
+              for c in ("rm -rf /", "git status")]
+    assert [b["permission"] for b in broken] == ["deny", "ask"], "an unreadable history must not weaken a hard deny"
+
+    moves = ["git status && cd ..", "cd..", "Push-Location src", "sl src", "(cd src)", "& { Set-Location src }", ". ./setup.ps1",
+             "git status; . ./setup.ps1", "source setup.sh", "eval $x", "iex $x", "cmd; Invoke-Expression $x", "./setup.ps1",
+             "x" * 5000]
+    for i, move in enumerate(moves):
+        run(move, session=f"m{i}")
+        assert run("git status", session=f"m{i}") == "ask", move
+    run("git status", session="explicit", cwd=str(repo / "src"))
+    assert run("git status", session="explicit") == "ask", "a call with its own folder may have moved the shell"
+
+
 def test_run_hook_audits_and_falls_back(env, tmp_path, monkeypatch):
     policy, repo, _, _ = env
     policy_file = tmp_path / "policy.json"
