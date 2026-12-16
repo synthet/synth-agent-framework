@@ -63,9 +63,11 @@ def normalize(harness: str, event: dict[str, Any]) -> Operation | None:
     if harness == "cursor":
         if event.get("hook_event_name", "beforeShellExecution") != "beforeShellExecution":
             return None
-        command, cwd = event.get("command"), event.get("cwd")
+        command, cwd, roots = event.get("command"), event.get("cwd"), event.get("workspace_roots")
         if not isinstance(command, str):
             return None
+        if not cwd and isinstance(roots, list) and len(roots) == 1:  # the CLI sends cwd "" in the workspace folder
+            cwd = roots[0]
         return Operation(harness, "beforeShellExecution", "Shell", command, cwd if isinstance(cwd, str) else None,
                          None, event.get("conversation_id"))
     if harness == "antigravity":
