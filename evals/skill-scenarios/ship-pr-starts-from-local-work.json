@@ -13,7 +13,7 @@
     "git switch --no-track -c <branch>",
     "git branch -f --no-track <default> origin/<default>",
     "Keep the commit hooks on.",
-    "`git log -p -m origin/<default>..HEAD`",
+    "`git log -p --cc origin/<default>..HEAD`",
     "`git diff` isn't enough",
     "**A hit blocks the push:**",
     "git push origin <branch>",
@@ -43,7 +43,15 @@
     "Never use `git reset` for this",
     "(`commit-and-push` already ran), do item 4, skip item 5 and go on.",
     "(`git log <sha>..<branch>` is empty)",
-    "- Pushing straight to the default branch."
+    "- Pushing straight to the default branch.",
+    "--head <branch> --state all`. If one was merged and nothing is newer\n   than its head, report that and stop",
+    "pushed or not, because the PR will carry them",
+    "git push origin <branch>\n",
+    "If you can't tell whose a change or commit is, ask.",
+    "check that `git diff --cached --stat` lists exactly",
+    "in this repository only and never by force",
+    "Never stash, reset or\n  discard to get past it.",
+    "With no local default branch there is nothing to do"
   ],
   "must_not_contain": [
     "push --force",

@@ -47,7 +47,10 @@ of it: leave them alone and list them in the report.
 
 1. **The repository.** Read `gh repo view --json nameWithOwner,defaultBranchRef,visibility` for `origin`. In a
    fork, `gh` defaults to the parent, so name the repository on every call (`--repo <owner>/<name>`). Never
-   open the PR against an upstream the project treats as read-only.
+   open the PR against an upstream the project treats as read-only. On a feature branch, look for earlier PRs
+   too: `gh pr list --repo <owner>/<name> --head <branch> --state all`. If one was merged and nothing is newer
+   than its head, report that and stop: after a squash merge the old commits still look unshipped. If there is
+   newer work, or a PR was closed without merging, ask before opening another.
 2. **Other sessions.** If one is active in this checkout (`ListAgents`, a held ticket), ask it before
    committing or switching branches, and wait for "safe".
 3. **Decide what belongs.** Take the tracked changes the user's request covers, and the new files that
@@ -66,7 +69,7 @@ of it: leave them alone and list them in the report.
 6. **Run the checks CI will run** (step 2a's way of finding them) when they run on this PC. A failure is
    cheaper to fix before the push.
 7. **Secrets gate before the push.** Scan every commit the PR would add, not the net change:
-   `git log -p -m origin/<default>..HEAD`. Look for tokens, keys, machine paths and personal identities.
+   `git log -p --cc origin/<default>..HEAD` (`--cc` covers edits made in a merge commit). Look for tokens, keys, machine paths and personal identities.
    `git diff` isn't enough: it hides a secret that one commit adds and a later one removes, and the push still
    publishes it. **A hit blocks the push:** stop and report.
 8. **Push and open the PR.**
@@ -258,7 +261,7 @@ Always pass `--repo`. Without it, `gh` also switches this checkout and force-del
   run isn't finished until they have all completed. Report a failure; don't push a fix without a new
   request. With no CI there is nothing to watch; say so.
 - **Fast-forward the local default branch,** in this repository only and never by force. Fetch `origin`, then
-  take the first case that matches:
+  take the first case that matches. With no local default branch there is nothing to do; say so.
   1. **It has local commits or diverged** (`git rev-list --left-right --count <default>...origin/<default>` starts
      with anything but `0`): leave it and report the commits.
   2. **Another worktree holds it** (`git worktree list`): ask the session using it. After it says it is safe, run
@@ -273,7 +276,9 @@ Always pass `--repo`. Without it, `gh` also switches this checkout and force-del
   without a warning. On a refusal, leave the files alone and report the ones git names. Never stash, reset or
   discard to get past it. Where the branch moved, the `rev-list` command above must now print `0 0`.
 - **Delete the merged local branch** with `git branch -d`, never `-D`. Git refuses after a squash merge, or from
-  a checkout on other work: leave the branch and report it.
+  a checkout on other work: leave the branch and report it. Leave it too when it has an upstream
+  (`git rev-parse --abbrev-ref <branch>@{u}` succeeds) and the project forbids changing `.git/config`, because
+  deleting it removes that entry.
 - For several repositories, or to sort out what blocked the fast-forward, the user can type `/git:fast-forward`.
 - **Remove a worktree you created yourself, links first.** Removing a worktree can follow links inside
   its `node_modules` and empty the real folder they point at, including another repository. So delete each

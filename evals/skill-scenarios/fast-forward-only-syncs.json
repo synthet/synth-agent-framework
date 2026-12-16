@@ -16,7 +16,8 @@
     "typing `/ship-pr` ships it.",
     "Permission to fast-forward a checkout is never permission to push to its default\nbranch.",
     "Never push, reset or\n  rebase them.",
-    "- Commit, push, or open or merge a PR. That is `/ship-pr`."
+    "- Commit, push, or open or merge a PR. That is `/ship-pr`.",
+    "- Delete a branch."
   ],
   "must_not_contain": [
     "git push origin",
