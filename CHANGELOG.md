@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- Permission policy: `native.claude` gives Claude Code its own `ask`, `deny` and `deny_read` entries on top of the shared
+  lists, so narrow push and `curl` prompts, `git -C` rules and `//**/` secret paths survive `manage_permissions apply`.
+  Rules for the other harnesses are unchanged.
 - `/ship-pr` runs the full delivery cycle. With no PR yet, it commits the intended files on a branch, scans
   everything the PR would add, pushes and opens the PR; then, as before, it waits for CI, fixes failures and merges.
   It ends with a fast-forward of the local default branch. Before merging it now also stops for a missing review
