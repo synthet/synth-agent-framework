@@ -8,17 +8,37 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- Permission policy: `native.claude` gives Claude Code its own `ask`, `deny` and `deny_read` entries on top of the shared
+  lists, so narrow push and `curl` prompts, `git -C` rules and `//**/` secret paths survive `manage_permissions apply`.
+  Rules for the other harnesses are unchanged.
+- `/ship-pr` runs the full delivery cycle. With no PR yet, it commits the intended files on a branch, scans
+  everything the PR would add, pushes and opens the PR; then, as before, it waits for CI, fixes failures and merges.
+  It ends with a fast-forward of the local default branch. Before merging it now also stops for a missing review
+  or ticket approval, as `/merge-pr` does. git 0.5.4.
+
 - Family plugins (skill-plugins T-2): each live library skill names a `family`, or an `external` `{repo, source}` when another repo owns it. `sync_assistant_trees.py` generates `plugins/<family>` for every family: names lose the family prefix (`decide` becomes `/decide:resolve`), and skill, command and `../<id>/` references are rewritten from the library. `sdlc` also carries the framework commands and the review agents, except the swarm-owned ones. Every plugin keeps its own version, and a test fails when a plugin's files change without a version bump. The family field does not change what the installer delivers (that is T-3).
 
 - `flow-recap` (`/flow:recap`): tells a returning user what happened in this conversation: what they asked, what
   got done and its evidence, who decided what, what went wrong and what waits on them. Read-only; it recommends no
   next step and writes no tasks or tickets. flow 0.5.5.
 
+- `flow-tracks` counts a Claude Code session for every repository it worked in, not only the one it ended in, and for
+  worktrees that were since removed. One odd session file no longer stops the recap, and the digest says how many
+  scripted or untitled sessions were left out and which session folders no longer exist. flow 0.5.8.
+
+- `flow-tracks` lists the project's recent interactive Claude Code sessions (title, date, branch and linked PRs, never
+  the conversation) and chats exported to the checkout's root folder. It also reads every separate clone of a
+  repository, so work that exists only in a second clone is counted; before, it was dropped without notice. flow 0.5.7.
+
 - `flow-tracks` (`/flow:tracks`): recaps recent work in the current project, or in all projects when asked: working
   tracks, epics with progress, features in progress, what landed and what waits on the user. It works from any
   subfolder, worktree or workspace folder, with or without a tracker. A bundled read-only collector reads git,
   `gh` and `agent-flow list`, reports worktrees, clones and renamed remotes of a repository once, flags tickets
   whose PR already merged, and names every source it could not read. flow 0.5.6.
+
+- `flow-explain` (`/flow:explain`): spells out what a planned step will do before it runs: the actions in order, what
+  changes and who sees it, risks and undo, the check, and what it needs from the user. It looks up the real targets,
+  runs nothing from the step, and is never an approval. flow 0.5.9.
 
 - `flow-until` (`/flow:until`): writes a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and
   plan (one end state, checks shown in the transcript, user-owned stops, a turn bound, under 4,000 characters) and
@@ -28,11 +48,17 @@ All notable changes to this framework are documented here. The format follows
 ### Changed
 
 - `flow-loop`: a command that may raise a permission prompt runs in its own script with a short timeout, never
-  bundled with read-only checks. flow 0.5.7.
+  bundled with read-only checks. flow 0.5.10.
 - `accidental-data-loss-prevention`: look inside a worktree, branch, stash or folder before running or
-  recommending its deletion; the description now covers those. agent-ops 0.5.4.
+  recommending its deletion; the description now covers those. agent-ops 0.5.6.
 - `cross-pc-sync` v6: asks that write to a database, library or shared config, or that merge, are marked as
   needing the owner's OK on the peer. Publish the v6 manifest to the share before installing. cross-pc 0.5.4.
+- `centralized-permissions`: warns that `manage_permissions apply` replaces Claude's whole rule lists, and adds notes
+  on `//` path anchors, deny hooks that fail closed, combined short flags and testing rules. agent-ops 0.5.5.
+- **Breaking: `/fast-forward` only syncs.** Its land mode (commit, push, PR, merge) moved to `/ship-pr`, so each
+  delivery job has one owner: `commit-and-push` stops at the pushed branch, `/ship-pr` runs the whole cycle,
+  `/merge-pr` merges a PR that needs no fixes, `/fast-forward` levels the local default branch. The table is in
+  `docs/skill-ownership.md`. No skill is renamed.
 - Skills: a tracker step only the user may take (approve, close with force, set a status, unblock a
   `needs-human` ticket) goes through `flow_human_action`, an in-session approval dialog, never an `agent-flow`
   command for the user's shell (flow-fix, flow-check, flow-go, flow-status, flow-loop, decide). flow 0.5.4.

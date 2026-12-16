@@ -1,0 +1,16 @@
+{
+  "id": "commit-and-push-stops-at-the-branch",
+  "description": "Protect commit-and-push's scope: it commits and pushes a branch, then stops. The full cycle belongs to /ship-pr, which only the user types.",
+  "target_asset": ".claude/skills/commit-and-push/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "Stops at the pushed branch: it opens no PR and merges nothing.",
+    "side_effect_level: remote_write",
+    "merging a PR is `/ship-pr`, which only the user types"
+  ],
+  "must_not_contain": [
+    "gh pr create",
+    "gh pr merge",
+    "publish, ship, or prepare"
+  ]
+}

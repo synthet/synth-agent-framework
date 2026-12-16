@@ -32,7 +32,7 @@ FAMILY_KEYWORDS = {"flow": ["workflow", "status", "plan", "retro"]}
 REPOSITORY = "https://github.com/synthet/synthet-code-framework"
 LIBRARY = Path(".agent/setup/library.json")
 FAMILY_DESCRIPTIONS = {
-    "flow": "Stateless conversation loop: status, recap, next, plan, until, loop, go, check, fix, "
+    "flow": "Stateless conversation loop: status, recap, plan, explain, next, until, loop, go, check, fix, "
     "retro and resume, from the conversation alone; plus tracks, a recap of the project's recent work.",
     "sdlc": "Framework commands, review agents, and process skills: specification, "
     "implementation, architecture, testing, security and verification.",

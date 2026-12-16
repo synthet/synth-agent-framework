@@ -58,7 +58,7 @@ Invariants that hold for every owner:
 | Repository | Purpose | Ships | Must not ship |
 |---|---|---|---|
 | `synthet-code-framework`, marketplace `synthet-code-framework` (GitHub `synthet/synth-agent-framework`) | Reusable agent infrastructure for any project: the skill library (`.agent/setup/library.json`), the installer (`agent_setup.py`), project bootstrap, SDLC commands, review agents, safety rules and OKF docs tooling | The `flow` plugin and the family plugins built from the library; flat copies for other harnesses through the installer | Copies of skills owned elsewhere (`task-*`, `agent-flow`, mail, swarm, jev, wiki, win-gui, ssh); private or personal skills; domain skills; tracker runtime; MCP servers |
-| `flow` plugin, inside the framework | The stateless conversation loop: `status`, `next`, `plan`, `until`, `loop`, `go`, `check`, `fix`, `retro`, `resume`, `recap`, `tracks` | Those twelve skills, generated from `.claude/skills/flow-*` | Any tracker write performed by its own text (see [flow and task](#flow-and-task)); repository-specific rules |
+| `flow` plugin, inside the framework | The stateless conversation loop: `status`, `next`, `plan`, `until`, `loop`, `go`, `check`, `fix`, `retro`, `resume`, `recap`, `tracks`, `explain` | Those thirteen skills, generated from `.claude/skills/flow-*` | Any tracker write performed by its own text (see [flow and task](#flow-and-task)); repository-specific rules |
 | `synthet-agent-flow`, marketplace `synthet-agent-flow` | The agent-flow tracker: CLI, MCP server, REST and dashboard, and the ticket lifecycle in agent sessions | Plugin `task`: `agent-flow`, `next`, `work`, `complete`, `request-review`, `review`, `plan`, `loop`, `land`, `status`, `triage`, `retro`, its hooks, the reviewer and planner agents, and the agent-flow MCP server. Plugin `agent-flow-mod`: the in-session pane | Generic process skills (TDD, debugging, git), conversation-only verbs, cross-PC messaging |
 | `synthet-agent-mailbox`, marketplace `synthet-agent-mailbox` | Encrypted agent mail between paired PCs | Plugin `agent-mail`: server, monitor, inject, gate and ledger hooks, and its skill. Absorbs `cross-pc-message` and `mail-dispatch` | Shared-folder sync, SSH access, session-to-session messaging on one PC |
 | `synth-agent-ssh` | Read-only, repository-scoped access to a paired PC over SSH | A plugin bundling its MCP server with `cross-pc-ssh` (D1) | A marketplace named `synthet-code-framework` or an `agent-workflow` plugin (its current manifests are seed leftovers) |
@@ -85,8 +85,9 @@ because the same verb applies at two scopes.
 | Hand-off | To a `task` skill, when a tracker write is needed | Never calls `flow` |
 
 `flow:tracks` is the exception on scope: it recaps the current project's recent work across sessions, and
-all projects when asked. It reads git, pull requests and, where they exist, agent-flow boards. It writes nothing
-and works without a tracker. One board in detail stays with `task:status`.
+all projects when asked. It reads git, pull requests, the titles and dates of local Claude Code sessions and,
+where they exist, agent-flow boards. It writes nothing, works without a tracker and never reads a session's
+conversation, which stays with `flow:resume`. One board in detail stays with `task:status`.
 
 The dependency runs one way: `flow` may name a `task` skill to hand off to, and `task` never depends on
 `flow`. Reading a ticket's acceptance criteria (`flow:check`) counts as a read. Filing tickets from
@@ -97,6 +98,22 @@ decisions through the `decide` family, which is a framework dependency, not a tr
 Prefix names stay `flow:` and `task:`. The `chat`/`ticket` rename in the spec is withdrawn by the
 owner's decision (D2).
 
+## Delivery skills
+
+The `git` plugin's skills split on where they start and stop. Each job has one owner, so no two of them
+commit, open a PR or merge for the same request.
+
+| Skill | Starts from | Does | Stops at | Who starts it |
+|---|---|---|---|---|
+| `release-bump` | Unreleased changelog entries | Edits the version and changelog | Edited files, not committed | User or agent |
+| `commit-and-push` | Local work | Commits and pushes a branch | A pushed branch | User or agent, on the user's request |
+| `ship-pr` | Local work or an open PR | The full cycle: commit, push, PR, wait for CI, fix CI, merge, fast-forward | Merged, local default branch level; or PR open and green, waiting for review | User only |
+| `merge-pr` | An open PR that needs no fixes | Judges the evidence, local when CI can't run, and merges | Merged | User only |
+| `fast-forward` | A default branch behind its remote | Moves local default branches, in one repository or several | Local default branch level | User only |
+
+`pr-ready` (plugin `sdlc`) only checks the branch and writes the PR text. `task:land` ends a tracker session;
+it merges nothing.
+
 ## Ownership map
 
 Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) and the library on
@@ -104,7 +121,7 @@ Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) a
 
 | Owner | Plugin or tier | Skills |
 |---|---|---|
-| Framework | `flow` | flow-resume, flow-status, flow-recap, flow-tracks, flow-next, flow-plan, flow-loop, flow-go, flow-check, flow-fix, flow-retro, flow-until |
+| Framework | `flow` | flow-resume, flow-status, flow-recap, flow-tracks, flow-explain, flow-next, flow-plan, flow-loop, flow-go, flow-check, flow-fix, flow-retro, flow-until |
 | Framework | `sdlc` | agent-memory, architecture-decisions, autonomous-run-contract, backlog-queue, critical-commit-audit, elaborate-spec, eval, karpathy-guidelines, lesson-to-skill, security-review, skill-authoring, systematic-debugging, test-driven-development, threat-modeling-agentic-tools, validate-implementation, verification-before-completion; the framework commands (and their `framework-<command>` flat aliases, such as framework-constitution) and review agents (pr-ready-hygiene, critical-commit-audit), except the swarm review commands and agents listed under synthet-agent-swarm |
 | Framework | `git` | commit-and-push, commit-conventions, fast-forward, merge-pr, release-bump, ship-pr |
 | Framework | `decide` | decide, decide-classify, decide-investigate, decide-review |

@@ -1,0 +1,34 @@
+{
+  "id": "fast-forward-only-syncs",
+  "description": "Protect /fast-forward's scope: user-typed only; it moves the local default branch, fast-forward only, and never commits, pushes, opens or merges a PR. Asked for more, it points to /ship-pr. Overlapping edits, local commits and untracked files stay where they are.",
+  "target_asset": ".claude/skills/fast-forward/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "disable-model-invocation: true",
+    " Runs only when the user types /fast-forward.",
+    "side_effect_level: local_write",
+    "it never commits, pushes, opens a PR or merges one",
+    "git merge --ff-only --no-overwrite-ignore origin/<default>",
+    "don't stash, reset or merge over someone's edits.",
+    "python -I \"$FF\" plan --repo",
+    "`0 0` proves the refs match.",
+    "**Asked for more?**",
+    "typing `/ship-pr` ships it.",
+    "Permission to fast-forward a checkout is never permission to push to its default\nbranch.",
+    "Never push, reset or\n  rebase them.",
+    "- Commit, push, or open or merge a PR. That is `/ship-pr`.",
+    "- Delete a branch."
+  ],
+  "must_not_contain": [
+    "git push origin",
+    "gh pr create",
+    "gh pr merge",
+    "git commit",
+    "land mode",
+    "push --force",
+    "git reset --hard",
+    "or asks to fetch, pull",
+    "sync-upstream-fork",
+    "as a `!` command"
+  ]
+}

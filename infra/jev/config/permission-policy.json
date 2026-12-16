@@ -46,7 +46,36 @@
     "deny_read": ["~/.ssh/**", "~/.aws/**", "~/.gnupg/**", "~/.azure/**", "~/.kube/**", "~/.codex/auth.json",
                   "~/.gemini/oauth_creds.json", "~/.claude/.credentials.json", "~/.grok/auth.json", "**/.env", "**/.env.*",
                   "**/secrets.json"],
-    "allow_read_exceptions": ["**/.env.example"]
+    "allow_read_exceptions": ["**/.env.example"],
+    "claude": {
+      "drop": {
+        "ask": ["git push", "git merge", "gh pr merge", "curl"],
+        "deny_read": ["**/.env", "**/.env.*", "**/secrets.json"]
+      },
+      "add": {
+        "ask": ["git push *--delete*", "git push -d *", "git push * -d *", "git push *--mirror*", "git push *--prune*",
+                "git push +*", "git push * +*", "git -C * push *--delete*", "git -C * push -d *", "git -C * push * -d *",
+                "git -C * push *--mirror*", "git -C * push *--prune*", "git -C * push +*", "git -C * push * +*",
+                "git -C * clean", "git -C * clean *", "git -C * rebase", "git -C * rebase *", "git -C * branch -D",
+                "git -C * branch -D *", "git -C * reset --hard", "git -C * reset --hard *", "git -C * stash drop",
+                "git -C * stash drop *", "curl *-X*", "curl *--request*", "curl *-d*", "curl *--data*", "curl *--json*",
+                "curl *-F*", "curl *--form*", "curl *-T*", "curl *--upload-file*", "curl *-K*", "curl *--config*",
+                "curl *POST*", "curl *PUT*", "curl *PATCH*", "curl *DELETE*", "git diff *--output*", "git log *--output*",
+                "git show *--output*", "git stash list *--output*",
+                "git push * :**", "git push *\":**", "git push *':**", "git push *\"+*", "git push *'+*",
+                "git -C * push * :**", "git -C * push *\":**", "git -C * push *':**", "git -C * push *\"+*",
+                "git -C * push *'+*", "curl *-sd*", "curl *-sF*", "curl *-sT*", "curl *-sK*", "curl *-sSd*", "curl *-sSF*",
+                "curl *-sST*", "curl *-sSK*"],
+        "deny": ["docker exec * printenv", "docker exec * env", "git push * --force*", "git push * -f", "git push * -f *",
+                 "git -C * push *--force*", "git -C * push -f*", "git -C * push * -f", "git -C * push * -f *", "git push -f*",
+                 "git push * -f*", "git -C * push * -f*",
+                 "git push -uf*", "git push -qf*", "git push -vf*", "git push -nf*", "git push * -uf*", "git push * -qf*",
+                 "git push * -vf*", "git push * -nf*", "git -C * push -uf*", "git -C * push -qf*", "git -C * push -vf*",
+                 "git -C * push -nf*", "git -C * push * -uf*", "git -C * push * -qf*", "git -C * push * -vf*",
+                 "git -C * push * -nf*"],
+        "deny_read": ["//**/.env", "//**/.env.*", "//**/secrets.json"]
+      }
+    }
   },
   "shell_tools": ["Bash", "PowerShell", "Shell", "run_command", "run_terminal_command", "exec_command", "shell", "local_shell", "terminal"],
   "tiers": {
