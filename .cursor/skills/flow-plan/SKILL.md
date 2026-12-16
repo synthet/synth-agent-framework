@@ -17,6 +17,7 @@ it up.
 
 How this differs from neighbours:
 - `/flow-plan` writes the plan. It doesn't execute any step.
+- `/flow-explain` spells out what one step will do before it runs.
 - `/flow-next` does one step; `/flow-loop` does them all.
 - `/flow-status` reports where the work stands against the plan.
 - `task-plan` turns a feature into agent-flow tickets in a tracked project.
