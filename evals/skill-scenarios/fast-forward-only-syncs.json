@@ -8,7 +8,7 @@
     " Runs only when the user types /fast-forward.",
     "side_effect_level: local_write",
     "it never commits, pushes, opens a PR or merges one",
-    "git pull --ff-only origin <default>",
+    "git merge --ff-only --no-overwrite-ignore origin/<default>",
     "don't stash, reset or merge over someone's edits.",
     "python -I \"$FF\" plan --repo",
     "`0 0` proves the refs match.",

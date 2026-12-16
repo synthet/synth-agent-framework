@@ -4,7 +4,7 @@ description: "Bring the default branch of the current repository (or each reposi
 capability: "Sync a checkout's default branch with origin, fast-forward only. Never commits, pushes, opens or merges a pull request, and never uses force."
 side_effect_level: local_write
 approval_required: true
-requires_tools: "python 3.9+ (stdlib only) for scripts/fast_forward.py, and git; gh only for --gh, authenticated for the repository's own remote."
+requires_tools: "python 3.9+ (stdlib only) for scripts/fast_forward.py, and git; gh, authenticated for the repository's own remote, to confirm the default branch and for --gh."
 output_schema: "The harness plan table and receipt JSON, then the default branch's position before and after (ahead/behind counts and short SHAs), the final ahead/behind of 0/0, and every file left untouched with the reason."
 risk_class: medium
 disable-model-invocation: true
@@ -80,7 +80,8 @@ git fetch origin
 git rev-list --left-right --count HEAD...origin/<default>   # "<ahead> <behind>"
 ```
 
-- **Behind only (`0 N`):** `git pull --ff-only origin <default>`. Dirty tracked files are fine when the
+- **Behind only (`0 N`):** `git merge --ff-only --no-overwrite-ignore origin/<default>`; without that last flag git
+  replaces an ignored file without a warning. Dirty tracked files are fine when the
   incoming commits don't touch them. Check with `git log HEAD..origin/<default> -- <dirty paths>` first.
   If they do touch them, stop and report the overlap; don't stash, reset or merge over someone's edits.
 - **Ahead (`N 0` or `N M`):** local commits exist on the default branch. Leave them where they are and report

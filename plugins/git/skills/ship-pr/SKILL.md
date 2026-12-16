@@ -37,7 +37,7 @@ start from its local work (step 0). If that's ambiguous, stop and ask.
 
 **Option `--no-ci`** (`/git:ship-pr 27 --no-ci`): the user accepts a local gate when the repository has
 CI but it can't run, for example because Actions stopped at a spending limit. It changes only step 2b
-and applies only to the PR named in that same command. Never infer it from earlier messages, and never
+and applies only to the PR named in that same command, or to the PR that same run opens from local work. Never infer it from earlier messages, and never
 carry it to another PR or a later run.
 
 ## 0. No PR yet: start from local work
@@ -52,9 +52,11 @@ of it: leave them alone and list them in the report.
    committing or switching branches, and wait for "safe".
 3. **Decide what belongs.** Take the tracked changes the user's request covers, and the new files that
    request created. **Every other untracked file stays untracked** unless the user names it: those are often
-   notes, exports or machine config (`*.local.*`, `.env*`). List the branch's unpushed commits too, because the
-   PR will carry them. Show the files, the commits and the diff stat. If you can't tell whose a change or
-   commit is, ask. With nothing to ship, say so and stop.
+   notes, exports or machine config (`*.local.*`, `.env*`). Fetch `origin`, then list every commit in
+   `git log origin/<default>..HEAD` too, pushed or not, because the PR will carry them. Show the files, the
+   commits and the diff stat. If you can't tell whose a change or commit is, ask. With commits but
+   nothing left to commit (`git:commit-and-push` already ran), do item 4, skip item 5 and go on. With neither, say
+   so and stop.
 4. **Use a branch.** On a feature branch, stay on it. On the default branch, create one with
    `git switch --no-track -c <branch>`, named by the project's pattern. If the default branch held local
    commits, the new branch keeps them; then `git branch -f --no-track <default> origin/<default>` moves only that
@@ -63,10 +65,10 @@ of it: leave them alone and list them in the report.
    the intended files, and write a Conventional Commit. Keep the commit hooks on.
 6. **Run the checks CI will run** (step 2a's way of finding them) when they run on this PC. A failure is
    cheaper to fix before the push.
-7. **Secrets gate before the push.** Scan everything the PR would add
-   (`git diff origin/<default>...HEAD`), not only the last commit, for tokens, keys, machine paths and personal
-   identities. **A hit blocks the push.** Removing it in a later commit isn't enough, because the branch's
-   history still carries it: stop and report.
+7. **Secrets gate before the push.** Scan every commit the PR would add, not the net change:
+   `git log -p -m origin/<default>..HEAD`. Look for tokens, keys, machine paths and personal identities.
+   `git diff` isn't enough: it hides a secret that one commit adds and a later one removes, and the push still
+   publishes it. **A hit blocks the push:** stop and report.
 8. **Push and open the PR.**
 
    ```bash
@@ -74,8 +76,9 @@ of it: leave them alone and list them in the report.
    gh pr create --repo <owner>/<name> --base <default> --head <branch> --title "<subject>" --body-file <body.md>
    ```
 
-   Push without `-u`: an upstream setting writes to `.git/config`. The body says what changed and how it was
-   checked, and names the ticket (`Refs <id>`) or issue when the project tracks work.
+   If the branch is already on `origin` at this commit, skip the push. Push without `-u`: an upstream setting
+   writes to `.git/config`. After a failure, check for the commit and the PR before retrying, so neither is
+   made twice. The body says what changed and how it was checked, and names the ticket (`Refs <id>`) or issue when the project tracks work.
 
 That PR is now the one this run ships. Go on with step 1.
 
@@ -211,7 +214,9 @@ Merging is the last step. Immediately before it, re-read the PR and confirm all 
 - the head commit is the one the step 2 watch, or the step 2a or 2b local run, passed on;
 - every required check passed on that commit;
 - the PR is mergeable with no conflicts, and no review has changed;
-- no new commits arrived.
+- no new commits arrived;
+- the local branch, if there is one, has no commits beyond that head (`git log <sha>..<branch>` is empty). If it
+  does, stop and report them: someone committed after the push.
 
 **Review sign-off still applies,** also to a PR this run opened. Typing `/git:ship-pr` never stands in for a
 review. Stop before the merge when:
@@ -238,8 +243,12 @@ Use the merge method the repository's recent PRs used, and pin the commit so not
 The flag takes the **full 40-character SHA**; a short one is rejected:
 
 ```bash
-gh pr merge <number> --merge --delete-branch --match-head-commit <sha>
+gh pr merge <number> --repo <owner>/<name> --merge --delete-branch --match-head-commit <sha>
 ```
+
+Always pass `--repo`. Without it, `gh` also switches this checkout and force-deletes the local branch. With it,
+`gh` deletes only the remote branch, and step 5 handles the local side. After an error, read
+`gh pr view <number> --json state,mergeCommit` before retrying: the merge may have succeeded.
 
 ## 5. Verify and clean up
 
@@ -248,21 +257,24 @@ gh pr merge <number> --merge --delete-branch --match-head-commit <sha>
   minutes for them to start, and watch each with `gh run watch <id> --exit-status > /dev/null`. The
   run isn't finished until they have all completed. Report a failure; don't push a fix without a new
   request. With no CI there is nothing to watch; say so.
-- **Fast-forward the local default branch,** in this repository only and never by force. Fetch `origin`, then:
-  - **This checkout holds the merged branch or the default branch:** compare its uncommitted tracked and
-    untracked files with the incoming ones (`git diff --name-only HEAD origin/<default>`). With no overlap,
-    `git switch <default>` and `git merge --ff-only origin/<default>`; unrelated edits stay where they are. On
-    an overlap, leave the checkout alone and report the files.
-  - **No worktree holds the default branch,** and this checkout is on other work:
-    `git fetch origin <default>:<default>` moves only the ref, and refuses anything but a fast-forward.
-  - **Another worktree holds it:** fast-forward it there, after the session using it says it is safe.
-  - **It diverged or has local commits:** leave it and report it.
+- **Fast-forward the local default branch,** in this repository only and never by force. Fetch `origin`, then
+  take the first case that matches:
+  1. **It has local commits or diverged** (`git rev-list --left-right --count <default>...origin/<default>` starts
+     with anything but `0`): leave it and report the commits.
+  2. **Another worktree holds it** (`git worktree list`): ask the session using it. After it says it is safe, run
+     case 4's merge there. Otherwise leave it and report it.
+  3. **No worktree holds it:** `git fetch origin <default>:<default>` moves only the ref. Then, if this checkout is
+     still on the merged branch, run `git switch --no-overwrite-ignore <default>`. If it's on other work, leave it
+     there.
+  4. **This checkout holds it:** `git merge --ff-only --no-overwrite-ignore origin/<default>`.
 
-  `git rev-list --left-right --count <default>...origin/<default>` must then print `0 0`. Delete the merged local
-  branch with `git branch -d`, never `-D`. Never stash, reset or discard files to get there. For several
-  repositories, or to sort out what blocked this, the user can type `/git:fast-forward`.
-- **`gh pr merge` can fail after the merge succeeded:** it switches the local branch, and a modified tracked
-  file stops that. Read `gh pr view <number> --json state,mergeCommit` before retrying anything.
+  Unrelated edits stay where they are. Git refuses when an incoming file would overwrite an uncommitted,
+  untracked or ignored one; `--no-overwrite-ignore` matters, because without it an ignored file is replaced
+  without a warning. On a refusal, leave the files alone and report the ones git names. Never stash, reset or
+  discard to get past it. Where the branch moved, the `rev-list` command above must now print `0 0`.
+- **Delete the merged local branch** with `git branch -d`, never `-D`. Git refuses after a squash merge, or from
+  a checkout on other work: leave the branch and report it.
+- For several repositories, or to sort out what blocked the fast-forward, the user can type `/git:fast-forward`.
 - **Remove a worktree you created yourself, links first.** Removing a worktree can follow links inside
   its `node_modules` and empty the real folder they point at, including another repository. So delete each
   link itself, never recursing through it (`rm <link>`; on Windows `cmd /c rmdir "<junction>"` from PowerShell with
@@ -288,6 +300,7 @@ the command is a stop (see When to stop), not a reason to hand the command to th
 
 Not even with a yes in this run:
 
+- Pushing straight to the default branch.
 - Merging with admin rights to get past branch protection.
 - Weakening a check to pass it: skipping or deleting tests, loosening assertions, raising timeouts or
   coverage thresholds, or skipping commit hooks. A timeout may change only with evidence that the

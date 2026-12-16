@@ -235,19 +235,19 @@ Immediately before merging, re-read the PR and confirm:
 Use the merge method the repository's recent PRs used, pinned to the checked commit:
 
 ```bash
-gh pr merge <n> --merge --delete-branch --match-head-commit <sha>
+gh pr merge <n> --repo <owner>/<name> --merge --delete-branch --match-head-commit <sha>
 ```
 
-Run it from a clean checkout. `gh` switches the local branch after merging, and a modified tracked
-file (for example an `.agent-flow/tickets.jsonl` snapshot) makes that local step fail after the remote
-merge succeeded. If it fails, check `gh pr view <n> --json state,mergeCommit` before retrying anything.
+Always pass `--repo`. Without it, `gh` also switches this checkout and force-deletes the local branch, which
+loses commits made after the push. With it, `gh` deletes only the remote branch. If the command fails, check `gh pr view <n> --json state,mergeCommit` before retrying anything.
 
 ## 5. Verify and clean up
 
 - Confirm the PR shows as merged and record the merge commit. With green CI, the base branch's run on
   the merge commit is the usual follow-up. Otherwise note that the base branch's CI will also be
   blocked, or that there is none; say so rather than waiting for it.
-- Return a shared checkout to its default branch, and fast-forward it only if it's clean.
+- Leave the local checkout, branches and default branch as they are. The user can type `/fast-forward` to
+  level the default branch.
 - Remove the worktree this run created. If a step created links inside it (`node_modules` from a package
   install, junctions), delete each link itself first, never recursing through it (`rm <link>`; on Windows
   `cmd /c rmdir "<junction>"` from PowerShell with a backslash path, or `cmd //c rmdir` from Git Bash, which

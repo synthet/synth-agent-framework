@@ -10,7 +10,9 @@
     "**Never pipe or chain a check into anything that hides its exit code**",
     "If a **required** check can't be reproduced",
     "**Review sign-off still applies.**",
-    "gh pr merge <n> --merge --delete-branch --match-head-commit <sha>",
+    "gh pr merge <n> --repo <owner>/<name> --merge --delete-branch --match-head-commit <sha>",
+    "never commits, pushes or fixes anything",
+    "- Leave the local checkout, branches and default branch as they are.",
     "Merging when any CI job actually ran and failed, or while runs are still pending.",
     "**The repository has no CI.** This case holds only when **all** of these are true:",
     "don't send them to `/ship-pr`",
@@ -57,5 +59,9 @@
     "so\nan edited trigger or step can't decide what gets checked.",
     "An empty table isn't evidence for a merge."
   ],
-  "must_not_contain": []
+  "must_not_contain": [
+    "git commit",
+    "git push origin",
+    "gh pr create"
+  ]
 }
