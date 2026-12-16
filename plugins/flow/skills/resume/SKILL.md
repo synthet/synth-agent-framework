@@ -46,7 +46,7 @@ python <skill-dir>/scripts/harvest.py --days 7 --out <ignored-scratch-dir>/flow:
 
 The script reads source stores without modifying their data, uses only the Python
 standard library and redacts common secret formats. It writes two local files:
-- `digest.md`: grouped by project. For each session it shows the state, goal, last user message, the agent's last words, plan progress, files touched, a resume command and open-item candidates.
+- `digest.md`: grouped by project. For each session it shows the state, goal, last user message, the agent's last words, plan progress, files touched, a resume command and open-item candidates. `folder missing` means the session's recorded folder is gone (often a renamed checkout), so its resume command doesn't change folder: find the current checkout first.
 - `candidates.json`: the same, plus `recent_turns`, the last few exchanges of each session in fuller form. Read `recent_turns` for the thread you're resuming; that is where "where it stopped" really lives.
   Sessions sit at `data["projects"][i]["sessions"]`. Each has `id` (match it with `startswith`), `state`, `last_user`, `resume_cmd` and `recent_turns`, a list of `{role, ts, text}`.
 

@@ -72,6 +72,46 @@ def test_redaction_covers_metadata_and_resume_arguments_are_quoted():
         assert harvest.shlex.split(command) == ['codex', 'resume', session.sid]
 
 
+def _harvest_workspace(tmp_path, monkeypatch, workspace):
+    prepare(monkeypatch, tmp_path)
+    transcript = tmp_path / 'export.md'
+    transcript.write_text(
+        '# Chat export\n\n- Harness: Claude Code\n- Transcript: session-1\n'
+        f'- Workspace: {workspace}\n- Resume: claude --resume session-1\n\n'
+        '## User\n\nContinue the renderer fix.\n\n## Assistant\n\nNext steps:\n- Verify IPC.\n', encoding='utf-8')
+    out = tmp_path / 'scratch'
+    monkeypatch.setattr(sys, 'argv', ['harvest', '--sources', 'md', '--md', str(transcript), '--out', str(out), '--no-git'])
+    harvest.main()
+    payload = json.loads((out / 'candidates.json').read_text(encoding='utf-8'))
+    return payload['projects'][0]['sessions'][0], (out / 'digest.md').read_text(encoding='utf-8')
+
+
+def _resume_session_1():
+    return "claude --resume 'session-1'" if harvest.os.name == 'nt' else 'claude --resume session-1'
+
+
+def test_missing_session_folder_is_marked_and_not_entered(tmp_path, monkeypatch):
+    workspace = tmp_path / 'renamed-away'
+    session, digest = _harvest_workspace(tmp_path, monkeypatch, workspace)
+    assert session['resume_cmd'] == _resume_session_1()
+    assert session['project_missing'] is True
+    assert f'- folder missing: `{workspace}`' in digest
+    assert 'Set-Location' not in digest and '`cd ' not in digest
+
+
+def test_existing_session_folder_keeps_its_resume_command(tmp_path, monkeypatch):
+    workspace = tmp_path / 'checkout'
+    workspace.mkdir()
+    session, digest = _harvest_workspace(tmp_path, monkeypatch, workspace)
+    if harvest.os.name == 'nt':
+        expected = f"Set-Location -LiteralPath '{workspace}'; {_resume_session_1()}"
+    else:
+        expected = f'cd {harvest.shlex.quote(str(workspace))} && {_resume_session_1()}'
+    assert session['resume_cmd'] == expected
+    assert f'- resume: `{expected}`' in digest
+    assert 'folder missing' not in digest
+
+
 def _session(*turns):
     s = harvest.Session('claude-code', 'sid', 'path')
     s.turns = [harvest.Turn(role, text) for role, text in turns]
