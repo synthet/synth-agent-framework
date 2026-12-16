@@ -61,10 +61,18 @@
                 "git -C * stash drop *", "curl *-X*", "curl *--request*", "curl *-d*", "curl *--data*", "curl *--json*",
                 "curl *-F*", "curl *--form*", "curl *-T*", "curl *--upload-file*", "curl *-K*", "curl *--config*",
                 "curl *POST*", "curl *PUT*", "curl *PATCH*", "curl *DELETE*", "git diff *--output*", "git log *--output*",
-                "git show *--output*", "git stash list *--output*"],
+                "git show *--output*", "git stash list *--output*",
+                "git push * :**", "git push *\":**", "git push *':**", "git push *\"+*", "git push *'+*",
+                "git -C * push * :**", "git -C * push *\":**", "git -C * push *':**", "git -C * push *\"+*",
+                "git -C * push *'+*", "curl *-sd*", "curl *-sF*", "curl *-sT*", "curl *-sK*", "curl *-sSd*", "curl *-sSF*",
+                "curl *-sST*", "curl *-sSK*"],
         "deny": ["docker exec * printenv", "docker exec * env", "git push * --force*", "git push * -f", "git push * -f *",
                  "git -C * push *--force*", "git -C * push -f*", "git -C * push * -f", "git -C * push * -f *", "git push -f*",
-                 "git push * -f*", "git -C * push * -f*"],
+                 "git push * -f*", "git -C * push * -f*",
+                 "git push -uf*", "git push -qf*", "git push -vf*", "git push -nf*", "git push * -uf*", "git push * -qf*",
+                 "git push * -vf*", "git push * -nf*", "git -C * push -uf*", "git -C * push -qf*", "git -C * push -vf*",
+                 "git -C * push -nf*", "git -C * push * -uf*", "git -C * push * -qf*", "git -C * push * -vf*",
+                 "git -C * push * -nf*"],
         "deny_read": ["//**/.env", "//**/.env.*", "//**/secrets.json"]
       }
     }

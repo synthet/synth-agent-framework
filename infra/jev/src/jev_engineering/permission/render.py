@@ -22,13 +22,16 @@ def _native(policy: Policy) -> dict[str, list[str]]:
 
 
 def _native_claude(policy: Policy) -> dict[str, list[str]]:
-    """Shared lists adjusted by ``native.claude``: ``drop`` removes shared entries, ``add`` appends Claude-only ones."""
+    """Shared lists adjusted by ``native.claude``: ``drop`` removes shared entries, ``add`` appends Claude-only ones.
+
+    It can't touch ``allow``, and it can't drop a shared ``deny``.
+    """
     n = _native(policy)
     own = (policy.raw.get("native") or {}).get("claude") or {}
     drop, add = own.get("drop") or {}, own.get("add") or {}
-    unknown = sorted((set(drop) | set(add)) - set(n))
+    unknown = sorted((set(drop) - {"ask", "deny_read"}) | (set(add) - {"ask", "deny", "deny_read"}))
     if unknown:
-        raise ValueError(f"native.claude: unknown list(s) {unknown}")
+        raise ValueError(f"native.claude: unsupported list(s) {unknown}")
     for key, entries in drop.items():
         missing = sorted(set(entries) - set(n[key]))
         if missing:

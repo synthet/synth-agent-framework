@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -257,8 +258,46 @@ def test_claude_own_lists_leave_other_harnesses_alone(env):
         assert render(harness, env[0]) == render(harness, shared)
 
 
-@pytest.mark.parametrize("own", [{"drop": {"ask": ["git psuh"]}}, {"add": {"asks": ["git push"]}}])
-def test_claude_own_lists_reject_typos(env, own):
+def _claude_decision(rules, command):
+    """Deny, ask or allow as Claude Code matches Bash rules: ``*`` is any text, a trailing ``:*`` is a word prefix."""
+    def matches(rule):
+        if not rule.startswith("Bash("):
+            return False
+        pattern = rule[5:-1]
+        if pattern.endswith(":*"):
+            return command == pattern[:-2] or command.startswith(pattern[:-2] + " ")
+        return re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), command) is not None
+    return next((k for k in ("deny", "ask", "allow") if any(map(matches, rules[k]))), "none")
+
+
+@pytest.mark.parametrize("expected,tails", [
+    ("deny", ["--force origin x", "origin x --force", "--force-with-lease origin x", "-f origin x", "origin x -f", "-fu origin x",
+              "origin -fu x", "-uf origin x", "origin -uf x", "-qf origin x"]),
+    ("ask", ["origin :old", 'origin ":old"', "origin main :old", "--delete origin old", "-d origin old", "origin +main", 'origin "+main"',
+             "--mirror origin", "--prune origin"]),
+    ("none", ["", "origin main", "-u origin main", "--follow-tags origin main", "origin HEAD:refs/heads/x"]),
+])
+def test_claude_push_commands(env, expected, tails):
+    claude = render("claude", env[0])
+    for git in ("git", "git -C repo"):
+        for tail in tails:
+            command = f"{git} push {tail}".strip()
+            assert _claude_decision(claude, command) == expected, command
+
+
+def test_claude_curl_commands(env):
+    claude = render("claude", env[0])
+    url = "https://example.com/api"
+    for args in ("-X POST", "-XPUT", "-d a=b", "-sd a=b", "-sSd a=b", "--data-raw a=b", "--json {}", "-F a=b", "-sF a=b", "-T f",
+                 "-sT f", "--upload-file f", "-K cfg", "-sK cfg"):
+        assert _claude_decision(claude, f"curl {args} {url}") == "ask", args
+    for args in ("", "-s", "-sS", "-fsSL", "-sL -o out.txt", "-I"):
+        assert _claude_decision(claude, f"curl {args} {url}") == "none", args
+
+
+@pytest.mark.parametrize("own", [{"drop": {"ask": ["git psuh"]}}, {"add": {"asks": ["git push"]}},
+                                 {"drop": {"deny": ["git push --force"]}}, {"add": {"allow": ["git push"]}}])
+def test_claude_own_lists_reject_typos_and_loosening(env, own):
     raw = copy.deepcopy(env[0].raw)
     raw["native"]["claude"] = own
     with pytest.raises(ValueError, match="native.claude"):

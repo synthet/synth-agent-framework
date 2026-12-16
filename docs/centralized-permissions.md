@@ -66,12 +66,17 @@ Compound commands are split on `&&`, `||`, `;`, `|`, and newlines for both bash 
 
 The `native` lists are shared by every harness and written as plain prefixes. Claude Code can match patterns,
 so `native.claude` adjusts the shared lists for Claude alone: `drop` removes shared entries and `add` appends
-its own. An entry that contains `*` is used as written; any other entry is a prefix. A misspelled list or a
+its own. It can't change `allow` or drop a shared `deny`. An entry that contains `*` is used as written; any other entry is a prefix. A misspelled list or a
 `drop` entry that isn't in the shared list is an error.
 
 For example, Claude drops the plain `git push` prompt and asks only for pushes that delete or overwrite a remote
 branch. The other harnesses keep the plain prompt. Secret paths use `//**/`, which covers the whole disk in user
 settings.
+
+These are text patterns, so they cover the usual spellings, not every one. Known gaps: `-f` hidden in a longer
+flag group (`push -uqf`), `curl` data flags grouped with flags other than `s` and `sS`, and commands built at run
+time. `git merge` and `gh pr merge`, including `--admin`, don't ask. Branch protection on the server is the real
+limit.
 
 `apply` still replaces Claude's `allow`, `ask` and `deny` lists. Read the plan diff first, and add any hand-made
 rule you want to keep to `native.claude`. MCP tool rules can't be listed there, so `apply` removes them.
