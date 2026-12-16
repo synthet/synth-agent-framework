@@ -240,12 +240,16 @@ def plan_cursor_hooks(home: Path) -> FilePlan:
     except json.JSONDecodeError:
         data = {}
     hook_cmd = "uv run --project D:\\Projects\\_agent-infra\\jev python -m jev_engineering.permission hook --harness cursor"
+    data.setdefault("version", 1)  # Cursor ignores a hooks file without it
     hooks = data.setdefault("hooks", {})
     hooks["beforeShellExecution"] = [{"command": hook_cmd, "timeout": 12, "failClosed": True}]
-    hooks["beforeMCPExecution"] = [{"command": hook_cmd, "timeout": 12, "failClosed": True}]
+    # The gate reads shell events only; attached to MCP calls it would ask every time. Cursor's own rules cover those.
+    mcp = [h for h in hooks.pop("beforeMCPExecution", []) if "jev_engineering.permission hook" not in h.get("command", "")]
+    if mcp:
+        hooks["beforeMCPExecution"] = mcp
     after = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     action = "modify" if path.is_file() and before.strip() != after.strip() else ("create" if not path.is_file() else "unchanged")
-    summary = "Set beforeShellExecution and beforeMCPExecution hooks to Jev gate (failClosed=true)"
+    summary = "Set beforeShellExecution hook to Jev gate (failClosed=true)"
     return FilePlan(path, "global", "cursor", action, before, after, summary)
 
 
