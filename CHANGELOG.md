@@ -14,6 +14,10 @@ All notable changes to this framework are documented here. The format follows
   got done and its evidence, who decided what, what went wrong and what waits on them. Read-only; it recommends no
   next step and writes no tasks or tickets. flow 0.5.5.
 
+- `flow-tracks` counts a Claude Code session for every repository it worked in, not only the one it ended in, and for
+  worktrees that were since removed. One odd session file no longer stops the recap, and the digest says how many
+  scripted or untitled sessions were left out and which session folders no longer exist. flow 0.5.8.
+
 - `flow-tracks` lists the project's recent interactive Claude Code sessions (title, date, branch and linked PRs, never
   the conversation) and chats exported to the checkout's root folder. It also reads every separate clone of a
   repository, so work that exists only in a second clone is counted; before, it was dropped without notice. flow 0.5.7.
