@@ -11,7 +11,8 @@ risk_class: medium
 
 # Release bump (compiled harness)
 
-Thin bootloader. Deterministic work lives in the harness; you only decide the semver level.
+Thin bootloader. Deterministic work lives in the harness; you only decide the semver level. It edits the
+version and changelog, then stops: `git:commit-and-push` commits the bump, and `/git:ship-pr` takes it to merged.
 
 ## Invoke
 

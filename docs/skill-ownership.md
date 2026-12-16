@@ -98,6 +98,22 @@ decisions through the `decide` family, which is a framework dependency, not a tr
 Prefix names stay `flow:` and `task:`. The `chat`/`ticket` rename in the spec is withdrawn by the
 owner's decision (D2).
 
+## Delivery skills
+
+The `git` plugin's skills split on where they start and stop. Each job has one owner, so no two of them
+commit, open a PR or merge for the same request.
+
+| Skill | Starts from | Does | Stops at | Who starts it |
+|---|---|---|---|---|
+| `release-bump` | Unreleased changelog entries | Edits the version and changelog | Edited files, not committed | User or agent |
+| `commit-and-push` | Local work | Commits and pushes a branch | A pushed branch | User or agent, on the user's request |
+| `ship-pr` | Local work or an open PR | The full cycle: commit, push, PR, wait for CI, fix CI, merge, fast-forward | Merged, local default branch level; or PR open and green, waiting for review | User only |
+| `merge-pr` | An open PR that needs no fixes | Judges the evidence, local when CI can't run, and merges | Merged | User only |
+| `fast-forward` | A default branch behind its remote | Moves local default branches, in one repository or several | Local default branch level | User only |
+
+`pr-ready` (plugin `sdlc`) only checks the branch and writes the PR text. `task:land` ends a tracker session;
+it merges nothing.
+
 ## Ownership map
 
 Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) and the library on
