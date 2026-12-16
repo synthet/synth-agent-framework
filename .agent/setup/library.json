@@ -628,6 +628,15 @@
       "family": "flow"
     },
     {
+      "id": "flow-tracks",
+      "source": ".claude/skills/flow-tracks",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "flow",
+      "family": "flow"
+    },
+    {
       "id": "flow-until",
       "source": ".claude/skills/flow-until",
       "pack": "global",

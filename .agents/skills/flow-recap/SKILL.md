@@ -19,6 +19,7 @@ How this differs from neighbours:
 - `/flow-status` measures the work against the goal, updates the task list and recommends the next step.
 - `/flow-retro` draws lessons and files items.
 - `/flow-resume` recovers work from an earlier session.
+- `/flow-tracks` recaps the project's recent work across sessions, or all projects when asked.
 - Claude Code's own `/recap` prints one line. This is the fuller account, and it works in any harness.
 
 ## 1. Choose the span
