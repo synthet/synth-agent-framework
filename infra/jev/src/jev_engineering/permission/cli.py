@@ -17,14 +17,13 @@ import os
 import sys
 import time
 from collections import Counter, defaultdict
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from ..client import Backend, DecisionClient
 from .adapters import CAN_APPROVE, HARNESSES, encode, fallback, normalize
-from .gate import Operation, Verdict, audit_row, decide, enrolled_repos, policy_path
-from .grammar import MAY_MOVE, Policy, classify
+from .gate import Verdict, audit_row, decide, enrolled_repos, policy_path
+from .grammar import Policy, classify
 
 HOOK_DEADLINE_SECONDS = 8.0
 MAX_INPUT = 262_144
@@ -32,24 +31,6 @@ MAX_INPUT = 262_144
 
 def _root() -> Path:
     return Path(os.environ.get("JEV_ENGINEERING_ROOT", r"D:\Projects\_agent-infra\jev"))
-
-
-def _shell_may_have_moved(root: Path, op: Operation) -> bool:
-    """Whether an earlier command of this session may have left the workspace root. The shell keeps its folder between
-    calls and the event doesn't report it. Unknown counts as moved."""
-    from ..state_store import StateStore
-
-    if not op.session:
-        return True
-    try:
-        store = StateStore(root / "data" / "state.db")
-        try:
-            rows = store.session_permission_rows(op.harness, op.session)
-        finally:
-            store.close()
-    except Exception:  # noqa: BLE001 - no history: ask, but let hard denies through to decide()
-        return True
-    return any(r["cwd"] != op.cwd or len(r["command"]) >= 4000 or MAY_MOVE.search(r["command"]) for r in rows)
 
 
 def run_hook(harness: str, raw: str, *, root: Path | None = None, policy_file: Path | None = None,
@@ -64,15 +45,13 @@ def run_hook(harness: str, raw: str, *, root: Path | None = None, policy_file: P
         event = json.loads(raw)
     except json.JSONDecodeError:
         return fallback(harness, "invalid-json")
-    policy = op = None
+    policy = None
     try:
-        op = normalize(harness, event)
-        if op and op.extra.get("cwd_from") == "workspace_roots" and _shell_may_have_moved(root, op):
-            op = replace(op, cwd=None)
         policy = Policy.load(policy_file or policy_path())
+        op = normalize(harness, event)
         verdict = decide(op, policy, DecisionClient(backend), approve_allowed=CAN_APPROVE[harness])
     except Exception as exc:  # noqa: BLE001 - errors must fall back, never approve
-        verdict = Verdict(reason=f"gate-error:{type(exc).__name__}")  # op stays, so the session's history is complete
+        op, verdict = None, Verdict(reason=f"gate-error:{type(exc).__name__}")
     try:
         store = StateStore(root / "data" / "state.db")
         try:

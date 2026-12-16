@@ -31,11 +31,6 @@ PS_ENV = re.compile(r"^\$env:[A-Za-z_][A-Za-z0-9_]*\s*=", re.I)
 PS_ASSIGN = re.compile(r"^\$[A-Za-z_][\w:]*(?:\[[^\]]*\])?\s*[+\-]?=\s*")
 SH_ASSIGN = re.compile(r"^(?:export\s+|local\s+|declare\s+)?[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|\"[^\"]*\"|\S*)\s*$")
 NAV = re.compile(r"^(?:cd|pushd|popd|chdir|Set-Location|sl|Push-Location|Pop-Location)\b\s*(.*)$", re.I)
-# Anything that may leave a persistent shell in another folder, also inside parentheses or a script block. A .ps1 run in
-# the session moves it too. Errs towards a match: the caller then asks instead of trusting a stale folder.
-MAY_MOVE = re.compile(
-    r"(?<![\w.$/\\-])(?:cd|pushd|popd|chdir|sl|Set-Location|Push-Location|Pop-Location)(?![\w-])|\.ps1\b|"
-    r"(?:^|[;&|({\n])\s*(?:\.\s+\S|(?:source|eval|iex|Invoke-Expression)\b)", re.I)
 WRAPPERS = re.compile(r"^(?:timeout(?:\s+-\S+(?:\s+\S+)?)*\s+\d+[smhd]?|time|nice(?:\s+-n\s+-?\d+)?|nohup|env|command|exec|sudo|MSYS_NO_PATHCONV=\S+)\s+", re.I)
 CALL_OP = re.compile(r"^[&.]\s+")
 REDIRECT = re.compile(r"(?<![0-9&<>])(?:[1]?>>?|\*>)\s*(\"[^\"]+\"|'[^']+'|[^\s;|&)]+)")

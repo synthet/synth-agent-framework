@@ -49,8 +49,7 @@ All notable changes to this framework are documented here. The format follows
 
 - Permission gate in Cursor: the installer now writes the `version` that Cursor needs to load `hooks.json`, the gate takes
   the folder from `workspace_roots` when `cwd` is empty, and it no longer hooks MCP calls, which it can't judge.
-  Cursor's own rules cover those. Cursor doesn't report a changed folder, so after a command that may have changed it
-  the gate asks for the rest of that conversation, except for calls that name their own folder.
+  Cursor's own rules cover those.
 
 - `flow-loop`: a command that may raise a permission prompt runs in its own script with a short timeout, never
   bundled with read-only checks. flow 0.5.10.
