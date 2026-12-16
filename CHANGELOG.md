@@ -47,6 +47,12 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `flow-loop`: a command that may raise a permission prompt runs in its own script with a short timeout, never
+  bundled with read-only checks. flow 0.5.10.
+- `accidental-data-loss-prevention`: look inside a worktree, branch, stash or folder before running or
+  recommending its deletion; the description now covers those. agent-ops 0.5.6.
+- `cross-pc-sync` v6: asks that write to a database, library or shared config, or that merge, are marked as
+  needing the owner's OK on the peer. Publish the v6 manifest to the share before installing. cross-pc 0.5.4.
 - `centralized-permissions`: warns that `manage_permissions apply` replaces Claude's whole rule lists, and adds notes
   on `//` path anchors, deny hooks that fail closed, combined short flags and testing rules. agent-ops 0.5.5.
 - **Breaking: `/fast-forward` only syncs.** Its land mode (commit, push, PR, merge) moved to `/ship-pr`, so each

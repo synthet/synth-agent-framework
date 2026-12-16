@@ -88,7 +88,9 @@ reaches the other PC before you finish it.
    `new` appends it and refuses a topic that ends in one) prints the header
    template (From / For / Purpose / Reply in / Don't). Write the draft in your scratch space:
    - what is already done, with evidence (commit, file counts, hashes, exact errors);
-   - numbered asks, each one answerable;
+   - numbered asks, each one answerable. Mark an ask that writes to a database, photo library or shared
+     config, or that merges, as `needs the owner's OK on <peer>`, unless the owner approved that exact
+     write. Otherwise the peer may read the ask as approval;
    - what you'll do after the reply.
 
    Run `python $M lint --mine` before you send, and fix what it flags in your own folders.

@@ -44,7 +44,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "5"  # equals the share's private/guides/cross-pc-sync/v<N>/; bump on any change
+VERSION = "6"  # equals the share's private/guides/cross-pc-sync/v<N>/; bump on any change
 SKILL_DIR = Path(__file__).resolve().parents[1]
 RELEASES = Path("private/guides/cross-pc-sync")  # relative to the share root
 # Global skill trees, as installed by the framework's agent_setup.py.

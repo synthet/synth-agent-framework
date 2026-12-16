@@ -81,7 +81,10 @@ Repeat until no pending item of yours is left:
 
 1. **Pick** the next pending item of yours in dependency order and mark it `in_progress`. Only one item is
    in progress at a time; never start a second before the first is closed.
-2. **Do it.** Touch only this step's files. No drive-by formatting, renames or refactors.
+2. **Do it.** Touch only this step's files. No drive-by formatting, renames or refactors. Run a command
+   that may raise a permission prompt (a delete, a merge, a branch removal) in its own script with a short
+   timeout, never bundled with read-only checks: an unanswered prompt blocks everything after it, and a
+   timeout can leave the step half done.
 3. **Validate.** Run the success check and read the real output. A command that didn't crash hasn't
    passed.
 4. **Record.** Mark the item `completed`, with the check and its result in its description, and print one
