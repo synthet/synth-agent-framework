@@ -619,6 +619,15 @@
       "family": "flow"
     },
     {
+      "id": "flow-explain",
+      "source": ".claude/skills/flow-explain",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "flow",
+      "family": "flow"
+    },
+    {
       "id": "flow-recap",
       "source": ".claude/skills/flow-recap",
       "pack": "global",

@@ -143,6 +143,7 @@ These also ship as the Claude Code plugin `flow` (`/flow:<verb>`), generated int
 | flow-status | Status against the pinned goal, open items kept as action items, one next step | L1 | 2026-12-15 |
 | flow-recap | Tell a returning user what happened in this conversation: asked, done with evidence, decided, problems, waiting on them; read-only | L1 | 2026-12-15 |
 | flow-tracks | Recap recent work in the current project, or all projects when asked: tracks, epic progress, features in progress, landed, waiting on the user; bundled read-only collector | L1 | 2026-12-15 |
+| flow-explain | Spell out what a planned step will do before it runs: actions, effects, risks, undo, check; runs nothing | L1 | 2026-12-15 |
 | flow-next | Do exactly one next step, verify it, stop | L2 | 2026-12-10 |
 | flow-plan | Write the plan for the goal into the task list; no execution | L1 | 2026-12-10 |
 | flow-until | Print a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and plan; read-only | L1 | 2026-12-12 |

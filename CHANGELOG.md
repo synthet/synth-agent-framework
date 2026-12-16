@@ -36,6 +36,10 @@ All notable changes to this framework are documented here. The format follows
   `gh` and `agent-flow list`, reports worktrees, clones and renamed remotes of a repository once, flags tickets
   whose PR already merged, and names every source it could not read. flow 0.5.6.
 
+- `flow-explain` (`/flow:explain`): spells out what a planned step will do before it runs: the actions in order, what
+  changes and who sees it, risks and undo, the check, and what it needs from the user. It looks up the real targets,
+  runs nothing from the step, and is never an approval. flow 0.5.9.
+
 - `flow-until` (`/flow:until`): writes a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and
   plan (one end state, checks shown in the transcript, user-owned stops, a turn bound, under 4,000 characters) and
   prints it. Read-only. `VERSION` moves to 0.5.1, which every plugin manifest reads, so installed `flow` plugin

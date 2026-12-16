@@ -1,0 +1,21 @@
+{
+  "id": "flow-explain-describes-without-running-anything",
+  "description": "Protect flow-explain: it looks up what a planned step would touch, runs none of it, separates checked facts from expectations, states risks and undo, and is never an approval.",
+  "target_asset": ".claude/skills/flow-explain/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "side_effect_level: read_only",
+    "It changes nothing: no files, no task list, no tracker.",
+    "Don't expand the title from memory.",
+    "Never run part of the step to see what happens.",
+    "Keep apart what you checked and what you expect.",
+    "can't be undone",
+    "An explanation is not a go-ahead",
+    "say so before doing that part"
+  ],
+  "must_not_contain": [
+    "TaskCreate",
+    "agent-flow create",
+    "side_effect_level: local_write"
+  ]
+}

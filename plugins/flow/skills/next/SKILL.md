@@ -16,6 +16,7 @@ comes from this conversation: the task list, the latest report or the user's mes
 
 How this differs from neighbours:
 - `/flow:next` does one step and stops.
+- `/flow:explain` describes the step in detail without doing it.
 - `/flow:loop` works through every step of the plan.
 - `/flow:status` reports and recommends a step without doing it.
 - `/flow:plan` writes the plan and does nothing else.
