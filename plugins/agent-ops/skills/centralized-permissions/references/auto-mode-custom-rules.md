@@ -13,6 +13,11 @@ see until a block, or a missing block, surprises you.
 - Entries from these scopes are combined. A personal `allow` entry can still override a
   `soft_deny` entry, so the combination is not a hard boundary: hard limits belong in deterministic
   `deny` rules and hooks.
+- **A narrow `permissions.allow` rule is applied before the classifier**, which then never sees the call.
+  `Bash(gh pr:*)` also approves `gh pr merge`, and `Bash(git push *)` also approves `git push --force` unless
+  an `ask` or `deny` rule covers it. Allow the subcommands you mean, and remove old "don't ask again" rules.
+  Auto mode drops only broad rules such as `Bash(*)`. `autoMode.classifyAllShell: true` suspends shell allow
+  rules while auto mode is on.
 - Each list is evaluated on its own. A list you set **replaces** that list's defaults unless it
   contains the literal `"$defaults"`, which splices the built-in entries in at that position.
   Include it in every list you set.
@@ -98,5 +103,5 @@ An `allow` entry can override a soft block, so a loose one is a real hole.
 3. When you rewrite the section, compare old and new entries by slot name, not by position, and
    account for every non-default entry: kept, reworded, or dropped on purpose.
 
-Sources: Claude Code docs, "Configure auto mode"; `claude auto-mode critique` and
+Sources: Claude Code docs, "Configure auto mode"; "Rethinking Claude Code best practices" (claude.dev); `claude auto-mode critique` and
 `claude auto-mode defaults` output.

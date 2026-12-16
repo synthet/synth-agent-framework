@@ -56,6 +56,25 @@ is to rewrite or delete it, the way Anthropic's own rewrite replaced a blanket c
 Newer does not reliably mean less-constrained, and the harness confounds behavior more than the model
 version does — so verify the weakness still exists before acting, and flag rather than auto-delete.
 
+## Step 3 — Sort hard rules by what can enforce them
+
+A hard rule says never, always, must or don't. In an instruction file it is still a request that a model
+can miss, above all after a long session is compacted. Give each hard rule one route:
+
+| Route | Fits when | Say in the report |
+|-------|-----------|-------------------|
+| **Deny rule** | The rule names a command or file path, and getting it wrong once can't be undone | Which spellings it would miss: a shell rule matches the command text, not its effect |
+| **Hook** | Something must run at a fixed point, such as after an edit or before stopping | Which event, and what a failure does (see the `agent-ops:hook-loopback-safety` skill) |
+| **CI check** | The diff shows whether the rule was kept, whoever wrote it | Whether the check is required to merge; if not, it only informs |
+| **Judgment** | Following it needs context | Nothing to enforce: keep the sentence, with its reason, so a reader knows where it stops applying |
+
+- **Look for an existing mechanism first:** the harness settings, the permission policy, the CI workflow. If
+  the policy deliberately asks instead of denying, that is a decision, not a gap.
+- **A deny rule holds for the whole session.** If a rule counts only for one skill or subagent, say so and
+  don't route it to a deny rule.
+- **Keep one plain sentence in the instruction file** for an enforced rule. Other harnesses don't read this
+  one's settings, and Claude Code's auto-mode classifier reads `CLAUDE.md`.
+
 ## Output
 
 1. **Classification table** — every rule → pile, with its source `file:line`.
@@ -64,7 +83,9 @@ version does — so verify the weakness still exists before acting, and flag rat
    rewrite or a "keep — still needed" with the reason.
 3. **Conflict findings** — pairs of rules that collide (e.g. an always-on rule contradicting a
    command's guidance), since those cost reasoning on every request.
-4. **Recommended edits** — minimal diffs, one rule at a time. Stop here and let the maintainer pick;
+4. **Enforcement table** — every hard rule with its `file:line`, its route, the mechanism that already
+   enforces it (or "none"), and the proposed rule, hook or check.
+5. **Recommended edits** — minimal diffs, one rule at a time. Stop here and let the maintainer pick;
    do not rewrite instruction files in this step.
 
 ## Done when
@@ -72,6 +93,7 @@ version does — so verify the weakness still exists before acting, and flag rat
 - Every rule in the target files lands in exactly one pile with a `file:line` anchor.
 - Every pile-3 rule has a keep/rewrite/delete verdict with a stated reason, never "out of date"
   unqualified.
+- Every hard rule has one route, and each proposed deny rule names the spellings it would miss.
 - No per-model instruction file was proposed.
 - Recommended edits are minimal and were shown for approval, not applied.
 
@@ -80,7 +102,8 @@ version does — so verify the weakness still exists before acting, and flag rat
 - Do not relax a pile-2 safety or ask-first rule on the grounds that the model is now better.
 - Do not delete a pile-3 rule without checking the weakness still reproduces — read the flagged line
   before concluding it is dead.
+- Do not add deny rules, hooks or CI checks from this command; permission changes need the owner's go-ahead.
 - Do not touch generated mirrors (`.cursor/`, `.agents/`) — those regenerate from `.claude/`.
 
 Sources: "The new rules of context engineering for Claude 5 generation models" — Thariq Shihipar,
-Anthropic (2026-07-24).
+Anthropic (2026-07-24); "Rethinking Claude Code best practices" — Lydia Hallie, claude.dev (2026-12-16).

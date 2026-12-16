@@ -29,10 +29,12 @@ recommend a single `/plan` instead of producing a subtask list.
    - **Title** — Short action phrase ("Add X", "Migrate Y", "Expose Z endpoint")
    - **Done means** — One-line completion criterion
    - **Size** — S (< 2h), M (half-day), L (full day)
+   - **Files** — Paths it will edit
    - **Depends on** — Other subtask titles that must complete first (empty = independent)
 
 2. **Dependency graph** — Visual or bulleted map of which subtasks block which.
-   Call out explicitly which subtasks are **independent** (can run in parallel).
+   Call out explicitly which subtasks are **independent** (can run in parallel). Two subtasks that edit
+   the same file are not independent, even with no logical dependency: order them or merge them.
 
 3. **Parallel execution note** — For each independent cluster:
    > "Subtasks A, B, C are independent. Run as separate branches simultaneously using
@@ -49,6 +51,7 @@ recommend a single `/plan` instead of producing a subtask list.
 
 - Each subtask can be passed to `/plan` without the planner needing to know about any other subtask.
 - The dependency graph has no hidden chains (all blockers are explicit).
+- No two subtasks marked independent edit the same file.
 - Every subtask has a test boundary that validates it independently.
 - The reducer is written down and names an integration check.
 

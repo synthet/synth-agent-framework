@@ -47,6 +47,14 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- Seeded `.claude/settings.json` denies force pushes, and reading or editing `.env`, `.env.*` (except
+  `.env.example`) and `secrets.json`. `settings.write.example.json` has the same deny rules and lists the `gh pr`
+  subcommands it allows, so it no longer approves `gh pr merge` or `gh pr close`.
+- `/audit-instructions` sorts hard rules into deny rule, hook, CI check or judgment. `/decompose` keeps parallel
+  subtasks off the same files. `/pr-ready` reports decisions made and how to revert. `test-driven-development` adds
+  differential and property tests. sdlc 0.5.3.
+- `hook-loopback-safety`: Claude Code `Stop` hook exit codes. `centralized-permissions`: a narrow allow rule is
+  applied before the auto-mode classifier. agent-ops 0.5.7.
 - Permission gate in Cursor: the installer now writes the `version` that Cursor needs to load `hooks.json`, the gate takes
   the folder from `workspace_roots` when `cwd` is empty, and it no longer hooks MCP calls, which it can't judge.
   Cursor's own rules cover those.
