@@ -47,6 +47,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `/mine` compares candidates with the current default branch instead of the checkout, and names the search behind every
+  "not found". sdlc 0.5.5.
 - Skills that stop for the user ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) and then run
   the step themselves. The changed skills no longer hand over a command or ask for a typed "merge", except
   `remote-build` for an install that would end its own session. Waits for CI and jobs use a
