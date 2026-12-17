@@ -1,11 +1,11 @@
 ---
 name: retro
-description: "Use when the user types /flow:retro, asks for a retro of this conversation (open questions, gaps, missing items, action items), or asks for a retrospective, a consolidated plan, or 'lessons learnt, action items, tasks and open questions' across several sessions, PCs or exported transcripts. A bare /flow:retro reviews this conversation and files nothing until the user picks items. Named sessions, exports or 'since the last retro' consolidate them into one evidence-backed retro note: wins, lessons, action items, tasks already tracked, open questions and risks. Dedupes against the trackers, routes each item to one destination, ingests the note into the local wiki, then files backlog tickets and `[you]` task items automatically and asks once before filing issues, skill edits, memory or peer notes (`--propose-only` asks for everything). Not for one conversation's skill edits (/sdlc:lesson-to-skill), one goal's status (/flow:status) or scoring one task (/sdlc:eval)."
-capability: "List this conversation's open questions, gaps and action items and file only what the user picks; or consolidate several sessions into one routed, deduplicated retro note and file backlog tickets and [you] task items automatically and ask once before filing issues, skill edits, memory or peer notes."
+description: "Use when the user types /flow:retro, asks for a retro of this conversation (open questions, gaps, missing items, action items), or asks for a retrospective, a consolidated plan, or 'lessons learnt, action items, tasks and open questions' across several sessions, PCs or exported transcripts. A bare /flow:retro reviews this conversation, including conflicts and ambiguities, proposes resolutions, and files nothing until the user picks items. Named sessions, exports or 'since the last retro' consolidate them into one evidence-backed retro note: wins, lessons, action items, tasks already tracked, open questions and risks. Dedupes against the trackers, routes each item to one destination, ingests the note into the local wiki, then files backlog tickets and `[you]` task items automatically and asks once before filing issues, skill edits, memory or peer notes (`--propose-only` asks for everything). Not for one conversation's skill edits (/sdlc:lesson-to-skill), one goal's status (/flow:status) or scoring one task (/sdlc:eval)."
+capability: "List this conversation's open questions, gaps, conflicts, ambiguities and action items with a proposed resolution for each, and file only what the user picks; or consolidate several sessions into one routed, deduplicated retro note and file backlog tickets and [you] task items automatically and ask once before filing issues, skill edits, memory or peer notes."
 side_effect_level: remote_write
 approval_required: false
 requires_tools: "Read/Grep over session notes; agent-flow list/show/create; gh issue list/pr list/issue create; llmwiki ingest/validate/render; the harness task list."
-output_schema: "Retro note (Sources, Wins, Lessons learnt, Action items table, Tasks already tracked, Open questions and decisions, Risks, Dropped), its wiki source id, a per-route count table, the ids it filed automatically, and one question for the issue, skill, memory and peer items (with --propose-only, for every item)."
+output_schema: "In this-conversation mode, a table (id, kind, item, evidence, proposed resolution, route) and one question. Otherwise a retro note (Sources, Wins, Lessons learnt, Action items table with a resolution column, Conflicts and ambiguities, Tasks already tracked, Open questions and decisions, Risks, Dropped), its wiki source id, a per-route count table, the ids it filed automatically, and one question for the issue, skill, memory and peer items (with --propose-only, for every item)."
 risk_class: medium
 ---
 
@@ -27,8 +27,14 @@ How this differs from neighbours:
 **This conversation (the default).** A bare `/flow:retro`, or a retro the user asks for about this
 conversation, reviews this conversation alone. Read it from start to end and list what is still open:
 questions nobody answered, gaps between what was asked and what was done, items mentioned and never done,
-unverified claims, and action items. Dedupe and route each one as in steps 3 and 4, then show the list and
-ask **once** which items to file. File only those; write and ingest a retro note only if the user asks.
+unverified claims, conflicts, ambiguities and action items. Dedupe, plan a resolution for and route each one
+as in steps 3 to 5, then show one table and ask **once** which items to file or act on:
+
+| id | kind | item | evidence | proposed resolution | route |
+|---|---|---|---|---|---|
+| R1 | conflict | … | both sides, cited | which side wins and why, or "owner decides" | owner |
+
+File only the picked items; write and ingest a retro note only if the user asks.
 
 **Several sessions.** When the user names sessions or exports, or asks for everything since the last retro,
 use:
@@ -56,6 +62,8 @@ From each source, list:
 | Action item | Concrete, ownable work: fix, follow-up, cleanup, install, doc change |
 | Open question | A decision someone still has to make; name who decides |
 | Risk | Something that can break or drift if nobody acts |
+| Conflict | Two things that can't both hold: two user instructions, an instruction against a rule or CLAUDE.md, a plan against what was done, two agents' or peers' claims, docs against observed behaviour. Cite both sides |
+| Ambiguity | A request or decision with more than one reasonable reading, where acting on the wrong one wastes work. Name the readings |
 
 Every item cites evidence: the source note and section, a commit SHA, a PR, a ticket id or an error. No
 evidence, no item. Keep observed results (command output, merged PRs) apart from what an assistant only
@@ -75,7 +83,19 @@ claimed or proposed, and label claims as claims.
   `superseded` or `unverified`. A report, note or "needs you" row alone never makes an item open; session
   reports go stale within hours. Cheap checks only (a PR's state, a process, a health endpoint, a ticket).
 
-## 4. Route each item to exactly one destination
+## 4. Plan resolutions
+
+Give every open item a proposed resolution before routing it:
+- **Every item:** the concrete next action and the check that shows it is done.
+- **Conflict:** which side wins and why. The latest explicit user instruction beats earlier ones, a
+  deterministic check (a test, a file, a count) beats a claim, and a safety rule beats convenience. When none
+  of these settles it, write "owner decides" and list the options.
+- **Ambiguity:** the recommended reading, plus the one question that would settle it.
+
+The retro plans and executes nothing. Collect every choice into one consolidated question for the user, who can
+hand it to `/decide:resolve`.
+
+## 5. Route each item to exactly one destination
 
 | Route | When |
 |---|---|
@@ -90,7 +110,7 @@ claimed or proposed, and label claims as claims.
 
 Give each action item an owner (this PC, a named peer, or the owner) and a priority `p0`..`p3`.
 
-## 5. Write the retro note
+## 6. Write the retro note
 
 Write `notes/_local/retros/<YYYY-MM-DD>-<topic>.md` under the wiki root. It must stay out of git: check with
 `git check-ignore --no-index` in the wiki checkout before writing. Never overwrite an earlier retro; add a
@@ -100,18 +120,21 @@ OKF frontmatter (`type: Retro`, title, description, tags, timestamp), then these
 1. **Sources**: the scope from step 1.
 2. **Wins**.
 3. **Lessons learnt**: lesson, evidence, route.
-4. **Action items**: table with id (`R1`..`Rn`), item, evidence, route, owner, priority, status (`proposed`).
-5. **Tasks already tracked**: id, title, state.
-6. **Open questions and decisions**: question, options, who decides, recommendation if any.
-7. **Risks**.
-8. **Dropped**: item and reason.
+4. **Action items**: table with id (`R1`..`Rn`), item, evidence, resolution, route, owner, priority, status
+   (`proposed`).
+5. **Conflicts and ambiguities**: id, kind, both sides or the readings with evidence, proposed resolution, who
+   decides.
+6. **Tasks already tracked**: id, title, state.
+7. **Open questions and decisions**: question, options, who decides, recommendation if any.
+8. **Risks**.
+9. **Dropped**: item and reason.
 
 Sanitize it the way `/knowledge:archive-session-transcripts` does: no credentials, keys, fingerprints, IP addresses,
 email addresses or home paths. Then ingest it with `llmwiki --mode agent ingest <note> --json`. Check that
 the returned digest equals the note's SHA-256, then run `validate` (0 errors) and `render`. That skill's
 `references/wiki-ingestion.md` has the exact checks.
 
-## 6. File
+## 7. File
 
 Filing is split by how far an item reaches:
 
@@ -147,7 +170,7 @@ anything but `open`.
 Write each created id back into the note's status column and re-ingest the note. `/flow:retro` never claims,
 implements, merges, deploys or deletes anything, and never changes setup or permissions.
 
-## 7. Report
+## 8. Report
 
 ```markdown
 **Retro:** <note path>, wiki source <id>

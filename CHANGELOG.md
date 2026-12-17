@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `flow-retro` also lists conflicts (both sides cited) and ambiguities (each reading named), and proposes a resolution
+  for every open item before it asks once what to file. The retro note gains a conflicts section and a resolution
+  column. flow 0.6.3.
 - Permission policy: `native.claude` gives Claude Code its own `ask`, `deny` and `deny_read` entries on top of the shared
   lists, so narrow push and `curl` prompts, `git -C` rules and `//**/` secret paths survive `manage_permissions apply`.
   Rules for the other harnesses are unchanged. Claude Code no longer asks before `gh pr create`.
@@ -49,8 +52,12 @@ All notable changes to this framework are documented here. The format follows
 
 - Lessons from a retro on 2026-12-16. `verification-before-completion`: a setting that needs a restart is done only
   after a check of the live state, and a lost command result is unknown until you read what it changed. The flow
-  interaction rules: a question about an install or update names the version it will really install. flow 0.6.3,
+  interaction rules: a question about an install or update names the version it will really install. flow 0.6.5,
   sdlc 0.5.6.
+- `flow-until` asks for end states the run can reach and keep ("review or done") and for checks the available tools can
+  satisfy, and says the goal is met once every remaining item names its owner or blocker. `decide` treats a relayed
+  owner decision as a claim until its source is checked, and never marks a criterion Verified on a Jev pick or an
+  agent's decision. flow 0.6.4, decide 0.5.5.
 - `flow-loop` shows the whole diff in the chat, in parts when it's long, and waits for a yes before a push when the
   user asked to see it first. A summary, a file list or a command to run no longer counts. flow 0.6.2.
 - Skills that stop for the user ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) and then run
