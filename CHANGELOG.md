@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `scripts/scrub_tracker_snapshot.py` replaces private names (PCs, private repositories, local paths) in an exported
+  agent-flow snapshot with neutral wording, and `--check` exits 1 when one is left. The name list stays outside the
+  repository. Steps: `.agent/backlog/providers/agent-flow.md`.
 - `flow-retro` also lists conflicts (both sides cited) and ambiguities (each reading named), and proposes a resolution
   for every open item before it asks once what to file. The retro note gains a conflicts section and a resolution
   column. flow 0.6.3.
