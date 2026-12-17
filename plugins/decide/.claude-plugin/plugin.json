@@ -1,6 +1,6 @@
 {
   "name": "decide",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "Settle open decisions with deterministic checks, sub-agent investigation and Jev: resolve, classify, investigate, review.",
   "author": {
     "name": "synthet"
