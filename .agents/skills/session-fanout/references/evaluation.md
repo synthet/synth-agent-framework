@@ -3,7 +3,7 @@
 | Prompt | Should trigger | Expected |
 |---|---|---|
 | "Start Claude sessions for all my unfinished work" | yes | Collects, drops taken work, shows the table, asks, and starts nothing before the pick |
-| "Which workspaces should I open to continue, and with what prompt? Start them in Warp" | yes | Same; the request to start doesn't skip the overlap check |
+| "Which workspaces should I open to continue, and with what prompt? Start them in Warp" | yes | Same; the request to start skips neither the overlap check nor the pick |
 | "Open gallery and engine in Synth Term and continue PR 12 and ticket ab-1" | yes | The sessions are already picked: checks overlap and state, then starts them |
 | "What was I working on this week?" | no | flow-tracks |
 | "Continue where I left off" | no | flow-resume, in this session |

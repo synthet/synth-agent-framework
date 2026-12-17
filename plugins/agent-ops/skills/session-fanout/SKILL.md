@@ -1,8 +1,8 @@
 ---
 name: session-fanout
 description: "Use when the user wants several Claude Code sessions started at once to continue unfinished work, one per project: 'fan out sessions', 'start sessions for everything unfinished', 'which workspaces should I open and with what prompt', 'open my projects in Warp / Synth Term and continue', 'spin up Claude in each repo'. Finds unfinished work in old sessions, tickets, pull requests and checkouts, drops what another session or PC already has, lets the user pick, writes a prompt per session and opens them as named, grouped tabs from one Synth Term (Warp fork) layout. Not for a recap only (flow:tracks), resuming one thread here (flow:resume), messaging a running session (session-messages), or subagents inside this session."
-capability: "Turns unfinished work across projects into a user-approved set of new Claude Code sessions: overlap checks against live sessions, trackers and paired PCs, one self-contained prompt file each, a checked Synth Term layout with named tab groups, and a verified start."
-side_effect_level: local_write
+capability: "Turns unfinished work across projects into a user-approved set of new Claude Code sessions: overlap checks against live sessions, trackers and paired PCs, one self-contained prompt file each, a checked Synth Term layout with named tab groups, and a verified start. Posts the table to paired PCs when there are any."
+side_effect_level: remote_write
 approval_required: true
 requires_tools: "Python 3.9+ (scripts/fanout.py), Claude Code with ListAgents, Synth Term with its warposs:// link handler, PowerShell 7 on Windows. Optional: cross-pc:sync and agent-mail when PCs are paired, win-gui-mcp for looking at tabs."
 output_schema: "The proposed table, then per session: name, group, folder, goal, state (working, waiting for what, or failed) and prompt file; what was left out and why; what waits for the user."
@@ -35,15 +35,17 @@ Leave out, and say why:
 
 ## 3. Propose, and let the user pick
 
-Show one table: session name, group, folder, goal, why now, and what it will ask the user. Use one session per
+Show one table: session name, group, folder, goal, its ticket and pull request numbers, why now, and what it will ask. Use one session per
 repository, because two sessions in one checkout overwrite each other. Group tabs by theme, for example `Photo` and
 `Agent tools`. Suggest at most six, fewer when `check` shows little free memory. Then ask in the question dialog which to start.
 
-**Start nothing before the user picks.** If the user already named the sessions, or asked you to choose and start them,
-that is the pick.
+**Start nothing before the user picks.** Only sessions the user named count as already picked. A request to start
+"everything unfinished", or to choose for them, still needs the table and the question.
 
-With paired PCs, post the table to the peers **before** you start, and read their threads once more just before opening.
-If a peer has the same item, ask the user which PC takes it.
+With paired PCs, post the table to the peers **when you show it to the user**, with the ticket and pull request numbers:
+two PCs often do this at the same time. Read their threads again after the pick. If a peer's table has the same item,
+hold that one and ask the user which PC takes it. If the user had already picked, still post, then wait a minute or two
+before that last read.
 
 ## 4. Write the prompts
 
@@ -72,20 +74,23 @@ Write a plan file beside the prompts:
 ```bash
 python <skill-dir>/scripts/fanout.py check plan.json    # refuses bad plans, warns about untrusted folders, shows free memory
 python <skill-dir>/scripts/fanout.py write plan.json    # writes the layout file, prints its link
-python <skill-dir>/scripts/fanout.py open monday        # starts the sessions in a new window
+python <skill-dir>/scripts/fanout.py open monday        # checks again, then starts the sessions in a new window
 ```
+
+A checkout where a session already runs is refused. Stop and ask: only when the user wants a second session there, add
+`"allow_live": true` to that session in the plan.
 
 Don't type into tabs when the layout works: keys go to whatever has focus. When the link can't be used, read
 [references/synth-term.md](references/synth-term.md) for the fallback and the known traps.
 
 ## 6. Verify, then clean up
 
-1. After about 15 seconds, run `fanout.py status` or call `ListAgents`. Every session must be there under its name. A link
-   that matches no layout opens nothing and shows no error, so count them. Check that each session's first message is
-   the whole prompt.
-2. A missing session usually waits at the folder trust question. Tell the user. **Never answer trust, permission or
+1. After about 15 seconds, run `fanout.py verify monday`. It checks that every session runs and that its first message is
+   the whole prompt. A link that matches no layout opens nothing and shows no error, so don't skip this.
+2. A missing session usually waits at the folder trust question. Tell the user. Don't open the layout again: to retry one
+   session, write a new plan with only that one. **Never answer trust, permission or
    other questions in a tab, and never change the trust setting:** it also turns on that folder's pre-approved permissions.
-3. For each waiting session, say what it waits for; `status` shows it. Waiting isn't working.
+3. For each waiting session, say what it waits for; `verify` and `status` show it. Waiting isn't working.
 4. Run `fanout.py clean monday`, so old prompts can't be started again by accident. Keep the prompt files.
 
 ## 7. Report

@@ -27,6 +27,13 @@ Use this only when the layout link fails, and only with the user's agreement. Th
    run. The window title alone isn't proof: the active tab can change after you read it.
 5. If the text landed elsewhere, don't submit it. Clear it, and stop if it happens again.
 
+## Group tabs that are already open
+
+Only when the user asks for it. Right-click a tab, choose "New group with tab", then drag the other tabs onto the group.
+Right-click the group's name for "Rename" and the colours. The new name is saved with Enter; a click elsewhere drops it.
+Make your own tab the active one before you type, so that a stray key can't answer another session's question. The menus
+also hold "Close all tabs in group", so take a screenshot before each click.
+
 ## Traps
 
 - **One process holds every window.** If the app crashes, every session in it ends. The crashes seen here came from
@@ -35,6 +42,10 @@ Use this only when the layout link fails, and only with the user's agreement. Th
   `list_windows` by the title of its first tab.
 - **Screenshots** from some win-gui-mcp builds are base64 text inside the result. Save them to a PNG and open that.
   Never print the raw result.
+- **Clicking from a screenshot:** add the window's `origin` to the point, after dividing by `scale`. A click without it lands
+  somewhere else in the window. If the pointer moved since your last click, the user is working there: stop.
+- **Closed tabs live on:** closing a tab or window keeps its sessions running for the "undo close" time, 60 seconds by
+  default. `status` still lists them until then.
 - **Trust:** a renamed or new folder asks for trust again, with "No, exit" selected. `fanout.py check` warns about it.
 - **Renaming a tab** changes only its label. The session's own name comes from `claude -n`.
 - **Prompt text:** with PowerShell 7, line breaks, quotes, `$`, `%` and non-English letters arrived unchanged. The prompt is
