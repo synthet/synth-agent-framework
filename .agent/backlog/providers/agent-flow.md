@@ -63,6 +63,22 @@ agent-flow import-tasks specs/<feature>/tasks.md --spec specs/<feature>/spec.md
 Spec Kit `tasks.md` and OpenSpec `openspec/changes/<name>/` folders are detected automatically.
 From then on the tracker owns status. The checkboxes in `tasks.md` become a derived view.
 
+## Publishing the snapshot from a public repository
+
+Tickets pick up machine names, private repository names and local paths. agent-flow can't edit notes, evidence, actor
+ids or branch names, so clean the exported copy, not the database. Do this for every snapshot commit:
+
+```bash
+agent-flow export                                    # in a worktree, add --out <worktree>/.agent-flow/tickets.jsonl
+python scripts/scrub_tracker_snapshot.py             # replaces each private name with neutral wording
+python scripts/scrub_tracker_snapshot.py --check     # exits 1 if one is left
+agent-flow check-snapshot
+```
+
+The names are read from `~/.config/private-names.json` (or `$TRACKER_PRIVATE_NAMES`, or `--names <file>`), a JSON object
+such as `{"my-laptop": "the main PC", "my-server": "peer A"}`. Keep that file out of every repository. The check fails
+without it, so CI can't run it. The next tracker change exports the original names again: never commit a raw export.
+
 ## Provider-specific notes
 
 - **IDs** look like `af-k3x9q` (hash-style, so they merge cleanly). The prefix is configurable.
