@@ -10,7 +10,11 @@
     "**Any check that built, linted or tested the",
     "**Do the one infrastructure rerun first.**",
     "**Gate locally on a clean checkout of the head commit,**",
-    "**Branch protection still wins.**",
+    "**Rulesets and branch protection still win.**",
+    "repos/<owner>/<repo>/rules/branches/<base>",
+    "a 404 \"Branch not protected\" means only that there is no classic protection",
+    "If a required check (step 1) still hasn't passed on the head commit, stop and report",
+    "**Rulesets and branch protection still apply.** If either requires a check (step 1)",
     "the merge was made without CI on the user's"
   ],
   "must_not_contain": [

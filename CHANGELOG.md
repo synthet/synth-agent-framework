@@ -53,6 +53,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `/merge-pr` and `/ship-pr` read the required checks from rulesets as well as classic branch protection, and no longer
+  take a 404 from the classic endpoint to mean that nothing is required. The local gates of `/ship-pr` stop when a
+  required check can't report. git 0.5.6.
 - Lessons from a retro on 2026-12-16. `verification-before-completion`: a setting that needs a restart is done only
   after a check of the live state, and a lost command result is unknown until you read what it changed. The flow
   interaction rules: a question about an install or update names the version it will really install. flow 0.6.5,

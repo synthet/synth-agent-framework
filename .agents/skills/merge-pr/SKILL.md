@@ -45,9 +45,20 @@ and `gh repo view --json visibility,nameWithOwner`.
 - Stop and report if it isn't the user's PR, is a draft, has changes requested, conflicts with its
   base, or another session is working on its branch (`ListAgents`). A PR based on another open PR waits
   for that one.
-- **Stop on `mergeStateStatus` `BLOCKED`.** Branch protection is holding the merge (a required check,
-  review or rule). Read the required checks from it with `gh api repos/<owner>/<repo>/branches/<base>/protection`
-  where the token allows; they are the "required" checks in step 3.
+- **Stop on `mergeStateStatus` `BLOCKED`.** A ruleset or branch protection is holding the merge (a required check,
+  review or rule).
+- **Read the required checks from both places** they can be set. They are the "required" checks in step 3.
+
+  ```bash
+  gh api --paginate repos/<owner>/<repo>/rules/branches/<base>   # rulesets: contexts in the required_status_checks rules
+  gh api repos/<owner>/<repo>/branches/<base>/protection         # classic branch protection
+  ```
+
+  From the second call, a 404 "Branch not protected" means only that there is no classic protection: a ruleset
+  can still require checks. A 403 or a 404 "Not Found" means the token can't read it. Then
+  `gh api repos/<owner>/<repo>/branches/<base> --jq .protection.required_status_checks` usually still lists the
+  classic checks. If a source stays unreadable, say so in the report; never read it as "nothing required".
+
 - **Review sign-off still applies.** If the project tracks work (an `.agent-flow/` folder) and the PR
   body says `Refs <ticket>`, that ticket must be approved (`done`) by a reviewer other than its author.
   If it's still in review, stop; this skill never stands in for a review.
@@ -63,7 +74,7 @@ list the workflows on that commit: `git ls-tree -r --name-only <sha> -- .github/
 and `gh api repos/<owner>/<repo>/commits/<sha>/status` list third-party check runs and commit statuses
 that `gh run list` can't see. Any failing or pending entry that isn't one of the Actions jobs listed
 above stops the run. If those APIs return 403, say in the report that checks outside Actions could not
-be seen, and stop if branch protection or recent base commits show that such checks exist. Judge the
+be seen, and stop if the required checks (step 1) or recent base commits show that such checks exist. Judge the
 status API by its `statuses` entries, not its combined `state`: with no entries it reads `pending`, which
 means nothing reports a status, not that a check is pending.
 

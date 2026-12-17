@@ -94,6 +94,18 @@ linked issues, then `gh repo view` for visibility.
 - Already merged: report it and stop.
 - Stop and report if it isn't the user's PR, is a draft, has changes requested, or another session is
   working on its branch (`ListAgents`). A PR based on another open PR waits for that one.
+- **Read the required checks from both places** they can be set. They are the "required" checks in the steps below.
+
+  ```bash
+  gh api --paginate repos/<owner>/<repo>/rules/branches/<base>   # rulesets: contexts in the required_status_checks rules
+  gh api repos/<owner>/<repo>/branches/<base>/protection         # classic branch protection
+  ```
+
+  From the second call, a 404 "Branch not protected" means only that there is no classic protection: a ruleset
+  can still require checks. A 403 or a 404 "Not Found" means the token can't read it. Then
+  `gh api repos/<owner>/<repo>/branches/<base> --jq .protection.required_status_checks` usually still lists the
+  classic checks. If a source stays unreadable, say so in the report; never read it as "nothing required".
+
 - Check out the PR's branch without disturbing uncommitted work in a shared checkout. If that isn't
   possible, use a temporary worktree.
 
@@ -122,7 +134,7 @@ and passed,** even when the checks already look green. A new commit on the PR re
    - **An empty conclusion is not a pass.** A check with no result is still running.
    - **No checks at all is not green.** Find out which of these it is:
      - **CI exists but didn't run.** The base or head branch has workflow files, recent base commits
-       have check runs or commit statuses, or branch protection requires checks. Stop and report:
+       have check runs or commit statuses, or a check is required (step 1). Stop and report:
        the workflow may skip these paths, or be disabled or broken. With `--no-ci`, go to step 2b.
        If `gh api repos/<owner>/<repo>/actions/runs` reports `total_count` 0 while Actions is enabled
        and the workflows are active, the repository has never registered a run (seen in a repo whose
@@ -152,8 +164,8 @@ Typing `/git:ship-pr` on such a repo accepts that gate.
    its virtualenv, unless the PR changes dependency files; then install the documented way.
 3. **Every command must exit 0.** A failure goes through step 3 like a CI failure, with the local
    command in place of the workflow's. A new commit means a new run.
-4. **Branch protection still applies.** If `gh pr view` shows `mergeStateStatus` `BLOCKED`, stop and
-   report: the repository requires something this run can't provide.
+4. **Rulesets and branch protection still apply.** If either requires a check (step 1), or `gh pr view` shows
+   `mergeStateStatus` `BLOCKED`, stop and report: a local run can't report a required check to GitHub.
 
 ## 2b. `--no-ci`: CI exists but can't run
 
@@ -170,14 +182,15 @@ proof that no check ran the PR's code and failed.
    A workflow skipped by its path filter didn't apply. **Any check that built, linted or tested the
    code and failed disqualifies `--no-ci`:** go to step 3 as usual.
 2. **Do the one infrastructure rerun first.** If the checks then pass, continue from step 2 without
-   the option.
+   the option. If a required check (step 1) still hasn't passed on the head commit, stop and report: a local run
+   can't report that check to GitHub.
 3. **Gate locally on a clean checkout of the head commit,** as in step 2a: a temporary worktree, every
    command exits 0. Run what the skipped workflows would have run for this PR's paths, taken from the
    workflow files. When no workflow covers the changed files (docs, tracker files), the gate is the
    review in item 4 plus parsing or loading each changed file.
 4. **Review the diff yourself:** it holds only the files the PR is meant to change, the added lines
    have no machine paths, identities or credentials, and it merges cleanly onto the base branch.
-5. **Branch protection still wins.** `mergeStateStatus` `BLOCKED` stops the run; never merge with
+5. **Rulesets and branch protection still win.** `mergeStateStatus` `BLOCKED` stops the run; never merge with
    admin rights.
 
 ## 3. Fix
