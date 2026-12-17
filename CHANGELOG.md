@@ -50,6 +50,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `flow-until` asks for end states the run can reach and keep ("review or done") and for checks the available tools can
+  satisfy, and says the goal is met once every remaining item names its owner or blocker. `decide` treats a relayed
+  owner decision as a claim until its source is checked, and never marks a criterion Verified on a Jev pick or an
+  agent's decision. flow 0.6.4, decide 0.5.5.
 - `flow-loop` shows the whole diff in the chat, in parts when it's long, and waits for a yes before a push when the
   user asked to see it first. A summary, a file list or a command to run no longer counts. flow 0.6.2.
 - Skills that stop for the user ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) and then run
