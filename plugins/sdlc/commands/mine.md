@@ -57,9 +57,10 @@ Before proposing anything, read [`.agent/SKILL_INVENTORY.md`](../../.agent/SKILL
 [`.claude/commands/`](.), [`.claude/rules/`](../rules/), and
 [`docs/agent-asset-inventory.md`](../../docs/agent-asset-inventory.md).
 
-Compare with the current default branch, not with whatever the checkout holds. Run `git fetch origin`, then
-`git rev-list --count HEAD..origin/<default>`. If the count isn't 0, read these files with
-`git show origin/<default>:<path>` and search with `git grep <term> origin/<default>`. If the fetch fails, say so
+Compare with the current default branch (`<default>` below, usually `main`), not with whatever the checkout holds.
+Run `git fetch origin`, then `git rev-list --count HEAD..origin/<default>`. If the count isn't 0, read these files
+with `git show origin/<default>:<path>` and search with `git grep <term> origin/<default>`. In Git Bash, put
+`MSYS_NO_PATHCONV=1` before `git show`: without it, paths that start with a dot fail. If the fetch fails, say so
 above the table and name the commit you compared with.
 
 This de-duplication pass is the point of the command. A candidate table where everything is new
@@ -80,8 +81,8 @@ and there are no cross-session claims to reconcile"), never "out of scope". Per
 and say so explicitly — an idea being good in its source is not evidence this repo needs it.
 
 "Not found" is a claim too. When a verdict rests on something being absent ("none", "no sign of it", "no
-evidence of a problem"), name the search you ran and what it covered, or write "not checked". Evidence often
-sits outside the files: PR review comments, branch names, tickets.
+evidence of a problem"), name the search you ran, what it covered and what it returned, or write "not checked".
+Evidence often sits outside the files: PR review comments, branch names, tickets.
 
 ## Step 5 — Route each approved candidate
 
