@@ -99,7 +99,8 @@ promises in the handoff notes or the conversation that no change fulfils.
 
 `flow-check` reads the tracker but doesn't write to it. A command it recommends follows the `agent-flow`
 skill's rules: pass `--actor <harness>:<short-id>` when no hook sets `AGENT_FLOW_ACTOR`, so the write isn't
-recorded as `human:<user>`.
+recorded as `human:<user>`. A step only the user may take (approve, close past review with force, set a status, or unblock a `needs-human` ticket) goes to them in this
+session through `flow_human_action`, an approval dialog, never as a command to run elsewhere.
 
 Settle open choices the user would otherwise be asked about the way the project decides them, such as
 `decide`. Questions only the user can answer stay theirs.
@@ -124,7 +125,8 @@ Unknown criterion, then from cleaning up drift.
 - This skill doesn't edit code, record `ac verify` verdicts, submit, approve or merge. Recording evidence
   belongs to `task-work`, and review belongs to an independent reviewer.
 - Its writes are the task-list items and, in a tracked project, discovered-work tickets.
-- A standalone `/flow-check` stops after the report. During a run the user already authorised, report
+- A standalone `/flow-check` stops after the report. Ask and wait as the
+  [interaction rules](../flow-loop/references/interaction-rules.md) say. During a run the user already authorised, report
   briefly and continue with the corrected plan.
 - If nothing changed since the last flow-check (same HEAD, same tree, same ticket version), say so in one
   line and give the same next step.

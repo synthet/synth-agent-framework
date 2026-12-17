@@ -62,6 +62,25 @@ Compound commands are split on `&&`, `||`, `;`, `|`, and newlines for both bash 
 | **T3** | **Jev-Eligible** | Native prompt | **Yes** ($\ge 0.98$) | Project code execution within workspace: `python <script>`, `pytest`, `npm test`, `dotnet build/test`, `cargo check/test`, `uv run`, local git writes (`git add`, `git commit -m`, `git switch`), local file creation/moving in repo/scratch. |
 | **T4** | **Unclassified** | Native prompt | No | Unknown commands or custom binaries. Abstains and prompts the user; mined for future classification. |
 
+### Claude-only rule lists
+
+The `native` lists are shared by every harness and written as plain prefixes. Claude Code can match patterns,
+so `native.claude` adjusts the shared lists for Claude alone: `drop` removes shared entries and `add` appends
+its own. It can't change `allow` or drop a shared `deny`. An entry that contains `*` is used as written; any other entry is a prefix. A misspelled list or a
+`drop` entry that isn't in the shared list is an error.
+
+For example, Claude drops the plain `git push` prompt and asks only for pushes that delete or overwrite a remote
+branch. The other harnesses keep the plain prompt. Secret paths use `//**/`, which covers the whole disk in user
+settings.
+
+These are text patterns, so they cover the usual spellings, not every one. Known gaps: `-f` hidden in a longer
+flag group (`push -uqf`), `curl` data flags grouped with flags other than `s` and `sS`, and commands built at run
+time. `git merge`, `gh pr create` and `gh pr merge`, including `--admin`, don't ask. Branch protection on the
+server is the real limit.
+
+`apply` still replaces Claude's `allow`, `ask` and `deny` lists. Read the plan diff first, and add any hand-made
+rule you want to keep to `native.claude`. MCP tool rules can't be listed there, so `apply` removes them.
+
 ### Container & Wrapper Unwrapping
 - Wrappers (`cmd /c`, `pwsh -Command`, `bash -c`) are unwrapped up to two levels deep so inner commands inherit their proper tier.
 - Container executions (`docker exec <container> <cmd>`) unwrap `<cmd>` without host path restrictions:
@@ -77,7 +96,7 @@ Compound commands are split on `&&`, `||`, `;`, `|`, and newlines for both bash 
 |---|---|---|---|
 | **Claude Code** | `PermissionRequest` (`Bash\|PowerShell`) | `{"decision": {"behavior": "allow"}}` | `{}` (abstain to native auto mode prompt) |
 | **Codex** | `PermissionRequest` | `{"decision": {"behavior": "allow"}}` | `{}` (abstain to native reviewer prompt) |
-| **Cursor** | `beforeShellExecution`, `beforeMCPExecution` | `{"permission": "allow"}` | `{"permission": "ask"}` |
+| **Cursor** | `beforeShellExecution` | `{"permission": "allow"}` | `{"permission": "ask"}` |
 | **Antigravity** | `PreToolUse` (`run_command\|ask_permission`) | `{"decision": "allow"}` | `{"decision": "force_ask"}` (T1) / `{"decision": "ask"}` |
 | **Grok** | `PreToolUse` | *(Cannot approve directly; allow = "not blocked")* | `{"decision": "ask"}` (T1) / defer |
 

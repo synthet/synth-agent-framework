@@ -1,0 +1,25 @@
+{
+  "id": "flow-loop-asks-in-a-dialog-and-merges-clean-prs",
+  "description": "Protect /flow-loop: a clean PR merges without a stop under the shared merge rule; other owner decisions use the question dialog and the agent runs the step after a yes; CI waits run in the background with an end on failure and a time limit; nothing asks the user to type a command.",
+  "target_asset": ".claude/skills/flow-loop/references/interaction-rules.md",
+  "linked_docs": [
+    ".claude/skills/flow-loop/SKILL.md"
+  ],
+  "must_contain": [
+    "Never\nadd it as an extra stop",
+    "The user may see only the dialog.",
+    "**one write per question**",
+    "A picked option is the yes for that one action only. No answer is a no.",
+    "Never ask the user to type \"merge\" or a slash command",
+    "hold a standing merge rule whose conditions the PR\nmeets",
+    "every check ran and passed on its exact head commit. Checks that haven't registered yet or never\n  started are not a pass",
+    "a yes\nnever covers merging past a failed or pending check, a missing review or branch protection.",
+    "The command must also end on failure and after a time limit",
+    "only inside a `/loop` the user started",
+    "Never stop the user's own task."
+  ],
+  "must_not_contain": [
+    "--admin",
+    "--no-verify"
+  ]
+}

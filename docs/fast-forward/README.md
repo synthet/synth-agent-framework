@@ -88,12 +88,12 @@ Same pattern as the other harness skills: a stdlib Python script with `scan`, `p
 | Skill | Relationship |
 |---|---|
 | `merge-pr`, `ship-pr` | They merge; `fast-forward` brings checkouts up to date after a merge. Its natural follow-up step. |
-| `projects-housekeeping` | Removes stale worktrees and branches; reuse its rescue and manifest code. |
+| `housekeeping` (git task) | Removes stale worktrees and branches through the projects-cleanup harness the user configures; reuse its rescue and manifest approach. |
 | `repo-inventory` | Read-only snapshot and plan across PCs; `fast-forward` is the local executor. |
 | `commit-and-push` | For real edits found in a checkout, when the user wants them shipped instead of rescued. |
 
 ## Open questions
 
 - Which generated files count as snapshots? A per-repo config list, or detection by path (`.agent-flow/*.jsonl`)?
-- Should `switch-and-ff` also remove a merged worktree, or leave that to `projects-housekeeping`?
+- Should `switch-and-ff` also remove a merged worktree, or leave that to the `housekeeping` git task?
 - Should it run the project's tests after a fast-forward, or only report the new SHA?

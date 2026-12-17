@@ -31,6 +31,11 @@ pinned peers on other PCs.
 Call `ListAgents`. Match on the session name (`claude --name <name>` makes it stable), the repo and the status
 (busy, waiting, idle). If two sessions could be the target, ask the user which one. Don't guess.
 
+**The same task in several sessions.** The owner often asks more than one session for the same work. Before you
+plan or apply anything, check `ListAgents` for a session already on it, message it, and agree on one coordinator
+and a split by scope (machine, repo or ticket). Then act only on your part. Two sessions applying the same setup
+change each work against a state the other just changed.
+
 ## 2. Write a self-contained message
 
 The receiver has none of your history. Messages are plain text, and `@file` mentions are not attached, so put

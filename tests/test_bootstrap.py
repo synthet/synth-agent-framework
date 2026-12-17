@@ -67,7 +67,12 @@ REQUIRED_FILES = [
 
 # Framework-only paths that must NOT ship to seeded projects.
 # `.github` is intentionally generated when CI templates are included.
-FRAMEWORK_ONLY = ["bootstrap.py", "tests", ".git"]
+FRAMEWORK_ONLY = [
+    "bootstrap.py", "tests", ".git",
+    # The framework's own plugin and marketplace manifests: a seeded project must not publish
+    # a marketplace under the framework's name or re-ship its plugins.
+    ".claude-plugin", ".cursor-plugin", ".claude/.claude-plugin", ".cursor/.cursor-plugin", "plugins", "scripts/build_plugin_manifests.py",
+]
 
 
 def run_bootstrap(tmp_path: Path, stack: str, extra: list[str] | None = None) -> Path:
@@ -115,6 +120,13 @@ def test_seed_stack(tmp_path: Path, stack: str) -> None:
 
     claude_md = (target / "CLAUDE.md").read_text(encoding="utf-8")
     assert "Demo App" in claude_md
+
+
+def test_plugin_manifests_are_neither_seeded_nor_adopted() -> None:
+    # Seeding and --adopt both copy from iter_sources(), so excluding the manifests there covers both.
+    rels = {src.relative_to(bootstrap.FRAMEWORK_ROOT).as_posix() for src in bootstrap.iter_sources()}
+    for path in FRAMEWORK_ONLY[3:]:
+        assert not any(r == path or r.startswith(path + "/") for r in rels), f"{path} would be copied"
 
 
 def test_ci_workflows_included_by_default(tmp_path: Path) -> None:

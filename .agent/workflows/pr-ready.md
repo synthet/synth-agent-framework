@@ -14,11 +14,12 @@ separately by the `validate-implementation` skill — do not conflate the two.
 ## Output (PR Ready Report)
 
 1. **Summary** — User-facing description of the change (not the commit list).
-2. **Risk / rollout** — Breaking changes, migrations, config.
-3. **Testing** — Commands run and results.
-4. **Trace evidence (optional)** — Link to any sanitized JSONL trace artifact that supports the validation story.
-5. **Suggested commit message** — Prefer Conventional Commits.
-6. **PR description** — Paste-ready Markdown.
+2. **Risk / rollout** — Breaking changes, migrations, config, and how to revert the change.
+3. **Decisions** — Choices made without asking the user, each with its reason; say "none" if there were none.
+4. **Testing** — Commands run and results.
+5. **Trace evidence (optional)** — Link to any sanitized JSONL trace artifact that supports the validation story.
+6. **Suggested commit message** — Prefer Conventional Commits.
+7. **PR description** — Paste-ready Markdown that includes the decisions and how to revert.
 
 ## Definition of done
 

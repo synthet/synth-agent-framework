@@ -8,13 +8,95 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
-- `flow-goal` (`/flow:goal`): writes a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and
+- `flow-retro` also lists conflicts (both sides cited) and ambiguities (each reading named), and proposes a resolution
+  for every open item before it asks once what to file. The retro note gains a conflicts section and a resolution
+  column. flow 0.6.3.
+- Permission policy: `native.claude` gives Claude Code its own `ask`, `deny` and `deny_read` entries on top of the shared
+  lists, so narrow push and `curl` prompts, `git -C` rules and `//**/` secret paths survive `manage_permissions apply`.
+  Rules for the other harnesses are unchanged. Claude Code no longer asks before `gh pr create`.
+- `/ship-pr` runs the full delivery cycle. With no PR yet, it commits the intended files on a branch, scans
+  everything the PR would add, pushes and opens the PR; then, as before, it waits for CI, fixes failures and merges.
+  It ends with a fast-forward of the local default branch. Before merging it now also stops for a missing review
+  or ticket approval, as `/merge-pr` does. git 0.5.4.
+
+- Family plugins (skill-plugins T-2): each live library skill names a `family`, or an `external` `{repo, source}` when another repo owns it. `sync_assistant_trees.py` generates `plugins/<family>` for every family: names lose the family prefix (`decide` becomes `/decide:resolve`), and skill, command and `../<id>/` references are rewritten from the library. `sdlc` also carries the framework commands and the review agents, except the swarm-owned ones. Every plugin keeps its own version, and a test fails when a plugin's files change without a version bump. The family field does not change what the installer delivers (that is T-3).
+
+- `flow-recap` (`/flow:recap`): tells a returning user what happened in this conversation: what they asked, what
+  got done and its evidence, who decided what, what went wrong and what waits on them. Read-only; it recommends no
+  next step and writes no tasks or tickets. flow 0.5.5.
+
+- `flow-tracks` counts a Claude Code session for every repository it worked in, not only the one it ended in, and for
+  worktrees that were since removed. One odd session file no longer stops the recap, and the digest says how many
+  scripted or untitled sessions were left out and which session folders no longer exist. flow 0.5.8.
+
+- `flow-tracks` lists the project's recent interactive Claude Code sessions (title, date, branch and linked PRs, never
+  the conversation) and chats exported to the checkout's root folder. It also reads every separate clone of a
+  repository, so work that exists only in a second clone is counted; before, it was dropped without notice. flow 0.5.7.
+
+- `flow-tracks` (`/flow:tracks`): recaps recent work in the current project, or in all projects when asked: working
+  tracks, epics with progress, features in progress, what landed and what waits on the user. It works from any
+  subfolder, worktree or workspace folder, with or without a tracker. A bundled read-only collector reads git,
+  `gh` and `agent-flow list`, reports worktrees, clones and renamed remotes of a repository once, flags tickets
+  whose PR already merged, and names every source it could not read. flow 0.5.6.
+
+- `flow-explain` (`/flow:explain`): spells out what a planned step will do before it runs: the actions in order, what
+  changes and who sees it, risks and undo, the check, and what it needs from the user. It looks up the real targets,
+  runs nothing from the step, and is never an approval. flow 0.5.9.
+
+- `flow-until` (`/flow:until`): writes a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and
   plan (one end state, checks shown in the transcript, user-owned stops, a turn bound, under 4,000 characters) and
   prints it. Read-only. `VERSION` moves to 0.5.1, which every plugin manifest reads, so installed `flow` plugin
   caches pick it up.
 
 ### Changed
 
+- `flow-until` asks for end states the run can reach and keep ("review or done") and for checks the available tools can
+  satisfy, and says the goal is met once every remaining item names its owner or blocker. `decide` treats a relayed
+  owner decision as a claim until its source is checked, and never marks a criterion Verified on a Jev pick or an
+  agent's decision. flow 0.6.4, decide 0.5.5.
+- `flow-loop` shows the whole diff in the chat, in parts when it's long, and waits for a yes before a push when the
+  user asked to see it first. A summary, a file list or a command to run no longer counts. flow 0.6.2.
+- Skills that stop for the user ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) and then run
+  the step themselves. The changed skills no longer hand over a command or ask for a typed "merge", except
+  `remote-build` for an install that would end its own session. Waits for CI and jobs use a
+  background run that wakes the session. `flow-loop` and `flow-next` merge a clean PR without a stop when the user
+  has a standing merge rule or the list showed the merge when they started it. Force-push is never offered. The shared rules are in
+  `flow-loop/references/interaction-rules.md`. flow 0.6.0, git 0.5.5, decide 0.5.4, sdlc 0.5.4, agent-ops 0.5.8,
+  cross-pc 0.5.5, dev-tools 0.5.3.
+- Seeded `.claude/settings.json` denies force pushes, and reading or editing `.env`, `.env.*` (except
+  `.env.example`) and `secrets.json`. `settings.write.example.json` has the same deny rules and lists the `gh pr`
+  subcommands it allows, so it no longer approves `gh pr merge` or `gh pr close`.
+- `/mine` compares candidates with the current default branch instead of the checkout, and names the search behind every
+  "not found". sdlc 0.5.5.
+- `/audit-instructions` sorts hard rules into deny rule, hook, CI check or judgment. `/decompose` keeps parallel
+  subtasks off the same files. `/pr-ready` reports decisions made and how to revert. `test-driven-development` adds
+  differential and property tests. sdlc 0.5.3.
+- `hook-loopback-safety`: Claude Code `Stop` hook exit codes. `centralized-permissions`: a narrow allow rule is
+  applied before the auto-mode classifier. agent-ops 0.5.7.
+- Permission gate in Cursor: the installer now writes the `version` that Cursor needs to load `hooks.json`, the gate takes
+  the folder from `workspace_roots` when `cwd` is empty, and it no longer hooks MCP calls, which it can't judge.
+  Cursor's own rules cover those.
+
+- `flow-resume`: a session whose recorded folder can't be found (a renamed or moved checkout) is marked
+  `folder missing` in the digest and `project_missing` in `candidates.json`, and its resume command no longer
+  changes into that folder. flow 0.5.11.
+- `flow-loop`: a command that may raise a permission prompt runs in its own script with a short timeout, never
+  bundled with read-only checks. flow 0.5.10.
+- `accidental-data-loss-prevention`: look inside a worktree, branch, stash or folder before running or
+  recommending its deletion; the description now covers those. agent-ops 0.5.6.
+- `cross-pc-sync` v6: asks that write to a database, library or shared config, or that merge, are marked as
+  needing the owner's OK on the peer. Publish the v6 manifest to the share before installing. cross-pc 0.5.4.
+- `centralized-permissions`: warns that `manage_permissions apply` replaces Claude's whole rule lists, and adds notes
+  on `//` path anchors, deny hooks that fail closed, combined short flags and testing rules. agent-ops 0.5.5.
+- **Breaking: `/fast-forward` only syncs.** Its land mode (commit, push, PR, merge) moved to `/ship-pr`, so each
+  delivery job has one owner: `commit-and-push` stops at the pushed branch, `/ship-pr` runs the whole cycle,
+  `/merge-pr` merges a PR that needs no fixes, `/fast-forward` levels the local default branch. The table is in
+  `docs/skill-ownership.md`. No skill is renamed.
+- Skills: a tracker step only the user may take (approve, close with force, set a status, unblock a
+  `needs-human` ticket) goes through `flow_human_action`, an in-session approval dialog, never an `agent-flow`
+  command for the user's shell (flow-fix, flow-check, flow-go, flow-status, flow-loop, decide). flow 0.5.4.
+- `flow-goal` (`/flow:goal`, shipped in 0.5.1) is renamed `flow-until` (`/flow:until`), so typing `/flow:go` no
+  longer autocompletes to two skills. `VERSION` moves to 0.5.2 so installed `flow` plugins pick up the rename.
 - **Breaking: the conversation-loop skills are one family, `flow-<verb>`, and also ship as the Claude Code
   plugin `flow` (`/flow:<verb>`).** They keep no state and work from the conversation, earlier transcripts
   and the task list. Renamed: `next-steps` → `flow-status`, `step-by-step` → `flow-loop`, `step-back` →
@@ -34,6 +116,14 @@ All notable changes to this framework are documented here. The format follows
   `pack: retired`, `global: false` entries, so installs remove the old copies.
 
 ### Added
+
+- `scripts/skill_inventory.py`: read-only report of every installed skill per harness (Claude Code flat skills, enabled
+  plugins and synced skills; Codex; Gemini; Cursor), its source (framework library, repo plugin, repo skill), ledger
+  ownership, links, duplicates within a harness and orphans, plus each project's own versus seeded skills (scf-vvmqa).
+- `cross-pc-handoff` skill: hand work from this session to a named Claude Code session on a paired PC. It finds
+  the session read-only (`scripts/find_peer_session.py` reads `~/.claude/sessions` over SSH), writes one standalone
+  brief to the shared folder, pings that session through agent-mail `to_session`, moves tracker ownership and
+  reports pickup only from the peer's reply (scf-h2w1k).
 
 - `decide` skill family, replacing `use-jev` and `decide-with-agents`. `decide` is the entry point ("use jev", "you decide",
   "use jev" typed as an answer): it frames open decisions, settles facts by deterministic check, routes the rest, makes
@@ -167,6 +257,10 @@ All notable changes to this framework are documented here. The format follows
 - Installed skills no longer nest copies of sibling `SKILL.md` files under `references/shared/`.
 - Links that resolve to nothing once installed keep only their label.
 - Plans remove files an installed skill no longer ships, if the installer wrote them and they are unedited. Files wait until the installed `SKILL.md` matches, so a held copy keeps what it links to.
+
+### Removed
+
+- The aggregate `agent-workflow` Claude plugin: the marketplace lists the family plugins instead, and `.claude/.claude-plugin/plugin.json` is gone. Cursor still installs `.cursor` as one plugin. `flow` 0.5.3 picks up the rewritten cross-family references.
 
 ## [0.5.0] — 2026-11-04
 

@@ -65,7 +65,7 @@ python ~/.claude/skills/judge-panel/scripts/panel.py status --spec S --manifest 
 - One thread per agent; batches are resumable: a raw file whose parse covers >= `--keep` (0.8) of its items is
   skipped, so re-running the same command only retries failed or partial batches.
 - Batch size: aim for ~10-15 images per call (e.g. 3 groups of 4 frames). Bigger batches drift in format.
-- Long runs take hours (hundreds of CLI calls). Launch in the background and check `status`; do not poll tightly.
+- Long runs take hours (hundreds of CLI calls). Launch with Bash `run_in_background` and check `status`; do not poll tightly.
 
 ## 4. Jev (paid)
 

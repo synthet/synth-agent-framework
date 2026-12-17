@@ -24,6 +24,9 @@ argument run code on the peer.
   reaches git as `--output=x`. Refuse any argument that contains `"` or ends in `\`, before quoting it.
 - Check options after that normalization. Refuse prefixes of denied long options, because git accepts
   abbreviations (`--outp=`, `--open=`).
+- **An empty argument `""` is dropped too**, so `claude -p --tools ""` reaches claude without the value.
+  Put the stop-parsing token first (`& $exe --% -p --tools "" …`); everything after it passes verbatim, so it
+  can't hold PowerShell variables.
 
 ## Launching a CLI on the peer
 

@@ -16,6 +16,8 @@ to do next. A status report doesn't authorise new work.
 
 How this differs from neighbours:
 - `/flow-status` reports status and one next step for the work *in this conversation*.
+- `/flow-recap` tells the story so far (asked, done, decided, problems) without judging it or changing the list.
+- `/flow-tracks` recaps the project's recent work across sessions: tracks, epics and features in progress.
 - `/flow-plan` writes the plan into the task list; `/flow-next` does one step of it.
 - `/flow-loop` carries out a plan to completion.
 - `/flow-go` takes the recommended options and finishes the open items.
@@ -69,9 +71,12 @@ Only re-run checks whose inputs changed since the last report; otherwise cite th
 Omit empty rows. Keep it short: aim for 150 words when little changed, and never pad to fill a list.
 
 **Needs you** means only the user can do it: their judgement (which photos are duplicates, which option
-they prefer), their own words for a delete, a deploy or a merge, or something outside your access. If you
+they prefer), their yes for a delete or a deploy, or something outside your access. If you
 could do it once they say yes ("reply X and I'll do it", a `!` command you're allowed to run), it's your
-item, not theirs. List it as yours, so `/flow-loop` picks it up.
+item, not theirs. List it as yours, so `/flow-loop` picks it up and asks in the question dialog where it must
+([interaction rules](../flow-loop/references/interaction-rules.md)). A clean PR is yours to merge, under the merge rule there. A tracker step only the user may take
+(approve, close past review with force, set a status, or unblock a `needs-human` ticket) is listed as yours too: `flow_human_action` asks them in a dialog
+in this session. Never list it as an `agent-flow` command for them to run.
 
 ```markdown
 **Goal:** "<user's words>"
@@ -93,10 +98,10 @@ A report that lives only in chat is forgotten by the next turn. Every row that i
 action item, so `/flow-loop` and `/flow-go` work from the same list and the next `/flow-status` updates it
 instead of starting over.
 
-- **One task-list item per open row** (Claude Code `TaskCreate`/`TaskUpdate` or `TodoWrite`, Codex
-  `update_plan`, Cursor todos). Title it as an action someone can start without rereading the chat: verb
+- **One task-list item per open row,** when the harness has a task list (Codex `update_plan`, Cursor todos, Claude
+  Code task tools on the models that have them). Without one, use the checklist described below. Title it as an action someone can start without rereading the chat: verb
   first, naming the file, command, PR or ticket.
-- **Owner in the title when it isn't you:** `[you] Merge PR #26`, `[blocked: CI run 1234] Re-run e2e`,
+- **Owner in the title when it isn't you:** `[you] Install the new build on the laptop`, `[blocked: CI run 1234] Re-run e2e`,
   `[other session] Finish the dashboard ticket`. Untagged items are yours, and `/flow-loop` takes them.
 - **Update, don't duplicate.** Match existing items by title first. Mark an item `completed` only with
   evidence from this report (put the evidence in its description). Delete an item the user dropped, and

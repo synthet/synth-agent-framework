@@ -1,0 +1,37 @@
+{
+  "id": "fast-forward-only-syncs",
+  "description": "Protect /fast-forward's scope: user-typed only; it moves the local default branch, fast-forward only, and never commits, pushes, opens or merges a PR. Asked for more, the rest is ordinary work outside the skill, and the user is never sent to type a command. Overlapping edits, local commits and untracked files stay where they are.",
+  "target_asset": ".claude/skills/fast-forward/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "disable-model-invocation: true",
+    " Runs only when the user types /fast-forward.",
+    "side_effect_level: local_write",
+    "it never commits, pushes, opens a PR or merges one",
+    "git merge --ff-only --no-overwrite-ignore origin/<default>",
+    "don't stash, reset or merge over someone's edits.",
+    "python -I \"$FF\" plan --repo",
+    "`0 0` proves the refs match.",
+    "**Asked for more?**",
+    "is more than this\nskill covers",
+    "as ordinary work, outside this skill",
+    "merge only a green PR under the user's standing merge rule or after a yes in the question dialog",
+    "When\nthey asked only for the sync, leave the local work as it is and list it.",
+    "Permission to fast-forward a checkout is never permission to push to its default\nbranch.",
+    "Never push, reset or\n  rebase them.",
+    "- Commit, push, or open or merge a PR. That is `/ship-pr`.",
+    "- Delete a branch."
+  ],
+  "must_not_contain": [
+    "git push origin",
+    "gh pr create",
+    "gh pr merge",
+    "git commit",
+    "land mode",
+    "push --force",
+    "git reset --hard",
+    "or asks to fetch, pull",
+    "sync-upstream-fork",
+    "as a `!` command"
+  ]
+}

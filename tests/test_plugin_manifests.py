@@ -1,10 +1,14 @@
-"""Plugin manifests point at the existing Claude and Cursor trees."""
+"""Family plugins, their manifests and the marketplace match the library."""
 
 from __future__ import annotations
 
 import importlib.util
 import json
+import re
+import subprocess
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "scripts" / "build_plugin_manifests.py"
@@ -12,14 +16,17 @@ spec = importlib.util.spec_from_file_location("build_plugin_manifests", SCRIPT)
 assert spec is not None and spec.loader is not None
 build_plugin_manifests = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build_plugin_manifests)
+SYNC = REPO_ROOT / "scripts" / "sync_assistant_trees.py"
+sync_spec = importlib.util.spec_from_file_location("sync_assistant_trees_for_plugins", SYNC)
+assert sync_spec is not None and sync_spec.loader is not None
+sync_assistant_trees = importlib.util.module_from_spec(sync_spec)
+sync_spec.loader.exec_module(sync_assistant_trees)
+LIBRARY = json.loads((REPO_ROOT / ".agent" / "setup" / "library.json").read_text(encoding="utf-8"))
+PLUGINS = REPO_ROOT / "plugins"
 
 
 def test_manifests_match_the_generator_and_existing_trees() -> None:
     expected = build_plugin_manifests.documents(REPO_ROOT)
-    assert expected[".claude/.claude-plugin/plugin.json"]["version"] == (
-        REPO_ROOT / "VERSION"
-    ).read_text(encoding="utf-8").strip()
-
     for relative, document in expected.items():
         path = REPO_ROOT / relative
         assert json.loads(path.read_text(encoding="utf-8")) == document
@@ -36,7 +43,7 @@ def test_manifests_match_the_generator_and_existing_trees() -> None:
     assert list((cursor_root / "agents").glob("*.md"))
     assert expected[".cursor/.cursor-plugin/plugin.json"]["mcpServers"] == {}
     assert (REPO_ROOT / ".claude-plugin" / "marketplace.json").is_file()
-    assert (claude_root / ".claude-plugin" / "plugin.json").is_file()
+    assert not (claude_root / ".claude-plugin").exists()
     assert (cursor_root / ".cursor-plugin" / "plugin.json").is_file()
 
 
@@ -53,3 +60,95 @@ def test_flow_plugin_ships_the_flow_skills_under_bare_names() -> None:
         text = (REPO_ROOT / "plugins" / "flow" / "skills" / verb / "SKILL.md").read_text(encoding="utf-8")
         assert f"\nname: {verb}\n" in text
         assert "/flow-" not in text
+
+
+def _live_skills() -> list[dict]:
+    return [s for s in LIBRARY["skills"] if s.get("pack") != "retired"]
+
+
+def test_every_live_skill_has_one_family_or_an_external_owner() -> None:
+    for skill in _live_skills():
+        owners = [key for key in ("family", "external") if skill.get(key)]
+        assert len(owners) == 1, f"{skill['id']}: needs exactly one of family/external, has {owners}"
+        if skill.get("external"):
+            assert set(skill["external"]) == {"repo", "source"}, skill["id"]
+
+
+def test_marketplace_lists_each_family_once_and_no_aggregate_plugin() -> None:
+    market = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    names = [entry["name"] for entry in market["plugins"]]
+    families = sorted({s["family"] for s in _live_skills() if s.get("family")})
+    assert names == families
+    assert "agent-workflow" not in names
+    for entry in market["plugins"]:
+        assert entry["source"] == f"./plugins/{entry['name']}"
+    assert sorted(p.name for p in PLUGINS.iterdir() if p.is_dir()) == families
+
+
+def test_family_names_are_unique_after_the_prefix_is_stripped() -> None:
+    for family, ids in sync_assistant_trees.families().items():
+        names = [sync_assistant_trees.plugin_name(family, skill_id) for skill_id in ids]
+        assert len(names) == len(set(names)), family
+        shipped = sorted(p.name for p in (PLUGINS / family / "skills").iterdir())
+        assert shipped == sorted(names)
+    assert sync_assistant_trees.plugin_name("decide", "decide") == "resolve"
+    assert sync_assistant_trees.plugin_name("dev-tools", "task-env-package-tools") == "task-env-package-tools"
+
+
+def test_sdlc_ships_the_framework_commands_and_review_agents_but_not_swarm_ones() -> None:
+    commands = {p.stem for p in (REPO_ROOT / ".claude" / "commands").glob("*.md")}
+    agents = {p.stem for p in (REPO_ROOT / ".claude" / "agents").glob("*.md")}
+    shipped_commands = {p.stem for p in (PLUGINS / "sdlc" / "commands").glob("*.md")}
+    shipped_agents = {p.stem for p in (PLUGINS / "sdlc" / "agents").glob("*.md")}
+    assert shipped_commands == commands - sync_assistant_trees.EXTERNAL_COMMANDS
+    assert shipped_agents == {a for a in agents if not a.startswith("external-")}
+    assert {"critical-commit-audit", "pr-ready-hygiene"} <= shipped_agents
+
+
+def test_plugin_references_resolve() -> None:
+    task = {s["external"]["source"].rsplit("/", 1)[1] for s in _live_skills()
+            if s.get("external", {}).get("repo") == "synthet-agent-flow"} | {"planner", "reviewer"}
+    plugins = sorted({p.name for p in PLUGINS.iterdir() if p.is_dir()} | {"task"}, key=len, reverse=True)
+    token = re.compile(r"(?<![\w./-])/?(" + "|".join(map(re.escape, plugins)) + r"):([a-z0-9][a-z0-9-]*)")
+    external = {s["id"] for s in _live_skills() if s.get("external")}
+    ids = {s["id"] for s in LIBRARY["skills"]}
+    broken = []
+    for path in PLUGINS.rglob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        for match in token.finditer(text):
+            plugin, name = match.groups()
+            base = PLUGINS / plugin
+            found = name in task if plugin == "task" else (
+                (base / "skills" / name).is_dir() or (base / "commands" / f"{name}.md").is_file()
+                or (base / "agents" / f"{name}.md").is_file())
+            if not found:
+                broken.append(f"{path.relative_to(PLUGINS).as_posix()}: {match.group(0)}")
+        for link in re.findall(r"\]\((\.\./(?:skills/)?([a-z0-9][a-z0-9-]*)/[^)#\s]*)", text):
+            target, skill_id = link
+            if skill_id in ids and skill_id not in external and not (path.parent / target).resolve().exists():
+                broken.append(f"{path.relative_to(PLUGINS).as_posix()}: {target}")
+    assert broken == []
+
+
+def _git(*args: str) -> str | None:
+    result = subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True)
+    return result.stdout if result.returncode == 0 else None
+
+
+def test_changed_plugins_bump_their_version() -> None:
+    base = _git("merge-base", "HEAD", "origin/main")
+    if base is None:
+        pytest.skip("origin/main is not available (CI fetches it with fetch-depth: 0)")
+    base = base.strip()
+    changed = (_git("diff", "--name-only", base, "--", "plugins") or "").split()
+    changed += (_git("ls-files", "--others", "--exclude-standard", "--", "plugins") or "").split()
+    stale = []
+    for family in sorted({path.split("/")[1] for path in changed if path.count("/") >= 2}):
+        manifest = f"plugins/{family}/.claude-plugin/plugin.json"
+        before = _git("show", f"{base}:{manifest}")
+        if before is None or not (REPO_ROOT / manifest).is_file():
+            continue
+        now = json.loads((REPO_ROOT / manifest).read_text(encoding="utf-8"))["version"]
+        if json.loads(before)["version"] == now:
+            stale.append(f"{family} {now}")
+    assert stale == [], f"plugins changed without a version bump: {stale}"

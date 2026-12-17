@@ -21,11 +21,30 @@ def _native(policy: Policy) -> dict[str, list[str]]:
     return {k: list(n.get(k) or []) for k in ("allow", "ask", "deny", "deny_read", "allow_read_exceptions")}
 
 
-def render_claude(policy: Policy) -> dict[str, Any]:
+def _native_claude(policy: Policy) -> dict[str, list[str]]:
+    """Shared lists adjusted by ``native.claude``: ``drop`` removes shared entries, ``add`` appends Claude-only ones.
+
+    It can't touch ``allow``, and it can't drop a shared ``deny``.
+    """
     n = _native(policy)
+    own = (policy.raw.get("native") or {}).get("claude") or {}
+    drop, add = own.get("drop") or {}, own.get("add") or {}
+    unknown = sorted((set(drop) - {"ask", "deny_read"}) | (set(add) - {"ask", "deny", "deny_read"}))
+    if unknown:
+        raise ValueError(f"native.claude: unsupported list(s) {unknown}")
+    for key, entries in drop.items():
+        missing = sorted(set(entries) - set(n[key]))
+        if missing:
+            raise ValueError(f"native.claude.drop.{key}: not in the shared list: {missing}")
+    return {k: [p for p in v if p not in (drop.get(k) or [])] + list(add.get(k) or []) for k, v in n.items()}
+
+
+def render_claude(policy: Policy) -> dict[str, Any]:
+    n = _native_claude(policy)
 
     def shell(prefixes: list[str]) -> list[str]:
-        return [f"{tool}({p}:*)" for p in prefixes for tool in ("Bash", "PowerShell")]
+        # A plain prefix gets the ``:*`` suffix; an entry that already has a wildcard is a full pattern.
+        return [f"{tool}({p if '*' in p else p + ':*'})" for p in prefixes for tool in ("Bash", "PowerShell")]
 
     return {
         "defaultMode": "auto",

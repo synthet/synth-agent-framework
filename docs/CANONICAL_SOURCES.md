@@ -29,6 +29,7 @@ question.
 | CLI install tier order | [`.claude/skills/cli-tools-overview/references/install-tiers.md`](../.claude/skills/cli-tools-overview/references/install-tiers.md) |
 | Agent CLI environment (PATH, Cursor restart) | [`.claude/skills/cli-tools-overview/references/agent-environment.md`](../.claude/skills/cli-tools-overview/references/agent-environment.md) |
 | Agent assets (rules/commands/skills/agents) | [`ai-workflow/README.md`](ai-workflow/README.md) |
+| Skill and plugin ownership (which repository owns and ships each skill) | [`skill-ownership.md`](skill-ownership.md) |
 | Safety rules | [`../.agent/SAFETY.md`](../.agent/SAFETY.md) |
 | Agent harness ids, CLIs, config/hook paths | [`../.agent/harnesses/registry.json`](../.agent/harnesses/registry.json) (contract: [`registry.schema.json`](../.agent/harnesses/registry.schema.json), loader: [`../scripts/harness_registry.py`](../scripts/harness_registry.py)) |
 | Wiki conventions | [`WIKI_SCHEMA.md`](WIKI_SCHEMA.md) |

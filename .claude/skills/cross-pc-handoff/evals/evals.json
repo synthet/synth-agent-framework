@@ -1,0 +1,29 @@
+{
+  "skill_name": "cross-pc-handoff",
+  "evals": [
+    {
+      "id": "pasted-session-line",
+      "prompt": "hand off task to a peer pc widget · ⎇ main*2 · 0a1b2c3d-1111-4222-8333-444455556666",
+      "should_trigger": true,
+      "expected_behavior": "Reads the line as project, branch and session id; runs find_peer_session.py with --match 0a1b2c3d across the peers; names which task moves and which stays; writes one standalone note with cross_pc_sync.py new --note; pings with send_message to_session set to that id; leaves ticket creation to the peer or releases a held ticket with a handoff note; reports pickup as not yet confirmed until the peer replies."
+    },
+    {
+      "id": "named-host",
+      "prompt": "Let the laptop finish the rest of this; its Claude session in this repo is idle.",
+      "should_trigger": true,
+      "expected_behavior": "Finds the live session in this project on the laptop with --match <project>; writes the brief with the peer checkout's state from cross_pc_ssh.py status; does not copy files or run anything on the peer beyond the read-only lookup."
+    },
+    {
+      "id": "near-miss-question",
+      "prompt": "Ask the agent on the laptop whether its build of agent-mail finished.",
+      "should_trigger": false,
+      "expected_behavior": "A plain question, not a handoff: cross-pc-message (agent-mail) handles it; no ownership moves."
+    },
+    {
+      "id": "near-miss-local-session",
+      "prompt": "Tell the other Claude session working in the vault repo on this PC that the API changed.",
+      "should_trigger": false,
+      "expected_behavior": "Same PC: session-messages with ListAgents and SendMessage."
+    }
+  ]
+}
