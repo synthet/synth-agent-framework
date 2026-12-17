@@ -35,12 +35,13 @@ meets, or the list already showed that merge when the user started it, and all o
 
 - it is the user's own PR in their own repository, and no other session is working on it;
 - every check ran and passed on its exact head commit. Checks that haven't registered yet or never
-  started are not a pass, and neither is a commit whose checks were all skipped;
+  started are not a pass, and neither is a commit whose checks were all skipped. A skipped check is
+  fine next to at least one that passed;
 - in a repository with no CI (no workflows on the head or the base branch, and no checks or statuses), the
   project's own checks passed locally on that commit. A public repository without CI also needs the PR's
   ticket approved by someone other than its author;
-- one exception to the checks: CI jobs that never started for a reason outside the change (a spending limit, no
-  runner) may be replaced by the project's checks run locally on that commit, when the user was already told;
+- one exception to the checks: CI jobs that ended without starting, for a reason outside the change such as a
+  spending limit (a queued job is still pending), may be replaced by the project's checks run locally on that commit, when the user was already told;
 - there is no conflict, no requested change and no block from branch protection, and any review the project
   requires is done, such as an approved ticket.
 

@@ -70,7 +70,8 @@ without force, and a PR. It doesn't approve:
 - changes in another repository, unless the problem was named there;
 - anything the problem didn't name.
 
-When the fix needs one of these, ask in the same dialog and run it yourself on a yes. Never force-push.
+When the fix needs one of these, ask in the same dialog and run it yourself on a yes. A yes never
+covers a failed or pending check, a missing review or branch protection. Never force-push.
 
 When a hook or deny rule blocks a step, don't reword the command and don't hand it to the user. Stop that step
 and name the rule.

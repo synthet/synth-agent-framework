@@ -96,7 +96,7 @@ Work through the items as in the `flow:loop` skill, one at a time:
     never-started checks aren't "no CI".
 - Merging a PR this run opened, if the item it came from was shown to the user, it's the user's own
   PR in their own repository, and CI is green on its exact head commit. Wait for CI to finish, with Bash
-  `run_in_background` on a watch that ends when CI does. No
+  `run_in_background` on a watch that ends when CI does or after a time limit. No
   checks at all doesn't count as green, and neither exception above applies here.
 
 ### What `/flow:go` never approves
