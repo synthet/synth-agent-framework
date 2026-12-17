@@ -47,6 +47,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `/merge-pr` and `/ship-pr` read the required checks from rulesets as well as classic branch protection, and no longer
+  take a 404 from the classic endpoint to mean that nothing is required. The local gates of `/ship-pr` stop when a
+  required check can't report. git 0.5.6.
 - `flow-loop` shows the whole diff in the chat, in parts when it's long, and waits for a yes before a push when the
   user asked to see it first. A summary, a file list or a command to run no longer counts. flow 0.6.2.
 - Skills that stop for the user ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) and then run
