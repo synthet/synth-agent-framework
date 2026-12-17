@@ -49,6 +49,8 @@ All notable changes to this framework are documented here. The format follows
 
 - `/mine` compares candidates with the current default branch instead of the checkout, and names the search behind every
   "not found". sdlc 0.5.5.
+- `flow-loop` shows the whole diff in the chat, or links it, before a push when the user asked to see it first. A
+  summary, a file list or a command to run no longer counts. flow 0.6.1.
 - Skills that stop for the user ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) and then run
   the step themselves. The changed skills no longer hand over a command or ask for a typed "merge", except
   `remote-build` for an install that would end its own session. Waits for CI and jobs use a
