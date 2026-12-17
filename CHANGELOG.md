@@ -8,6 +8,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-fanout`: starts several Claude Code sessions for unfinished work, one per repository. It drops work that a live
+  session, a tracker claim or a paired PC already has, lets the user pick, writes a prompt per session and opens them as
+  named, grouped tabs from one Synth Term layout file. `scripts/fanout.py` checks the plan, writes, opens and removes the
+  layout, verifies that each session got its whole prompt, and lists running sessions. agent-ops 0.6.0.
 - `scripts/scrub_tracker_snapshot.py` replaces private names (PCs, private repositories, local paths) in an exported
   agent-flow snapshot with neutral wording, and `--check` exits 1 when one is left. The name list stays outside the
   repository. Steps: `.agent/backlog/providers/agent-flow.md`.

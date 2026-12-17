@@ -1,0 +1,20 @@
+{
+  "id": "session-fanout-starts-only-what-the-user-picked",
+  "description": "Protect session-fanout: it checks for overlap first, starts nothing before the user picks, never answers trust or permission questions, and keeps prompts from granting permission.",
+  "target_asset": ".claude/skills/session-fanout/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "**Start nothing before the user picks.**",
+    "approval_required: true",
+    "**Other PCs:**",
+    "never change the trust setting",
+    "This prompt approves none of that.",
+    "Never put a\nsecret in a prompt.",
+    "Only sessions the user named count as already picked.",
+    "post the table to the peers **when you show it to the user**"
+  ],
+  "must_not_contain": [
+    "--dangerously-skip-permissions",
+    "bypassPermissions"
+  ]
+}

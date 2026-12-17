@@ -1047,6 +1047,14 @@
       "global": false,
       "projects": [],
       "family": "agent-ops"
+    },
+    {
+      "id": "session-fanout",
+      "source": ".claude/skills/session-fanout",
+      "pack": "global",
+      "global": false,
+      "projects": [],
+      "family": "agent-ops"
     }
   ],
   "reviewed_project_adoptions": [
