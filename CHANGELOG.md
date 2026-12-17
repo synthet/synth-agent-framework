@@ -59,7 +59,7 @@ All notable changes to this framework are documented here. The format follows
   the folder from `workspace_roots` when `cwd` is empty, and it no longer hooks MCP calls, which it can't judge.
   Cursor's own rules cover those.
 
-- `flow-resume`: a session whose recorded folder no longer exists (a renamed or moved checkout) is marked
+- `flow-resume`: a session whose recorded folder can't be found (a renamed or moved checkout) is marked
   `folder missing` in the digest and `project_missing` in `candidates.json`, and its resume command no longer
   changes into that folder. flow 0.5.11.
 - `flow-loop`: a command that may raise a permission prompt runs in its own script with a short timeout, never

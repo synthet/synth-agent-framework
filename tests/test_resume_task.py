@@ -99,6 +99,25 @@ def test_missing_session_folder_is_marked_and_not_entered(tmp_path, monkeypatch)
     assert 'Set-Location' not in digest and '`cd ' not in digest
 
 
+def test_missing_folder_inside_another_repository_is_marked(tmp_path, monkeypatch):
+    (tmp_path / 'outer' / '.git').mkdir(parents=True)
+    workspace = tmp_path / 'outer' / 'old-name'
+    session, digest = _harvest_workspace(tmp_path, monkeypatch, workspace)
+    assert session['resume_cmd'] == _resume_session_1()
+    assert session['project_missing'] is True
+    assert f'- folder missing: `{workspace}`' in digest
+
+
+def test_existing_subfolder_still_resumes_from_its_repository_root(tmp_path, monkeypatch):
+    repo = tmp_path / 'repo'
+    (repo / '.git').mkdir(parents=True)
+    (repo / 'sub').mkdir()
+    session, digest = _harvest_workspace(tmp_path, monkeypatch, repo / 'sub')
+    assert session['project_missing'] is False
+    assert str(repo) in session['resume_cmd'] and str(repo / 'sub') not in session['resume_cmd']
+    assert 'folder missing' not in digest
+
+
 def test_existing_session_folder_keeps_its_resume_command(tmp_path, monkeypatch):
     workspace = tmp_path / 'checkout'
     workspace.mkdir()
