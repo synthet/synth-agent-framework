@@ -76,8 +76,13 @@ agent-flow check-snapshot
 ```
 
 The names are read from `~/.config/private-names.json` (or `$TRACKER_PRIVATE_NAMES`, or `--names <file>`), a JSON object
-such as `{"my-laptop": "the main PC", "my-server": "peer A"}`. Keep that file out of every repository. The check fails
-without it, so CI can't run it. The next tracker change exports the original names again: never commit a raw export.
+such as `{"my-laptop": "the main PC", "my-server": "peer A", "C:/work/": "<local>/"}`. Keep that file out of every
+repository. The check fails without it, so CI can't run it.
+
+Give paths a label, never an empty one. Two tickets must not end up with the same `external_key`, or the snapshot can't
+be imported. The script refuses to write such a file, and `--check` fails on one.
+
+The next tracker change exports the original names again: never commit a raw export.
 
 ## Provider-specific notes
 

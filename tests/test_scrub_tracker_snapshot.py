@@ -9,7 +9,7 @@ import pytest
 
 from scripts.scrub_tracker_snapshot import dump, main
 
-NAMES = {"Laptopia": "the main PC", "Servo": "peer A", "Q:/work/": ""}
+NAMES = {"Laptopia": "the main PC", "Servo": "peer A", "Q:/work/": "<local>/", "Q:/bad/": ""}
 
 
 def ticket(**fields) -> dict:
@@ -43,7 +43,7 @@ def test_every_field_is_scrubbed_and_the_rest_is_untouched(run) -> None:
     assert clean["title"] == "Set up the main PC"
     assert clean["branch"] == "af/x-1-setup-on-peer-a-now"
     assert clean["comments"] == [{"actor": "agent:peer-a-skills", "body": "peer-a-to-main-pc/note.md — sent to peer A."}]
-    assert clean["acceptance"][0]["evidence"] == "repo/file.py:3"
+    assert clean["acceptance"][0]["evidence"] == "<local>/repo/file.py:3"
     assert {k: clean[k] for k in ("id", "deps", "status", "version", "updated_at")} == {
         k: raw[k] for k in ("id", "deps", "status", "version", "updated_at")
     }
@@ -66,6 +66,28 @@ def test_check_reports_the_field_without_the_name_and_writes_nothing(run, capsys
 def test_check_passes_after_a_scrub(run) -> None:
     _, clean = run([ticket(body="Servo and laptopia")])
     assert run(clean, "--check")[0] == 0
+
+
+def test_tickets_whose_keys_differ_only_by_a_private_path_stay_distinct(run) -> None:
+    twins = [ticket(external_key="spec.md#T-1"), ticket(id="x-9", external_key="Q:/work/spec.md#T-1")]
+    code, clean = run(twins)
+    assert code == 0 and len({t["external_key"] for t in clean}) == 2
+
+
+def test_a_scrub_that_merges_two_external_keys_is_refused(run) -> None:
+    twins = [ticket(external_key="spec.md#T-1"), ticket(id="x-9", external_key="Q:/bad/spec.md#T-1")]
+    assert run(twins) == (2, twins)
+
+
+def test_check_fails_on_a_shared_external_key(run, capsys) -> None:
+    assert run([ticket(external_key="k"), ticket(id="x-9", external_key="k")], "--check")[0] == 1
+    assert "x-1, x-9" in capsys.readouterr().err
+
+
+def test_backslash_paths_and_dict_keys_are_found(run) -> None:
+    _, [clean] = run([ticket(body="Q:\\work\\a.py")])
+    assert clean["body"] == "<local>/a.py"
+    assert run([ticket(extra={"servo": 1})], "--check")[0] == 1
 
 
 def test_a_name_inside_an_id_is_refused(run) -> None:

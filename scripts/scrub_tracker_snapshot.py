@@ -6,11 +6,14 @@ exported ``tickets.jsonl``, not from the tracker database.
 
 The names stay outside the repository, in a JSON object that maps each name to neutral wording::
 
-    {"my-laptop": "the main PC", "my-server": "peer A", "C:/work/": ""}
+    {"my-laptop": "the main PC", "my-server": "peer A", "C:/work/": "<local>/"}
+
+A slash in a name matches both path separators. Give a path a label too: agent-flow drops a ticket whose
+``external_key`` equals another one's, so two keys must never become the same.
 
 The list is read from ``--names``, else ``$TRACKER_PRIVATE_NAMES``, else ``~/.config/private-names.json``.
 
-Exit codes: 0 clean or scrubbed, 1 ``--check`` found a name, 2 the list or the snapshot can't be used.
+Exit codes: 0 clean or scrubbed, 1 ``--check`` found a name or a shared external_key, 2 the list or the snapshot can't be used.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ import json
 import os
 import re
 import sys
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -34,25 +38,30 @@ class SnapshotError(ValueError):
     """The name list or the snapshot can't be used safely."""
 
 
+def canonical(name: str) -> str:
+    return re.sub(r"[\\/]+", "/", name.lower())
+
+
 def load_names(path: Path) -> dict[str, str]:
     try:
         names = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise SnapshotError(f"can't read the private-name list {path}: {exc}") from exc
     if not isinstance(names, dict) or not names or not all(k and isinstance(v, str) for k, v in names.items()):
         raise SnapshotError(f"{path} must map each private name to its neutral wording")
-    return {name.lower(): label for name, label in names.items()}
+    return {canonical(name): label for name, label in names.items()}
 
 
 def name_pattern(names: dict[str, str]) -> re.Pattern[str]:
-    return re.compile("|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)), re.IGNORECASE)
+    parts = (re.escape(n).replace("/", r"[\\/]+") for n in sorted(names, key=len, reverse=True))
+    return re.compile("|".join(parts), re.IGNORECASE)
 
 
 def scrub_text(text: str, names: dict[str, str], pattern: re.Pattern[str]) -> str:
     """Replace each name; inside a path, id or slug use the hyphenated form ("the main PC" -> "main-pc")."""
 
     def neutral(match: re.Match[str]) -> str:
-        label = names[match.group(0).lower()]
+        label = names[canonical(match.group(0))]
         before, after = text[: match.start()][-1:], text[match.end() :][:1]
         if (before and before in JOINERS + ":") or (after and after in JOINERS):
             return label.removeprefix("the ").lower().replace(" ", "-")
@@ -64,6 +73,7 @@ def scrub_text(text: str, names: dict[str, str], pattern: re.Pattern[str]) -> st
 def strings(value: Any, field: str = "") -> Iterator[tuple[str, str]]:
     if isinstance(value, dict):
         for key, item in value.items():
+            yield field, key
             yield from strings(item, f"{field}.{key}" if field else key)
     elif isinstance(value, list):
         for item in value:
@@ -88,12 +98,18 @@ def read_tickets(path: Path) -> list[dict[str, Any]]:
     try:
         lines = path.read_text(encoding="utf-8").split("\n")
         return [json.loads(line) for line in lines if line.strip()]
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise SnapshotError(f"can't read the snapshot {path}: {exc}") from exc
 
 
 def find_names(tickets: list[dict[str, Any]], pattern: re.Pattern[str]) -> list[str]:
     return sorted({f"{t['id']} {field}" for t in tickets for field, text in strings(t) if pattern.search(text)})
+
+
+def duplicate_keys(tickets: list[dict[str, Any]]) -> list[str]:
+    """Tickets that share an external_key; an import keeps only one of them."""
+    count = Counter(t.get("external_key") for t in tickets)
+    return sorted(t["id"] for t in tickets if t.get("external_key") and count[t["external_key"]] > 1)
 
 
 def scrub_tickets(
@@ -106,6 +122,11 @@ def scrub_tickets(
         if changed:
             raise SnapshotError(f"{ticket['id']}: a private name is part of {', '.join(changed)}; nothing written")
         result.append(clean)
+    if shared := duplicate_keys(result):
+        raise SnapshotError(
+            f"an import would drop tickets that share an external_key: {', '.join(shared)}; nothing written. "
+            "Give each private path its own non-empty label."
+        )
     if find_names(result, pattern):
         raise SnapshotError("the neutral wording itself contains a private name; nothing written")
     return result
@@ -123,6 +144,11 @@ def main(argv: list[str] | None = None) -> int:
         tickets = read_tickets(args.snapshot)
         found = find_names(tickets, pattern)
         if args.check:
+            if shared := duplicate_keys(tickets):
+                print(
+                    f"An import would drop tickets that share an external_key: {', '.join(shared)}", file=sys.stderr
+                )
+                return 1
             if not found:
                 print(f"No private names in {len(tickets)} ticket(s)")
                 return 0
