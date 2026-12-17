@@ -13,6 +13,9 @@ add it as an extra stop, and never use it for a step the user's own standing rul
   ticket, its state, and what the action does.
 - Up to four questions in one dialog, and **one write per question**. With more items of one kind, use a
   multi-select question that lists them.
+- **An install or update names its version.** Look up the version it will really install, and put that in the
+  question. If a newer one is out when you run it, install the approved version if the tool can pin one. If not,
+  ask again.
 - Put the recommended option first and end its label with "(Recommended)".
 - A picked option is the yes for that one action only. No answer is a no.
 - After the yes, run it yourself. Never ask the user to type "merge" or a slash command, and never hand over a

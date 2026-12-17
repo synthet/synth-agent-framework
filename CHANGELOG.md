@@ -47,6 +47,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- Lessons from a retro on 2026-12-16. `verification-before-completion`: a setting that needs a restart is done only
+  after a check of the live state, and a lost command result is unknown until you read what it changed. The flow
+  interaction rules: a question about an install or update names the version it will really install. flow 0.6.3,
+  sdlc 0.5.6.
 - `flow-loop` shows the whole diff in the chat, in parts when it's long, and waits for a yes before a push when the
   user asked to see it first. A summary, a file list or a command to run no longer counts. flow 0.6.2.
 - Skills that stop for the user ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) and then run
