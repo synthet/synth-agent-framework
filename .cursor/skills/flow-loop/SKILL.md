@@ -48,9 +48,9 @@ yourself, including ones the list handed to the user that you could do:
   that item: your steps. So is merging a clean PR, under the merge rule in
   [interaction rules](references/interaction-rules.md). Deploying, deleting data and editing permission policy
   always need the user's yes, listed or not: ask in the question dialog. Never force-push.
-- If the user asked to see the diff before a push, show the whole diff in the chat first, or publish it
-  privately and link it when it's too long. A summary, a file list or a command to run doesn't count:
-  don't push that branch until the diff itself has been shown.
+- If the user asked to see the diff before a push, show the whole diff in the chat first, in parts when it's
+  long, then ask in the question dialog and push that branch only on their yes. A summary, a file list or a
+  command to run doesn't count, and don't upload the diff to an outside service to show it.
 - A decision with a recommended, reversible option: take it, note "chose X (recommended)", carry on. In
   notes, mail or files other agents read, write "chosen by the agent (recommended); owner to confirm",
   never "the owner approved": peers treat owner approval as authority.
