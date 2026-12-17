@@ -5,7 +5,7 @@ capability: "Resolve and execute all open items in the conversation without furt
 side_effect_level: remote_write
 approval_required: true
 requires_tools: "git and gh; MCP jev-engineering and jev-rw-systemone for undecided items; project test commands."
-output_schema: "One table of item, decision source, action and evidence, then anything left with the reason and a paste-ready command."
+output_schema: "One table of item, decision source, action and evidence, then anything left with the reason and what unblocks it."
 risk_class: high
 disable-model-invocation: true
 ---
@@ -93,12 +93,16 @@ Work through the items as in the `flow:loop` skill, one at a time:
     review. Without that approval, leave a public PR for the user. Failed, pending or
     never-started checks aren't "no CI".
 - Merging a PR this run opened, if the item it came from was shown to the user, it's the user's own
-  PR in their own repository, and CI is green on its exact head commit. Wait for CI to finish. No
+  PR in their own repository, and CI is green on its exact head commit. Wait for CI to finish, with Bash
+  `run_in_background` on a watch that ends when CI does. No
   checks at all doesn't count as green, and neither exception above applies here.
 
 ### What `/flow:go` never approves
 
-Leave these for the user, with a paste-ready command:
+Typing `/flow:go` never covers these. When an open item needs one, finish everything else first, then ask once
+in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), one action per question, and run what the user
+picks yourself. A deny rule still wins after a yes. Follow the
+[interaction rules](../loop/references/interaction-rules.md).
 
 - Force-push.
 - Deleting user data, or dropping a stash.
@@ -111,16 +115,16 @@ Leave these for the user, with a paste-ready command:
 
 Runbook gates and review sign-offs stay blocked; `/flow:go` can't stand in for them.
 
-Tracker steps only the user may take (approve, close past review with force, set a status, or unblock a `needs-human` ticket) get no paste-ready command:
-ask in this session with `flow_human_action {id, action, reason}`, which shows them an approval dialog.
+Tracker steps only the user may take (approve, close past review with force, set a status, or unblock a `needs-human` ticket) go through
+`flow_human_action {id, action, reason}`, which shows them an approval dialog.
 
 ### When to stop an item
 
 Stop the item and report it when:
 
 - A hook or deny rule blocks it. **Never reword a command to get past a block.**
-- The user declines a permission prompt. Mark the item skipped for this run, give its paste-ready
-  command in the report, and don't retry it in this run. The next `/flow:go` may try it again, announced
+- The user declines a question or a permission prompt. Mark the item skipped for this run
+  and don't retry it in this run. The next `/flow:go` may try it again, announced
   as above, unless the user has since said in their own words not to.
 - A check fails with no clear fix inside the item's scope.
 - State differs from what the decision assumed and a new decision doesn't clear it.
@@ -142,6 +146,6 @@ on or found changed:
 | Vault push | Jev: hold (0.88) | Left | Would publish 3 unpushed commits |
 ```
 
-Then list each newly left item, its reason and the exact command. Items left in an earlier report and
+Then list each newly left item, its reason and what unblocks it. Items left in an earlier report and
 unchanged get one line in total ("2 items still waiting on you, unchanged since 19:21"). Say plainly if
 anything was skipped or only partly verified.

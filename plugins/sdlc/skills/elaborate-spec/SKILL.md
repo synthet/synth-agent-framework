@@ -21,7 +21,7 @@ evidence, and saying where the document is wrong. It does not mean adding prose.
   that is off by one propagates into every later check.
 - Record the baseline: `git rev-parse --short HEAD` on the default branch. Every "exists" claim is
   "at <sha>".
-- Ask one question if the deliverable is unclear (repo spec / spec + tickets / expanded copy /
+- Ask one question, in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), if the deliverable is unclear (repo spec / spec + tickets / expanded copy /
   per-item specs; which part of the backlog in depth). "All" is a valid answer.
 
 ## 2. Find prior work before writing anything
@@ -95,7 +95,7 @@ python -I $H paths specs/<NAME>         # cited paths exist; --fix-short expands
 
 `python -I $H import-table specs/<NAME> --title "<epic>"` writes `tasks-import.md`. Then dry-run
 `flow_import_tasks` (format `framework`, `spec` = the same file, `backlog: true`), show the counts
-and warnings, and **stop for a separate confirmation** before `confirmed: true`. Why the extra file
+and warnings, and **ask for a separate confirmation** in the same dialog before `confirmed: true`. Why the extra file
 is needed: [references/gotchas.md](references/gotchas.md).
 
 ## 8. Finish

@@ -81,7 +81,7 @@ In an agent-flow project:
 - A `busy` status from the helper suggests the peer started, but it's not proof.
 - Pickup is the peer's reply naming the ticket ids it claimed, or its claim showing in
   `cross_pc_ssh.py --peer <alias> git diff -- .agent-flow/tickets.jsonl`.
-- Wait with `cross_pc_sync.py watch --once` in the background, not a polling loop.
+- Wait with `cross_pc_sync.py watch --once` in Bash `run_in_background`, not a polling loop.
 - After the handoff, don't edit the handed-off files or claim those tickets here. Answer the peer's questions
   in its thread.
 

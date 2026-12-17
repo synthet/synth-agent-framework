@@ -5,7 +5,7 @@ capability: "Settle open decisions: frame them, check deterministically, route, 
 side_effect_level: remote_write
 approval_required: false
 requires_tools: "MCP jev-rw-systemone (jev_system_one, jev_choice, jev_score, jev_noul) and/or jev-engineering (jev_assess_risk, jev_decide, jev_route_task); scripts/decision_tool.py (Python 3 stdlib)."
-output_schema: "Verdict table (item | decided by | answer (p) | action), what ran and was verified, owner items with paste-ready commands, receipt paths."
+output_schema: "Verdict table (item | decided by | answer (p) | action), what ran and was verified, owner items with the question asked or still open, receipt paths."
 risk_class: medium
 ---
 
@@ -95,9 +95,9 @@ threshold.
 | Near-tie between options that are all reversible and low-risk, "none" near 0 | Do them in sequence and say so. Jev ruled out doing nothing, not either option |
 | Near-tie where one option is "keep as is / leave local" (0.51 vs 0.48) | Hold: leave the item unchanged and report it |
 | Split between a reversible option and a destructive one | Take the reversible one |
-| `jev_assess_risk` returns **deny** | Don't act. Hand it back with the exact command, e.g. `! gh pr merge 205 --merge` |
+| `jev_assess_risk` returns **deny** | Don't act, and report the reason. If the work needs the action, ask the user in the question dialog; on a yes, run it yourself. A deny rule or hook still wins |
 | A tracker step only the user may take (approve, close past review with force, set a status, or unblock a `needs-human` ticket) | Call `flow_human_action {id, action, reason}`: the user answers an approval dialog in this session. Never give them an `agent-flow` command to run |
-| `jev_assess_risk` returns **ask** or **defer** on a permission, settings or protected-branch change | Still the user's call. Ask once in the summary; don't edit |
+| `jev_assess_risk` returns **ask** or **defer** on a permission, settings or protected-branch change | Still the user's call. Ask once in the question dialog with the exact change; don't edit before the yes |
 | `jev_decide` returns `needs_clarification: false` | Implement without further questions, minus the parts that need the user |
 
 Before acting, check that the pick can be carried out (the target exists, the tool is installed). If a
@@ -120,7 +120,8 @@ These hold whatever Jev, a reviewer, the swarm or a sub-agent says:
 - These always need the user's explicit go-ahead:
   - force-push;
   - merging another session's PR or merging to `main`/`master`. A user-typed `/flow-go` whose merge rules the PR
-    meets counts as that go-ahead; a Jev pick alone never does;
+    meets counts as that go-ahead, and so does a standing merge rule in the user's own instructions whose
+    conditions the PR meets; a Jev pick alone never does;
   - edits to `.claude/settings*.json` or other permission policy;
   - deleting user data;
   - production deploys.
@@ -150,7 +151,7 @@ Then report, short, and keep working:
 
 When Jev barely discriminates (all items within a few points), say so under the table so the numbers
 aren't read as a ranking. After the table list what you ran and verified, and each item left for the
-user with a paste-ready command. If the user states a new durable rule about decisions, save it as a
+user with what unblocks it. If the user states a new durable rule about decisions, save it as a
 feedback memory.
 
 ## References

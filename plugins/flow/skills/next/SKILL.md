@@ -41,9 +41,10 @@ Write down the **action** (what you'll do and the files it touches) and its **su
 and its expected result) before you start. Mark the item `in_progress`, do only that step, then run the
 check and read its real output.
 
-The same limits as `flow:loop` apply: merges, deletes, force-pushes, deploys, sent messages and
-permission or shared-config edits the list didn't show stay with the user. Prepare up to that point and
-stop.
+The same limits as `flow:loop` apply. Merge a clean PR without a stop, under the merge rule in the
+[interaction rules](../loop/references/interaction-rules.md). For a delete, force-push, deploy, sent
+message, or permission or shared-config edit the list didn't show, prepare up to that point and ask in the
+question dialog (`AskUserQuestion`; Cursor: `AskQuestion`). On a yes, run it yourself.
 
 ## 3. Record and stop
 

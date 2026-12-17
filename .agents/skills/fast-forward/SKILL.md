@@ -44,7 +44,8 @@ How this differs from neighbours:
   for `origin`. In a fork, `gh` defaults to the parent repository, so name the repository on every
   `gh` call (`--repo <owner>/<name>`). If the project's notes name a read-only upstream, never write to it.
 - **This checkout is on the default branch,** or can switch to it cleanly. If it's on another branch
-  with work in progress, stop and ask; that branch isn't yours to move.
+  with work in progress, ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) and name
+  the branch; it isn't yours to move.
 - **Another session may share this checkout.** If one is active here (`ListAgents`, a held tracker ticket,
   a running build), ask before switching branches.
 

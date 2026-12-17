@@ -1,6 +1,6 @@
 {
   "name": "git",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "Commits, branches, pull requests, merges and releases.",
   "author": {
     "name": "synthet"

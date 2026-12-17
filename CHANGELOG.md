@@ -47,6 +47,12 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- Skills that stop for the user ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) and then run
+  the step themselves. They no longer hand over a command or ask for a typed "merge". Waits for CI and jobs use a
+  background run that wakes the session. `flow-loop` and `flow-next` merge a clean PR without a stop when the user
+  has a standing merge rule or the list shows the merge. The shared rules are in
+  `flow-loop/references/interaction-rules.md`. flow 0.6.0, git 0.5.5, decide 0.5.4, sdlc 0.5.4, agent-ops 0.5.8,
+  cross-pc 0.5.5, dev-tools 0.5.3.
 - Seeded `.claude/settings.json` denies force pushes, and reading or editing `.env`, `.env.*` (except
   `.env.example`) and `secrets.json`. `settings.write.example.json` has the same deny rules and lists the `gh pr`
   subcommands it allows, so it no longer approves `gh pr merge` or `gh pr close`.

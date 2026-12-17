@@ -58,7 +58,8 @@ usually means this step was skipped.
 
 ## Step 4 — Propose, then stop
 
-Show the table and wait for the user to pick. Do not write assets in this step.
+Show the table, then let the user pick in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), multi-select,
+one option per candidate. Do not write assets in this step.
 
 | Candidate | Asset type | Existing overlap | Verdict |
 |-----------|-----------|------------------|---------|

@@ -5,7 +5,7 @@ capability: "Diagnose and fix the single problem the latest report named, revers
 side_effect_level: remote_write
 approval_required: true
 requires_tools: "Read-only inspection tools first; then the project's own build, test and git/gh commands for repository fixes."
-output_schema: "One line on what was wrong, what changed with paths, how it was verified, how to undo it, and anything still not done with a paste-ready command."
+output_schema: "One line on what was wrong, what changed with paths, how it was verified, how to undo it, and anything still not done with what unblocks it."
 risk_class: medium
 ---
 
@@ -26,7 +26,8 @@ How this differs from neighbours:
 - Take the problem from your latest message: something left undone, a mismatch, a "still shows X", a
   "not on this machine". Quote it in one line before doing anything.
 - If that message named several, fix the one the user pointed at. Otherwise take the one you flagged as
-  left undone. If it's still unclear, ask once.
+  left undone. If it's still unclear, ask once in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`),
+  with the candidate problems as options.
 - If your last message named no problem, say so and stop. Don't go looking for something to fix.
 
 ## 2. Diagnose before touching anything
@@ -67,12 +68,18 @@ without force, and a PR. It doesn't approve:
 - changes in another repository, unless the problem was named there;
 - anything the problem didn't name.
 
-When a hook or deny rule blocks a step, don't reword the command. Hand the user the exact command to run
-themselves (`! <command>` in Claude Code), and make it paste-exact:
+When the fix needs one of these, ask in the same dialog, following the
+[interaction rules](../loop/references/interaction-rules.md), and run it yourself on a yes. The merge rule there
+still applies to a clean PR.
+
+When a hook or deny rule blocks a step, don't reword the command and don't hand it to the user. Stop that step
+and name the rule.
+
+Two arguments that often go wrong:
 
 - the full 40-character SHA for `gh pr merge --match-head-commit` (a short SHA is rejected);
 - quoted values that start with `#`, such as `--tint "#6A8759"` (Bash reads an unquoted `#` as the start
-  of a comment and silently drops the argument);
+  of a comment and silently drops the argument).
 
 A tracker step only the user may take (approve, close past review with force, set a status, or unblock
 a `needs-human` ticket) is not a command for them. Call `flow_human_action {id, action, reason}` in this
@@ -91,5 +98,5 @@ Report once, briefly:
 - **Changed:** <paths, one per line>
 - **Verified:** <the success check and its result>
 - **Undo:** <backup location or revert command>
-- **Not done:** <anything left, with a paste-ready command>
+- **Not done:** <anything left, with what unblocks it>
 ```

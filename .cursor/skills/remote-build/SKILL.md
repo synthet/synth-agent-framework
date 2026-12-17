@@ -74,8 +74,8 @@ An SSH session can drop in the middle of a 30-minute build, and its child proces
 
 ## 4. Wait
 
-- Poll for the done-file from a background loop (every minute or so, with an overall cap), not by holding
-  an SSH session open. Do independent work meanwhile.
+- Poll for the done-file from a loop run with Bash `run_in_background` (every minute or so, with an overall
+  cap), not by holding an SSH session open. Do independent work meanwhile.
 - When it appears: `exit=0` goes on; anything else, read the tail of the log and stop. Don't retry a
   failed build blindly; report the error.
 
@@ -99,7 +99,8 @@ An SSH session can drop in the middle of a 30-minute build, and its child proces
 ## 7. Install, one approved PC at a time
 
 For each target the user named, state what the install will do there (stop the running app, replace the
-install folder, update shortcuts), then wait for the user's yes for **that** PC.
+install folder, update shortcuts), ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) with one question per
+PC, then wait for the user's yes for **that** PC.
 
 - Run the project's own install procedure in that target's checkout, in its "use the existing build" mode
   (`deploy.ps1 -SkipBuild` and the like). It wins over a hand copy, as in `/deploy`.

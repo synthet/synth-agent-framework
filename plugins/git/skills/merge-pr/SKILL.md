@@ -19,13 +19,14 @@ replayed locally. Typing it approves merging this PR and nothing else. It is not
 standing approval, and it never pushes fixes. Never run this skill on your own initiative.
 
 **You act; the user approves.** Every step here, including the ones that need the user's yes, is run by you
-with `git` and `gh`. Ask for a yes once, in this session (a question naming the action and its target),
-then run the command yourself. Never hand the user a command to paste, a `!` line, a script to run or another
+with `git` and `gh`. Ask for a yes once, in this session, with the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`):
+one action per question, naming the repository, the PR, its state and the action. Then run the command yourself. Never hand the user a command to paste, a `!` line, a script to run or another
 terminal to open: once they have said yes, asking them to carry it out as well makes no sense. If a hook or
 deny rule still refuses the approved command, stop and name the rule. That is a policy decision, and the
 same command run from another shell would only get around it.
 
-One PR per run. If the user names none, use the current branch's PR. If that's ambiguous, stop and ask.
+One PR per run. If the user names none, use the current branch's PR. If that's ambiguous, ask in the
+dialog, one option per PR.
 
 How this differs from `/git:ship-pr`: `/git:ship-pr` works from CI results. It runs the whole cycle: it can start
 from local work, opens the PR, fixes CI failures, merges once CI is green and fast-forwards the default branch.
@@ -211,8 +212,8 @@ Any failing step: stop and report it with its output. Don't fix it here; that's 
 Immediately before merging, re-read the PR and confirm:
 
 - **`mergeable` or `mergeStateStatus` reads `UNKNOWN`?** GitHub is still recomputing, which is common
-  for a few minutes after another PR merged into the same base. Poll about every 10 seconds for up to
-  5 minutes, then decide on the settled value. `UNKNOWN` is neither a conflict nor a pass, so never merge on it.
+  for a few minutes after another PR merged into the same base. Check about every 10 seconds for up to
+  5 minutes, in one Bash `run_in_background` loop that ends on a settled value, then decide on the settled value. `UNKNOWN` is neither a conflict nor a pass, so never merge on it.
 
 - the head is still `<sha>`, with no new commits;
 - it is mergeable with no conflicts, `mergeStateStatus` is not `BLOCKED`, and no review has changed;
@@ -290,7 +291,7 @@ why the workflow stopped triggering) or, with no CI, that there is none to run.
 
 ## Needs the user's yes, then you run it
 
-Typing `/git:merge-pr` doesn't cover these. Ask once in this session, naming the action and target. On a yes,
+Typing `/git:merge-pr` doesn't cover these. Ask once in the question dialog, naming the action and target. On a yes,
 run it yourself; on a no, or no answer, leave it out and report it. A hook or deny rule that still refuses
 the command is a stop (see When to stop), not a reason to hand the command to the user.
 

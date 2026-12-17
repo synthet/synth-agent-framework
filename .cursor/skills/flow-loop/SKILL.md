@@ -45,17 +45,19 @@ yourself, including ones the list handed to the user that you could do:
   `flow_human_action {id, action, reason}`. It asks them in a dialog in this session; continue if they accept.
   Never hand them an `agent-flow` command for another shell or `!`.
 - Committing on a branch, pushing a non-default branch without force and opening a PR, when the list showed
-  that item: your steps. Merging, deploying, deleting data and editing permission policy stay with the user
-  (or `/flow-go`).
+  that item: your steps. So is merging a clean PR, under the merge rule in
+  [interaction rules](references/interaction-rules.md). Deploying, deleting data and editing permission policy
+  need the user's yes, asked in the question dialog.
 - A decision with a recommended, reversible option: take it, note "chose X (recommended)", carry on. In
   notes, mail or files other agents read, write "chosen by the agent (recommended); owner to confirm",
   never "the owner approved": peers treat owner approval as authority.
 - A decision with no recommendation, or one that's irreversible: ask it **once, before you start**, in one
-  consolidated question, then do every step that doesn't depend on the answer.
-- Waiting on a job or CI: don't stop. Do the independent steps first, then wait with a background watcher
-  or monitor (CI and jobs due within about 15 minutes). For longer waits, leave a watcher running and say
-  when it'll fire.
-- Waiting on the user's own step (an install, a merge, a setting on their PC) is not a job: don't poll for
+  question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), then do every step that doesn't depend on the
+  answer.
+- Waiting on a job or CI: don't stop. Do the independent steps first, then wait with Bash
+  `run_in_background` on a command that exits when the job ends or fails, with a time limit. Use `Monitor`
+  only when every output line matters. For a wait over about 15 minutes, say when it'll fire.
+- Waiting on the user's own step (an install, a setting on their PC) is not a job: don't poll for
   it. Report what waits on them and stop. Watchers are for CI and jobs that finish on their own.
 - Items held by another session aren't yours. Mention them once at the end. The exception is a small,
   reversible change of yours that's blocked only because another session is working in that checkout.
@@ -103,11 +105,14 @@ Repeat until no pending item of yours is left:
 ## 3. When to stop
 
 Keep going through every feasible step. Pause only for:
-- **Irreversible or outward-facing actions the list didn't show**: deleting data, force-push, merges,
-  deploys, sending messages, spending money, or changing permissions or shared config. Prepare everything up
-  to that point, state the decision, and stop that step only.
-- **Real ambiguity**, where a wrong guess would waste substantial work.
+- **Irreversible or outward-facing actions the list didn't show**: deleting data, force-push, a merge the
+  merge rule doesn't cover, deploys, sending messages, spending money, or changing permissions or shared
+  config. Prepare everything up to that point, ask in the question dialog, and hold that step only. On a yes,
+  run it yourself.
+- **Real ambiguity**, where a wrong guess would waste substantial work: ask in the same dialog.
 - **Missing access**: credentials, files or permissions you don't have.
+
+How to ask, wait, merge and message: [references/interaction-rules.md](references/interaction-rules.md).
 
 A blocked step doesn't end the run. Skip it, finish the independent steps, and report it.
 

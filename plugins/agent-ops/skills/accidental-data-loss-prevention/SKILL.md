@@ -41,6 +41,7 @@ files beside it.
 2.  **Request Consent**: Explain clearly to the user:
     -   The **impact** of this deletion.
     -   **Why** you believe this is necessary.
-    -   A request for their **explicit approval** to proceed.
+    -   A request for their **explicit approval** to proceed, in the question
+        dialog (`AskUserQuestion`; Cursor: `AskQuestion`), naming the exact target.
 3.  **Wait**: Only proceed if the user provides clear, affirmative consent in
-    the conversation.
+    the dialog or the conversation. No answer is a no.

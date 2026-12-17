@@ -39,4 +39,5 @@ Use after a spec exists (or for small tasks, a verbal agreement). Prefer **plan 
 
 ## Note
 
-If the user has not approved implementation, **do not** apply code changes until they confirm.
+If the user has not approved implementation, **do not** apply code changes until they confirm. Ask for that yes
+once in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), naming the plan and what it changes. Plan mode has its own approval.
