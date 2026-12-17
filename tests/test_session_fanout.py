@@ -17,6 +17,15 @@ sys.modules[spec.name] = fanout
 spec.loader.exec_module(fanout)
 
 
+REAL_RUNNING = fanout.running
+
+
+@pytest.fixture(autouse=True)
+def no_real_sessions(monkeypatch):
+    """The sessions open on this PC must not change a result."""
+    monkeypatch.setattr(fanout, "running", lambda: [])
+
+
 @pytest.fixture
 def plan(tmp_path):
     sessions = []
@@ -183,7 +192,7 @@ def test_only_interactive_running_sessions_are_listed(tmp_path):
     for number, entry in enumerate(entries):
         (tmp_path / f"{number}.json").write_text(json.dumps(entry), encoding="utf-8")
     (tmp_path / "broken.json").write_text("{", encoding="utf-8")
-    assert [item["name"] for item in fanout.running(tmp_path)] == ["old gallery"]
+    assert [item["name"] for item in REAL_RUNNING(tmp_path)] == ["old gallery"]
 
 
 def test_a_checkout_with_a_live_session_is_refused_unless_the_plan_allows_it(plan, tmp_path):
