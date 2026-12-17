@@ -28,7 +28,8 @@ in a scratch folder, not in a repo.
 4. **Dry run**: `agent-flow triage apply --plan <scratch>/plan.json` and read every line.
 5. **Apply** as an agent identity: `agent-flow triage apply --plan <scratch>/plan.json --apply --actor housekeeping:<run>`.
    `flag` adds the `stale-candidate` label and a note. `cancel` cannot be undone (cancelled tickets cannot be
-   reopened), so it needs the owner's per-id approval: ask once with ids and titles, then pass
+   reopened), so it needs the owner's per-id approval: ask once in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`),
+   multi-select with ids and titles, then pass
    `--approve T0003,T0007 --approval-note "<owner's words>"`. In a repo whose mailbox or GitHub mirror is enabled,
    every write needs approval, because it leaves the machine. Tickets in review are only ever flagged.
 **GitHub issues** use the same steps with `--source github` on scan: open issues untouched 60 days

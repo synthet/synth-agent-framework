@@ -2,8 +2,8 @@
 
 ## Items the user must clear
 
-Put every item that needs the user's go-ahead into **one** clickable question right after the
-results. Each gets the recommended option (Jev's pick), the evidence, and a "not yet" choice. Don't
+Put the items that need the user's go-ahead into **one** question dialog (`AskUserQuestion`; Cursor: `AskQuestion`)
+right after the results, up to four questions, one action per question. Each gets the recommended option (Jev's pick), the evidence, and a "not yet" choice. Don't
 ask again in prose.
 
 ## Re-check before running

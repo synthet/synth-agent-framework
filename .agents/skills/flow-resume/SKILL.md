@@ -35,7 +35,7 @@ How this differs from neighbours:
   the current user's profile. Additional profiles require explicit `--profile-root`.
 - **Named** ("resume the chunk streaming work", "the Codex thing about sharpness"): harvest with `--grep "<key words>"` and, if implied, `--project` and a wider `--days`.
 - **Unnamed** ("resume", "where was I"): harvest everything recent. Take the most recently active thread whose state isn't `looks-finished`. If a project is implied (you're inside a repo, or the user says "here"), add `--project`.
-- **Several plausible threads:** list them in one line each (title · tool · when · state) and resume the most recent one. If the user is present, offer the others in one closing line. Don't stop to ask unless picking wrong would waste real work.
+- **Several plausible threads:** list them in one line each (title · tool · when · state) and resume the most recent one. If the user is present, offer the others in one closing line. Don't stop to ask unless picking wrong would waste real work; then ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), one option per thread, following the [interaction rules](../flow-loop/references/interaction-rules.md).
 
 ## 2. Harvest
 

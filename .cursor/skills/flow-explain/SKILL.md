@@ -83,7 +83,8 @@ corrected step. Leave the list as it is; `/flow-plan` updates it.
 ## 4. Stop
 
 An explanation is not a go-ahead. Asking what a step does doesn't approve it, and neither does silence. The user
-starts it with `/flow-next`, `/flow-loop` or their own words.
+starts it with `/flow-next`, `/flow-loop` or their own words. The step itself then follows the
+[interaction rules](../flow-loop/references/interaction-rules.md).
 
 When the step later runs, the explanation is what the user agreed to. If the work turns out to need an effect
 it didn't mention, say so before doing that part.

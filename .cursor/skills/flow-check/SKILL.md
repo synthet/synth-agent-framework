@@ -125,7 +125,8 @@ Unknown criterion, then from cleaning up drift.
 - This skill doesn't edit code, record `ac verify` verdicts, submit, approve or merge. Recording evidence
   belongs to `task-work`, and review belongs to an independent reviewer.
 - Its writes are the task-list items and, in a tracked project, discovered-work tickets.
-- A standalone `/flow-check` stops after the report. During a run the user already authorised, report
+- A standalone `/flow-check` stops after the report. Ask and wait as the
+  [interaction rules](../flow-loop/references/interaction-rules.md) say. During a run the user already authorised, report
   briefly and continue with the corrected plan.
 - If nothing changed since the last flow-check (same HEAD, same tree, same ticket version), say so in one
   line and give the same next step.

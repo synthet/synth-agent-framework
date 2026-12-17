@@ -69,7 +69,7 @@ Peer names come from the share's host table and `list_agents`. The SSH alias may
 2. Ping with `send_message`, giving only the note's share path and one line. Pass `project` when the peer
    should act in a workspace. `message_id` must be a UUID (a new one per message, the same one on a retry);
    anything else is refused with "invalid id: must be a UUID". Never paste the note's body into mail.
-3. While you work, wait with `cross_pc_sync.py watch --once` in the background, not a polling loop. Post an
+3. While you work, wait with `cross_pc_sync.py watch --once` in Bash `run_in_background`, not a polling loop. Post an
    interim status note when you'll be quiet or waiting on the owner for more than a few minutes.
 4. Answer each thread where it started: folder replies with `reply --re`, mail with `reply_to_message`.
 

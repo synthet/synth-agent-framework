@@ -72,4 +72,5 @@ never as the user's. Leave out secrets and raw logs.
 - Offer detail on one topic if the user wants more, rather than making the recap longer.
 
 Then stop. A recap is not a go-ahead: don't start the open items, and treat a question the user hasn't
-answered as still open. For the next step, point to `/flow:status`.
+answered as still open. For the next step, point to `/flow:status`. If you must ask something, follow the
+[interaction rules](../loop/references/interaction-rules.md).

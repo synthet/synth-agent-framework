@@ -36,8 +36,9 @@ Each step is one item someone can start without rereading the chat:
 
 - **Action** first, naming the file, command, PR or ticket.
 - **Success check:** an objective test (a command and its expected output, a passing test, a number).
-- **Owner:** yours untagged; `[you]` only for what only the user can do (their judgement, their own words
-  for a merge or delete, something outside your access).
+- **Owner:** yours untagged; `[you]` only for what only the user can do (their judgement, their yes
+  for a delete or deploy, something outside your access). What needs a yes, and which merges don't:
+  [interaction rules](../loop/references/interaction-rules.md).
 - **Order:** dependencies first, then reversible local steps, then outward-facing ones, merges last.
 
 Keep it to the steps the goal needs. Don't add speculative work. If a step needs a decision, make it a

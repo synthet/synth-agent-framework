@@ -32,7 +32,8 @@ Use after `/spec` and before `/plan` when the spec has open questions or ambiguo
 
 - Do not ask about preferences that can be safely decided by project convention.
 - Do not ask more than five questions in one pass; batch by decision area.
-- Prefer multiple-choice options when a bounded answer is possible.
+- Ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`): up to four questions per dialog, the recommended
+  option first. Prefer multiple-choice options when a bounded answer is possible.
 - Convert vague concerns into observable spec changes, not implementation advice.
 - If a question has a safe default, state the default and continue unless the user rejects it.
 

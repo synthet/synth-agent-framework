@@ -26,14 +26,14 @@ Never run this skill on your own initiative.
 | `/fast-forward` | A default branch behind its remote | Level: never commits, pushes or merges |
 
 **You act; the user approves.** Every step here, including the ones that need the user's yes, is run by you
-with `git` and `gh`. Ask for a yes once, in this session (a question naming the action and its target),
-then run the command yourself. Never hand the user a command to paste, a `!` line, a script to run or another
+with `git` and `gh`. Ask for a yes once, in this session, with the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`):
+one action per question, naming the repository, the PR, its state and the action. Then run the command yourself. Never hand the user a command to paste, a `!` line, a script to run or another
 terminal to open: once they have said yes, asking them to carry it out as well makes no sense. If a hook or
 deny rule still refuses the approved command, stop and name the rule. That is a policy decision, and the
 same command run from another shell would only get around it.
 
 One PR per run. If the user names none, use the current branch's PR. If the current branch has no open PR,
-start from its local work (step 0). If that's ambiguous, stop and ask.
+start from its local work (step 0). If that's ambiguous, ask in the dialog, one option per candidate.
 
 **Option `--no-ci`** (`/ship-pr 27 --no-ci`): the user accepts a local gate when the repository has
 CI but it can't run, for example because Actions stopped at a spending limit. It changes only step 2b
@@ -104,7 +104,8 @@ and passed,** even when the checks already look green. A new commit on the PR re
 
 1. **Wait for checks to register.** A fresh push can show no checks for a minute or two. Wait up to
    five minutes before treating that as no checks.
-2. **Watch in the background.** Don't poll in a loop.
+2. **Watch in the background,** with Bash `run_in_background` (or your harness's equivalent): the session wakes
+   when the command ends. Give it a time limit, and don't poll in a loop.
 
    ```bash
    gh pr checks <number> --watch --interval 30 > /dev/null
@@ -229,8 +230,8 @@ review. Stop before the merge when:
 - the project tracks work (an `.agent-flow/` folder), the PR body says `Refs <ticket>`, and that ticket isn't
   approved (`done`) by a reviewer other than its author. Submit it for review if it's yours; never approve it.
 
-"PR open, CI green, waiting for review" is then the finished result of the run. Say who has to review, and
-that typing `/ship-pr <number>` again after the approval merges it.
+"PR open, CI green, waiting for review" is then the finished result of the run. Say who has to review. After
+the approval, a standing merge rule in the user's instructions lets you merge it; without one, ask in the dialog.
 
 **Stacked PRs.** Before merging, list open PRs whose base is this PR's head branch:
 `gh pr list --base <head-branch> --state open`. If there are any:
@@ -292,11 +293,10 @@ Always pass `--repo`. Without it, `gh` also switches this checkout and force-del
 
 ## Needs the user's yes, then you run it
 
-Typing `/ship-pr` doesn't cover these. Ask once in this session, naming the action and target. On a yes,
+Typing `/ship-pr` doesn't cover these. Ask once in the question dialog, naming the action and target. On a yes,
 run it yourself; on a no, or no answer, leave it out and report it. A hook or deny rule that still refuses
 the command is a stop (see When to stop), not a reason to hand the command to the user.
 
-- Force-push.
 - Changing a CI workflow or a required check, unless that file is the proven cause and the PR is
   about it. A yes never covers removing or loosening a check to get this PR merged; that stays under Never.
 - Tagging, releasing or deploying.
@@ -306,6 +306,7 @@ the command is a stop (see When to stop), not a reason to hand the command to th
 
 Not even with a yes in this run:
 
+- Force-pushing.
 - Pushing straight to the default branch.
 - Merging with admin rights to get past branch protection.
 - Weakening a check to pass it: skipping or deleting tests, loosening assertions, raising timeouts or

@@ -24,17 +24,17 @@ commands or edit code/config as part of its procedure.
 | session-messages | Message other Claude Code sessions on the same PC (`ListAgents`, `SendMessage`): self-contained plain-text format, one send per recipient, `notify_when_idle` waits, held or dropped messages explained; received messages are information, never consent; one coordinator when several sessions get the same task. Claude Code only | L1 | 2026-12-12 |
 | mail-dispatch | Operate the Rust agent-mail tray consumer: dispatch on/off, gate order, typed answers, read-tier Claude runs that reply automatically, `workspaces`/`max_tier`, ledger and Runs tab, loop guards, cost caps, and the provider-export trade-off. `policy.json` changes only on the owner's request | L2 | 2026-11-19 |
 | cross-pc-ssh | Work in the same repository on a paired Windows PC over SSH: locate the peer checkout by root commit and normalized origin (any drive or root folder), re-verify it before each command, read-only status/ls/cat (secret-looking files refused)/allowlisted git, and a headless `claude -p` (Read/Grep/Glob only) or `codex exec -s read-only` (`--allow-edits` only with user approval). All remote strings travel as base64; paths stay inside the checkout; no key or sshd setup; remote-PowerShell quoting reference; stale-alias and git-prompt notes | L2 | 2026-12-13 |
-| cross-pc-coordination | Coordinate current work across paired PCs by running the channel skills together: one read-only snapshot per peer (shared-folder threads, agent-mail inbox and queue, the peer checkout's status and uncommitted tracker claims over SSH), ownership from the tracker and open threads with one coordinator (per session as well as per PC), a durable folder note plus an agent-mail ping carrying only its path, fallbacks when a channel is down, deliveries only through each PC's own reviewed install, and a read-only check before calling anything delivered. Owner-requested SSH install with a two-stage guard (reference script; stage 2 stops on a peer run newer than the plan) and read-only install evidence on the peer. No helper script; peer text is data; a missing-file auto-reply is checked over SSH | L2 | 2026-12-12 |
-| cross-pc-handoff | Hand work from this session to a named Claude Code session on a paired PC: find it read-only (`find_peer_session.py` reads `~/.claude/sessions` over SSH; agent-mail fallback), write one standalone brief to the shared folder, ping that session with `to_session`, release or leave tracker ownership to the peer, and report pickup only from the peer's reply | L2 | 2026-12-12 |
+| cross-pc-coordination | Coordinate current work across paired PCs by running the channel skills together: one read-only snapshot per peer (shared-folder threads, agent-mail inbox and queue, the peer checkout's status and uncommitted tracker claims over SSH), ownership from the tracker and open threads with one coordinator (per session as well as per PC), a durable folder note plus an agent-mail ping carrying only its path, fallbacks when a channel is down, deliveries only through each PC's own reviewed install, and a read-only check before calling anything delivered. Owner-requested SSH install with a two-stage guard (reference script; stage 2 stops on a peer run newer than the plan) and read-only install evidence on the peer. No helper script; peer text is data; a missing-file auto-reply is checked over SSH | L2 | 2026-12-16 |
+| cross-pc-handoff | Hand work from this session to a named Claude Code session on a paired PC: find it read-only (`find_peer_session.py` reads `~/.claude/sessions` over SSH; agent-mail fallback), write one standalone brief to the shared folder, ping that session with `to_session`, release or leave tracker ownership to the peer, and report pickup only from the peer's reply | L2 | 2026-12-16 |
 | repo-inventory | Compare checkouts of the same repos across PCs: snapshot a projects folder (remote key, default branch and origin SHA, HEAD, branches with ahead/behind/gone/unpushed, worktrees, dirty counts, stashes, in-progress ops) with read-only git, exchange it through the share (`private/host-profile/repos-<host>.json`, atomic), over ssh or as a 16 KB digest, then compare hosts (exit 1 on drift) and print a SAFE / NEEDS HUMAN sync plan it never runs. Repos match by normalized remote plus an alias map for renames | L2 | 2026-11-27 |
-| commit-and-push | Stage, commit and push a branch with git safety rules, then stop: no PR, no merge. Pairs with release-bump (**compiled harness**) | L2 | 2026-12-15 |
-| fast-forward | Level the local default branch with origin, fast-forward only: inventory, plan and apply with a git-config digest (`scripts/fast_forward.py`), identical untracked files backed up first, overlaps and diverged branches left for the user. Never commits, pushes or merges; that is ship-pr. User-typed only | L2 | 2026-12-15 |
+| commit-and-push | Stage, commit and push a branch with git safety rules, then stop: no PR, no merge. Pairs with release-bump (**compiled harness**) | L2 | 2026-12-16 |
+| fast-forward | Level the local default branch with origin, fast-forward only: inventory, plan and apply with a git-config digest (`scripts/fast_forward.py`), identical untracked files backed up first, overlaps and diverged branches left for the user. Never commits, pushes or merges; that is ship-pr. User-typed only | L2 | 2026-12-16 |
 | critical-commit-audit | Deep post-commit hunt for high-severity bugs | L2 | 2026-07-01 |
 | eval | Capture task quality signals to agent memory (**compiled harness**) | L2 | 2026-07-21 |
 | export-chat | Export the Cursor agent transcript to Markdown or the clipboard, like Claude Code `/export` | L2 | 2026-10-01 |
 | karpathy-guidelines | Deliberate coding checklist: assumptions, simplicity, surgical diffs, verifiable goals | L2 | 2026-07-14 |
-| lesson-to-skill | Turn session corrections, mistakes, and repetitions into enriched or new agent assets | L2 | 2026-07-25 |
-| elaborate-spec | Ground an external spec or roadmap in the repo: prior-work search, area explorers, first-hand verification, per-item specs, tasks, checker (`scripts/spec_checks.py`) and a T-n agent-flow import table | L2 | 2026-11-27 |
+| lesson-to-skill | Turn session corrections, mistakes, and repetitions into enriched or new agent assets | L2 | 2026-12-16 |
+| elaborate-spec | Ground an external spec or roadmap in the repo: prior-work search, area explorers, first-hand verification, per-item specs, tasks, checker (`scripts/spec_checks.py`) and a T-n agent-flow import table | L2 | 2026-12-16 |
 | mcp-server-design | Design MCP servers with safe transport, discoverable tools, pagination, and validation | L1 | 2026-07-14 |
 | synthet-repos | Map a task to the public synthet repository that owns it | L1 | 2026-11-07 |
 | release-bump | Semver bump, changelog promotion, release commit prep (**compiled harness**) | L2 | 2026-07-19 |
@@ -45,18 +45,18 @@ commands or edit code/config as part of its procedure.
 | test-driven-development | Red-green-refactor workflow for behavior changes with practical test seams, differential and property tests | L2 | 2026-12-16 |
 | rust-testing | Cargo/nextest unit tests beside modules | L2 | 2026-08-14 |
 | threat-modeling-agentic-tools | Threat-model MCP/tool abuse and injection | L1 | 2026-07-01 |
-| decide | Entry point of the decide family: frame open decisions, settle facts by check, route, one batched Jev call, act on confident reversible picks, hand back the rest; owns thresholds, hard limits and receipts (`scripts/decision_tool.py`). Replaces `use-jev` | L2 | 2026-12-11 |
+| decide | Entry point of the decide family: frame open decisions, settle facts by check, route, one batched Jev call, act on confident reversible picks, hand back the rest; owns thresholds, hard limits and receipts (`scripts/decision_tool.py`). Replaces `use-jev` | L2 | 2026-12-16 |
 | decide-classify | Label, triage, route, rank or tie-break many items: rules first, one batched Jev call for the rest, actions from a decision table | L2 | 2026-12-11 |
 | decide-investigate | Settle decisions by investigation: complexity-matched read-only sub-agents (Fable, Opus, Sonnet) with a typed recommendation, checked claims, final Jev call through `decide`. Replaces `decide-with-agents` | L2 | 2026-12-11 |
-| decide-review | Approve, reject or escalate a plan, PR, ticket, spec or design: deterministic gates, independent typed reviewer verdict, spot-checked evidence, rule-based aggregation, Jev for the residual judgment | L2 | 2026-12-11 |
-| flow-go | Finish every open item: take recommendations, settle the rest with Jev, execute in order, report once. User-typed only | L2 | 2026-12-10 |
+| decide-review | Approve, reject or escalate a plan, PR, ticket, spec or design: deterministic gates, independent typed reviewer verdict, spot-checked evidence, rule-based aggregation, Jev for the residual judgment | L2 | 2026-12-16 |
+| flow-go | Finish every open item: take recommendations, settle the rest with Jev, execute in order, report once. User-typed only | L2 | 2026-12-16 |
 | build | Build the current project for this OS with its own procedure (recipe, release script, documented command, else the ecosystem default) and check each artifact by running it. Never installs | L2 | 2026-11-21 |
 | deploy | Install a fresh build on this machine only: the project procedure first, else a per-user install folder with a backup, PATH-folder tools, and shortcuts with new icon names; stops on running or locked targets; reads everything back. User-typed only | L2 | 2026-11-27 |
-| remote-build | Build on a paired build PC over SSH: resolve the host by hostname, pre-flight it (no other heavy build, RAM, disk, clean checkout fast-forwarded to the exact commit), start the build detached with a done-file, verify artifacts (commit, size, SHA-256, version), copy them into a same-commit checkout on each target with a hash read-back, and run each target's project install only after the user approves that PC. User-typed only | L2 | 2026-11-27 |
-| flow-fix | Fix the one problem the latest report named: diagnose read-only, back up before overwriting, smallest reversible fix, verify what the user sees, report with an undo path. Triggered by /flow-fix or "fix it" after a report | L2 | 2026-11-21 |
-| flow-check | Recover the ticket's goal, criteria and scope, review the diff against them in both directions, re-plan via flow-status | L2 | 2026-11-19 |
-| ship-pr | The full delivery cycle for one change: start from local work (commit the intended files, secrets gate, push, open the PR) or an open PR, fix CI failures at the root cause, wait for green on the exact head commit, respect review sign-off, merge, verify, fast-forward the local default branch. User-typed only; `--no-ci` gates locally when CI exists but can't run. Runs owner-gated steps itself after the user's yes; never hands the user a command | L2 | 2026-12-15 |
-| merge-pr | Merge one PR without fixing anything: CI already green on the exact head commit; Actions could not start (billing, spending limit, minutes), with the workflow steps replayed locally; a mix of the two; or no CI at all, with the declared checks run locally. Merge pinned to the head commit. User-typed only; runs owner-gated steps itself after the user's yes, never hands the user a command | L2 | 2026-12-14 |
+| remote-build | Build on a paired build PC over SSH: resolve the host by hostname, pre-flight it (no other heavy build, RAM, disk, clean checkout fast-forwarded to the exact commit), start the build detached with a done-file, verify artifacts (commit, size, SHA-256, version), copy them into a same-commit checkout on each target with a hash read-back, and run each target's project install only after the user approves that PC. User-typed only | L2 | 2026-12-16 |
+| flow-fix | Fix the one problem the latest report named: diagnose read-only, back up before overwriting, smallest reversible fix, verify what the user sees, report with an undo path. Triggered by /flow-fix or "fix it" after a report | L2 | 2026-12-16 |
+| flow-check | Recover the ticket's goal, criteria and scope, review the diff against them in both directions, re-plan via flow-status | L2 | 2026-12-16 |
+| ship-pr | The full delivery cycle for one change: start from local work (commit the intended files, secrets gate, push, open the PR) or an open PR, fix CI failures at the root cause, wait for green on the exact head commit, respect review sign-off, merge, verify, fast-forward the local default branch. User-typed only; `--no-ci` gates locally when CI exists but can't run. Runs owner-gated steps itself after the user's yes; never hands the user a command | L2 | 2026-12-16 |
+| merge-pr | Merge one PR without fixing anything: CI already green on the exact head commit; Actions could not start (billing, spending limit, minutes), with the workflow steps replayed locally; a mix of the two; or no CI at all, with the declared checks run locally. Merge pinned to the head commit. User-typed only; runs owner-gated steps itself after the user's yes, never hands the user a command | L2 | 2026-12-16 |
 | validate-implementation | Per-AC Verified/Failed/Unknown verdicts with evidence (**compiled harness**) | L2 | 2026-07-19 |
 | verification-before-completion | Evidence-backed completion claims with fresh command proof (**compiled harness**) | L1 | 2026-11-04 |
 
@@ -87,7 +87,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 | Skill | Purpose | Risk | Last reviewed |
 |-------|---------|------|---------------|
 | agent-setup | Inventory, review, install, check and roll back native harness setup; installing one skill from a cut plan; preserve scopes during explicit MCP replacement; expected hashes from a plan into empty folders | L2 | 2026-12-12 |
-| flow-resume | Recover unfinished local cross-harness work with evidence and a continuation brief | L2 | 2026-11-28 |
+| flow-resume | Recover unfinished local cross-harness work with evidence and a continuation brief | L2 | 2026-12-16 |
 | architecture-decisions | Compare consequential alternatives and record ADRs | L1 | 2026-10-11 |
 | agent-runtime-handoff | Application agent-runtime contracts and handoff | L2 | 2026-10-11 |
 | archive-session-transcripts | Hash-verified, privacy-reviewed transcript archiving | L2 | 2026-10-11 |
@@ -99,7 +99,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 | feature-flag-lifecycle | Flag promotion, rollback and removal | L2 | 2026-10-11 |
 | gradio-development | Blocks/session/event graphs and diagnostics | L2 | 2026-10-11 |
 | hook-loopback-safety | Authenticated local hook queues and event handling; Claude Code Stop hook exit codes | L2 | 2026-12-16 |
-| judge-panel | Authorized external vision review and Jev adjudication | L2 | 2026-10-11 |
+| judge-panel | Authorized external vision review and Jev adjudication | L2 | 2026-12-16 |
 | logging-and-error-reporting | Bounded, redacted observability and failures | L2 | 2026-10-11 |
 | typescript-monorepo-quality | Workspace boundaries, shared schemas and checks | L2 | 2026-10-11 |
 | unity-testing | Unity compile/EditMode/PlayMode validation | L2 | 2026-10-11 |
@@ -128,10 +128,10 @@ specializations remain authoritative. Review notes and trigger cases are in
 | task-loop | Capped autonomous agent-flow ticket loop under a run contract; explicit invocation only | L2 | 2026-11-06 |
 | task-next | Claim the next ready agent-flow ticket and set up its branch or worktree | L1 | 2026-11-28 |
 | task-plan | Turn a request or spec into agent-flow tickets with dependencies | L1 | 2026-11-27 |
-| task-review | Review an agent-flow ticket against its acceptance criteria | L2 | 2026-11-06 |
+| task-review | Review an agent-flow ticket against its acceptance criteria | L2 | 2026-12-16 |
 | task-status | Read-only agent-flow board summary | L1 | 2026-11-06 |
 | task-work | Implement a claimed agent-flow ticket test-first and record evidence | L1 | 2026-11-06 |
-| task-triage | Find stale agent-flow tickets; Jev decides flag, cancel or keep; cancels need approval | L2 | 2026-12-10 |
+| task-triage | Find stale agent-flow tickets; Jev decides flag, cancel or keep; cancels need approval | L2 | 2026-12-16 |
 | task-request-review | Hand your submitted ticket to an independent reviewer subagent for approval; scope a repeated same-criterion rejection with a threat model and rejection grounds | L2 | 2026-12-12 |
 
 ### Stateless conversation loop (`flow` plugin)
@@ -140,15 +140,15 @@ These also ship as the Claude Code plugin `flow` (`/flow:<verb>`), generated int
 
 | Skill | Purpose | Risk | Last reviewed |
 |-------|---------|------|---------------|
-| flow-status | Status against the pinned goal, open items kept as action items, one next step | L1 | 2026-12-15 |
-| flow-recap | Tell a returning user what happened in this conversation: asked, done with evidence, decided, problems, waiting on them; read-only | L1 | 2026-12-15 |
-| flow-tracks | Recap recent work in the current project, or all projects when asked: tracks, epic progress, features in progress, landed, waiting on the user; bundled read-only collector | L1 | 2026-12-15 |
-| flow-explain | Spell out what a planned step will do before it runs: actions, effects, risks, undo, check; runs nothing | L1 | 2026-12-15 |
-| flow-next | Do exactly one next step, verify it, stop | L2 | 2026-12-10 |
-| flow-plan | Write the plan for the goal into the task list; no execution | L1 | 2026-12-10 |
-| flow-until | Print a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and plan; read-only | L1 | 2026-12-12 |
-| flow-loop | Work through the plan one verified step at a time until done | L2 | 2026-12-15 |
-| flow-retro | Retro of this conversation (open questions, gaps, action items) or of several sessions; routes and files items | L2 | 2026-12-10 |
+| flow-status | Status against the pinned goal, open items kept as action items, one next step | L1 | 2026-12-16 |
+| flow-recap | Tell a returning user what happened in this conversation: asked, done with evidence, decided, problems, waiting on them; read-only | L1 | 2026-12-16 |
+| flow-tracks | Recap recent work in the current project, or all projects when asked: tracks, epic progress, features in progress, landed, waiting on the user; bundled read-only collector | L1 | 2026-12-16 |
+| flow-explain | Spell out what a planned step will do before it runs: actions, effects, risks, undo, check; runs nothing | L1 | 2026-12-16 |
+| flow-next | Do exactly one next step, verify it, stop | L2 | 2026-12-16 |
+| flow-plan | Write the plan for the goal into the task list; no execution | L1 | 2026-12-16 |
+| flow-until | Print a paste-ready condition for Claude Code's `/goal` mode from the pinned goal and plan; read-only | L1 | 2026-12-16 |
+| flow-loop | Work through the plan one verified step at a time until done | L2 | 2026-12-16 |
+| flow-retro | Retro of this conversation (open questions, gaps, action items) or of several sessions; routes and files items | L2 | 2026-12-16 |
 
 Commands (`.claude/commands/`) and rules (`.claude/rules/`) are catalogued in
 [AGENT_INFRA_INVENTORY.md](AGENT_INFRA_INVENTORY.md); they follow the same review process.

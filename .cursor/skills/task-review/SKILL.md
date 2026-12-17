@@ -29,4 +29,5 @@ If it is your own ticket, use `task-request-review` instead.
    - Every criterion is Verified and the code is acceptable: `agent-flow approve <id>`.
    - Otherwise: `agent-flow reject <id> --reason "<specific, actionable list: what fails, where, what done looks like>"`.
      After `maxAttempts` rejections the ticket escalates to `needs-human` automatically.
-7. If the PR is open and approval is final, say so. Merging stays with a human unless the project says otherwise.
+7. If the PR is open and approval is final, say so. Merging is the author's step, under the owner's standing merge rule; without
+   one, the author asks the owner in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`). A reviewer doesn't merge.

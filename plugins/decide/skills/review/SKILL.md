@@ -76,7 +76,8 @@ Jev, never a threshold.
 - agent-flow: the reviewer approves or rejects the ticket under its own identity. Never approve your
   own ticket.
 - Plan or spec approval: a receipt (`decided_by: "review"`) plus a ticket note or decision-register row.
-- A GitHub PR review or approval is a remote write that notifies people: ask the user before posting.
+- A GitHub PR review or approval is a remote write that notifies people: ask the user in the
+  question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) before posting.
 - Approval is not a merge. Merging follows `decide`'s hard limits and `/flow:go`'s merge rules.
 
 Optional extra opinions, only on request: `flow_review_jev` (an advisory Jev comment on a ticket),
@@ -93,6 +94,6 @@ Optional extra opinions, only on request: `flow_review_jev` (an advisory Jev com
 | AC-2 | not_met | link to docs/guide.md#install is broken | opened |
 ```
 
-Then where it was recorded, the receipt path, and anything for the user with a command.
+Then where it was recorded, the receipt path, and anything that still needs the user.
 
 Resolve helper paths from this skill directory. Run project commands from the target workspace.
