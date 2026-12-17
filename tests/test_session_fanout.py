@@ -63,7 +63,38 @@ def test_a_missing_folder_and_a_relative_folder_are_refused(plan):
 def test_the_same_name_or_folder_twice_is_refused(plan):
     plan["sessions"][1].update(name="gallery", cwd=plan["sessions"][0]["cwd"])
     assert "used twice" in errors(plan)
-    assert "another session already uses" in errors(plan)
+    assert "uses the same checkout" in errors(plan)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="extended paths exist only on Windows")
+def test_an_extended_path_is_the_same_folder(plan):
+    plan["sessions"][1]["cwd"] = "\\\\?\\" + plan["sessions"][0]["cwd"]
+    assert "uses the same checkout" in errors(plan)
+
+
+def test_two_folders_of_one_checkout_are_refused_but_a_worktree_is_allowed(plan, tmp_path):
+    repo = tmp_path / "gallery"
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / "sub").mkdir()
+    plan["sessions"][1]["cwd"] = str(repo / "sub")
+    assert "uses the same checkout" in errors(plan)
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run(["git", *who, "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, check=True)
+    subprocess.run(["git", "worktree", "add", "-q", str(tmp_path / "tree")], cwd=repo, check=True)
+    plan["sessions"][1]["cwd"] = str(tmp_path / "tree")
+    assert errors(plan) == ""
+
+
+@pytest.mark.parametrize("field", ["cwd", "prompt_file"])
+@pytest.mark.parametrize("code", [0x85, 0x9B, 0xD800])
+def test_an_unprintable_character_in_a_path_is_refused(plan, field, code):
+    plan["sessions"][0][field] += chr(code)
+    assert "unprintable" in errors(plan)
+
+
+def test_a_plan_name_must_be_text(plan):
+    plan["name"] = 123
+    assert "plan name" in errors(plan)
 
 
 @pytest.mark.parametrize("name", ["Two Words", "a;b", "", "-x", "a--b", "a\n"])
@@ -85,6 +116,11 @@ def test_a_bad_group_is_refused(plan, group):
         ("--resume", "option"),
         ("x" * (fanout.MAX_PROMPT + 1), "over"),
         ("use gh" + "p_" + "a" * 36, "secret"),
+        ("use xox" + "b-" + "1" * 12, "secret"),
+        ("use AI" + "za" + "a" * 35, "secret"),
+        ("use AS" + "IA" + "A" * 16, "secret"),
+        ("use h" + "f_" + "a" * 30, "secret"),
+        ("Authorization: Bear" + "er " + "a" * 30, "secret"),
     ],
 )
 def test_a_bad_prompt_is_refused(plan, text, reason):
@@ -103,50 +139,80 @@ def test_a_prompt_that_git_would_commit_is_refused_until_it_is_ignored(plan, tmp
     assert errors(plan) == ""
 
 
+def test_a_prompt_is_refused_when_git_cannot_answer(plan, monkeypatch):
+    answer = subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership")
+    monkeypatch.setattr(fanout, "git", lambda *args: answer)
+    assert "can't tell whether git ignores" in errors(plan)
+
+
 def test_the_session_limit_can_be_raised(plan):
     assert "over the limit" in errors(plan, limit=1)
     assert errors(plan, limit=2) == ""
 
 
-def test_an_untrusted_folder_is_a_warning_not_an_error(plan, tmp_path):
+@pytest.mark.parametrize(
+    ("answers", "expected"), [([True], None), ([False], "is not trusted yet"), ([True, False], "may ask for trust")]
+)
+def test_an_untrusted_folder_is_a_warning_not_an_error(plan, tmp_path, answers, expected):
     state = tmp_path / "claude.json"
-    trusted, other = (item["cwd"].replace("\\", "/") for item in plan["sessions"])
-    # The second folder is listed under two spellings that disagree.
-    projects = {
-        trusted: {"hasTrustDialogAccepted": True},
-        other: {"hasTrustDialogAccepted": True},
-        other + "/": {"hasTrustDialogAccepted": False},
-    }
+    first, other = (item["cwd"].replace("\\", "/") for item in plan["sessions"])
+    projects = {first: {"hasTrustDialogAccepted": True}}
+    for spelling, answer in zip((other, other + "/"), answers):
+        projects[spelling] = {"hasTrustDialogAccepted": answer}
     state.write_text(json.dumps({"projects": projects}), encoding="utf-8")
     found, warnings = fanout.check(plan, state=state)
     assert found == []
-    assert len(warnings) == 1 and warnings[0].startswith("engine: the folder is not trusted yet")
+    assert [expected in w and w.startswith("engine") for w in warnings] == ([True] if expected else [])
 
 
 def test_unreadable_trust_state_is_reported_as_unknown(tmp_path):
     assert fanout.trusted(tmp_path, tmp_path / "missing.json") is None
 
 
-def test_running_sessions_are_read_and_warned_about(plan, tmp_path):
-    folder = tmp_path / "sessions"
-    folder.mkdir()
-    cwd = plan["sessions"][0]["cwd"]
+def test_only_interactive_running_sessions_are_listed(tmp_path):
     gone = subprocess.Popen([sys.executable, "-c", ""])
     gone.wait()
-    for number, entry in enumerate(
-        [
-            {"pid": os.getpid(), "name": "old gallery", "cwd": cwd, "status": "waiting", "waitingFor": "a question"},
-            {"pid": os.getpid(), "name": "scripted", "cwd": cwd, "kind": "print"},
-            {"pid": gone.pid, "name": "ended", "cwd": plan["sessions"][1]["cwd"]},
-        ]
-    ):
-        (folder / f"{number}.json").write_text(json.dumps(entry), encoding="utf-8")
-    (folder / "broken.json").write_text("{", encoding="utf-8")
-    live = fanout.running(folder)
-    assert [item["name"] for item in live] == ["old gallery"]
+    entries = [
+        {"pid": os.getpid(), "name": "old gallery", "cwd": "x", "status": "waiting", "waitingFor": "a question"},
+        {"pid": os.getpid(), "name": "printed", "cwd": "x", "kind": "print"},
+        {"pid": os.getpid(), "name": "scripted", "cwd": "x", "kind": "interactive", "entrypoint": "sdk-cli"},
+        {"pid": gone.pid, "name": "ended", "cwd": "x"},
+    ]
+    if os.name == "nt":
+        entries.append({"pid": os.getpid(), "name": "reused id", "cwd": "x", "procStart": "1"})
+    for number, entry in enumerate(entries):
+        (tmp_path / f"{number}.json").write_text(json.dumps(entry), encoding="utf-8")
+    (tmp_path / "broken.json").write_text("{", encoding="utf-8")
+    assert [item["name"] for item in fanout.running(tmp_path)] == ["old gallery"]
+
+
+def test_a_checkout_with_a_live_session_is_refused_unless_the_plan_allows_it(plan, tmp_path):
+    repo = tmp_path / "gallery"
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / "sub").mkdir()
+    live = [{"name": "old gallery", "cwd": str(repo / "sub")}]
+    assert "the session 'old gallery' already runs" in errors(plan, live=live)
+    plan["sessions"][0]["allow_live"] = True
     found, warnings = fanout.check(plan, live=live)
     assert found == []
-    assert [w for w in warnings if "already runs" in w] == [f"gallery: the session 'old gallery' already runs in {cwd}"]
+    assert any("already runs" in w for w in warnings)
+
+
+def test_a_running_session_with_the_planned_name_is_refused(plan, tmp_path):
+    plan["sessions"][0]["allow_live"] = True
+    assert "a session with this name already runs" in errors(plan, live=[{"name": "gallery", "cwd": str(tmp_path)}])
+
+
+def test_status_prints_any_name_into_a_pipe(tmp_path):
+    folder = tmp_path / ".claude" / "sessions"
+    folder.mkdir(parents=True)
+    name = "".join(map(chr, (0x41F, 0x440, 0x438)))
+    (folder / "1.json").write_text(json.dumps({"pid": os.getpid(), "name": name, "cwd": "x"}), encoding="utf-8")
+    env = {**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "PYTHONIOENCODING": "cp1252"}
+    env.pop("PYTHONUTF8", None)
+    done = subprocess.run([sys.executable, str(PATH), "status"], env=env, capture_output=True)
+    assert done.returncode == 0, done.stderr
+    assert name in done.stdout.decode("utf-8")
 
 
 def test_the_layout_has_one_named_tab_per_session(plan):
@@ -157,6 +223,8 @@ def test_the_layout_has_one_named_tab_per_session(plan):
     tabs = layout["windows"][0]["tabs"]
     assert [tab["title"] for tab in tabs] == ["gallery", "engine"]
     assert tabs[0]["layout"]["cwd"] == plan["sessions"][0]["cwd"]
+    assert tabs[0]["layout"]["shell"] == "pwsh"
+    assert "shell" not in yaml.safe_load(fanout.render(plan, "posix"))["windows"][0]["tabs"][0]["layout"]
     assert tabs[0]["layout"]["commands"] == [
         {"exec": r"claude -n gallery (Get-Content -Raw -Encoding utf8 -LiteralPath 'C:\it''s here\näme.md')"}
     ]
@@ -173,8 +241,15 @@ def test_tabs_of_one_group_sit_together_and_ungrouped_tabs_come_last(plan):
         {**second, "name": "c", "group": "Photo"},
     ]
     window = yaml.safe_load(fanout.render(plan, "pwsh"))["windows"][0]
-    assert [(tab["title"], tab.get("group")) for tab in window["tabs"]] == [("a", 0), ("c", 0), ("b", 1), ("loose", None)]
+    tabs = [(tab["title"], tab.get("group")) for tab in window["tabs"]]
+    assert tabs == [("a", 0), ("c", 0), ("b", 1), ("loose", None)]
     assert window["tab_groups"] == [{"name": "Photo", "color": "blue"}, {"name": "Agent tools", "color": "green"}]
+
+
+@pytest.mark.parametrize("code", [0x27, 0x2018, 0x2019, 0x201A, 0x201B])
+def test_every_quote_powershell_knows_is_doubled(code):
+    quote = chr(code)
+    assert fanout.command("a", f"x{quote}+(calc)+{quote}", "pwsh").endswith(f"'x{quote * 2}+(calc)+{quote * 2}')")
 
 
 def test_posix_command_quotes_the_path():
@@ -212,12 +287,63 @@ def test_a_layout_the_user_made_is_never_opened_or_removed(data, monkeypatch):
     assert theirs.exists()
 
 
-def test_open_uses_the_layout_link(plan, data, tmp_path, monkeypatch):
-    links = []
+@pytest.fixture
+def written(plan, data, tmp_path, monkeypatch):
+    """A written layout, the links that were opened, and the list of running sessions to change."""
+    links, live = [], []
     monkeypatch.setattr(fanout, "open_link", links.append)
-    fanout.main(["--data-dir", str(data), "write", save(tmp_path, plan)])
+    monkeypatch.setattr(fanout, "running", lambda: live)
+    assert fanout.main(["--data-dir", str(data), "write", save(tmp_path, plan)]) == 0
+    return links, live
+
+
+def test_open_uses_the_layout_link(written, data):
     assert fanout.main(["--data-dir", str(data), "open", "monday"]) == 0
-    assert links == ["warposs://launch/fanout-monday"]
+    assert written[0] == ["warposs://launch/fanout-monday"]
+
+
+def test_open_refuses_when_a_planned_session_already_runs(written, data, tmp_path):
+    links, live = written
+    live.append({"name": "engine", "cwd": str(tmp_path / "engine")})
+    assert fanout.main(["--data-dir", str(data), "open", "monday"]) == 1
+    assert links == []
+
+
+def test_open_refuses_when_a_prompt_file_is_gone(written, data, tmp_path):
+    (tmp_path / "engine.md").unlink()
+    assert fanout.main(["--data-dir", str(data), "open", "monday"]) == 1
+    assert written[0] == []
+
+
+def test_open_refuses_when_another_layout_has_the_same_name(written, data):
+    (data / "launch_configurations" / "mine.yaml").write_text("name: Fanout-Monday\nwindows: []\n", encoding="utf-8")
+    assert fanout.main(["--data-dir", str(data), "open", "monday"]) == 1
+    assert written[0] == []
+
+
+def test_a_layout_changed_since_it_was_written_is_left_alone(written, data):
+    path = data / "launch_configurations" / "fanout-monday.yaml"
+    path.write_bytes(path.read_bytes().replace(b"claude -n", b"claude --continue -n", 1))
+    assert fanout.main(["--data-dir", str(data), "open", "monday"]) == 2
+    assert fanout.main(["--data-dir", str(data), "clean", "monday"]) == 2
+    assert path.exists() and written[0] == []
+
+
+def test_verify_compares_the_first_message_with_the_prompt(plan, tmp_path, capsys):
+    folder = tmp_path / "projects" / "x"
+    folder.mkdir(parents=True)
+    live = []
+    for number, item in enumerate(plan["sessions"]):
+        prompt = Path(item["prompt_file"]).read_text(encoding="utf-8")
+        entries = [{"type": "summary"}, {"type": "user", "message": {"content": [{"type": "text", "text": prompt}]}}]
+        (folder / f"s{number}.jsonl").write_text("\n".join(map(json.dumps, entries)), encoding="utf-8")
+        live.append({"name": item["name"], "sessionId": f"s{number}", "status": "idle"})
+    assert fanout.verify(plan, live, tmp_path / "projects")
+    Path(plan["sessions"][1]["prompt_file"]).write_text("Something else.", encoding="utf-8")
+    assert not fanout.verify(plan, live, tmp_path / "projects")
+    assert "engine | idle | PROMPT DIFFERS" in capsys.readouterr().out
+    assert not fanout.verify(plan, live[:1], tmp_path / "projects")
+    assert "engine | not running" in capsys.readouterr().out
 
 
 def test_a_layout_name_cannot_leave_the_folder(data):

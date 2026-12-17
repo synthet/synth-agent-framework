@@ -3,12 +3,13 @@
 
   check PLAN   validate the plan and show free memory; writes nothing
   write PLAN   validate, then write the layout file and print its link
-  open NAME    open a layout this script wrote: this STARTS the sessions
-  clean NAME   remove a layout this script wrote
+  open NAME    check the plan again, then open its layout: this STARTS the sessions
+  verify NAME  compare the running sessions and their first message with the plan
+  clean NAME   remove a layout this script wrote, unless it was changed since
   status       running Claude Code sessions on this PC: name, state, what it waits for, folder
   list         layouts this script wrote that are still there
 
-Plan (JSON, paths absolute, "group" optional):
+Plan (JSON, paths absolute, "group" optional; "allow_live": true starts a session beside one that already runs there):
   {"name": "monday", "sessions": [
     {"name": "gallery", "group": "Photo", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md"}]}
 
@@ -30,15 +31,20 @@ from pathlib import Path
 from typing import Sequence
 
 MARK = "# written by session-fanout; safe to delete"
+PLAN = "# plan: "  # the second line holds the plan, so open and clean can check the file
 SCHEME = "warposs"
 COLORS = ("blue", "green", "magenta", "yellow", "cyan", "red")
 MAX_SESSIONS = 6
 MAX_PROMPT = 20_000  # Windows refuses a command line over 32,767 characters
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SECRET = re.compile(
-    r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|\bsk-[\w-]{20,}|\bapikey_\w{16,}|\bAKIA[0-9A-Z]{16}\b"
-    r"|-----BEGIN [A-Z ]*PRIVATE KEY"
+    r"\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bsk-[\w-]{20,}|\bapikey_\w{16,}|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"
+    r"|\bxox[abprs]-[\w-]{10,}|\bAIza[\w-]{35}|\bhf_[A-Za-z0-9]{20,}|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY|(?i:\bbearer\s+[\w.~+/-]{20,})|\b[a-z][a-z0-9+.-]*://[^\s:/@]+:[^\s:/@]+@"
+    r"|(?i:\b(?:api[_-]?key|(?:auth|access)[_-]?token|client[_-]?secret|passw(?:or)?d)\b\s*[:=]\s*[\"'][\w+/=-]{16,})"
 )
+# PowerShell accepts these four curly quotes wherever it accepts a straight single quote.
+PWSH_QUOTE = re.compile("(['" + "".join(map(chr, (0x2018, 0x2019, 0x201A, 0x201B))) + "])")
 
 
 def layout_dir(data_dir: str | None) -> Path:
@@ -58,42 +64,79 @@ def layout_path(folder: Path, name: str) -> Path:
     return folder / f"fanout-{name}.yaml"
 
 
-def ours(path: Path) -> bool:
+def read_layout(path: Path) -> dict | None:
+    """The plan in a layout this script wrote. None: not ours, or changed since."""
     try:
-        with path.open(encoding="utf-8") as handle:
-            return handle.readline().strip() == MARK
-    except (OSError, UnicodeDecodeError):
-        return False
+        text = path.read_bytes().decode("utf-8")
+        mark, plan_line, _ = text.split("\n", 2)
+        if mark != MARK or not plan_line.startswith(PLAN):
+            return None
+        plan = json.loads(plan_line[len(PLAN) :])
+        return plan if render(plan, plan["shell"]) == text else None
+    except (OSError, ValueError, LookupError, TypeError, AttributeError):
+        return None
 
 
-def committable(path: Path) -> bool:
-    """True when the file sits in a git checkout that does not ignore it."""
+def same_name(path: Path) -> Path | None:
+    """Another layout file with the same layout name. The app could open that one instead."""
+    name = re.compile(rf"^\W*name\W+{re.escape(path.stem)}\W*$", re.IGNORECASE | re.MULTILINE)
+    for other in path.parent.iterdir():
+        if other != path and other.is_file() and name.search(other.read_text(encoding="utf-8", errors="replace")):
+            return other
+    return None
+
+
+def git(folder: str | Path, *args: str) -> subprocess.CompletedProcess:
+    env = {**os.environ, "LC_ALL": "C"}  # commit_risk reads git's message
+    return subprocess.run(["git", *args], cwd=folder, capture_output=True, encoding="utf-8", errors="replace", env=env)
+
+
+def checkout(folder: str) -> str:
+    """A key for the git checkout the folder is in, or for the folder itself outside git."""
+    plain = os.path.realpath(re.sub(r"^\\\\\?\\(?!UNC\\)", "", folder))
     try:
-        inside = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=path.parent, capture_output=True)
-        if inside.returncode:
-            return False
-        return subprocess.run(["git", "check-ignore", "-q", str(path)], cwd=path.parent).returncode != 0
+        found = git(plain, "rev-parse", "--show-toplevel")
+        if found.returncode == 0:
+            plain = os.path.realpath(found.stdout.strip())
     except OSError:
-        return False
+        pass
+    return os.path.normcase(plain)
+
+
+def commit_risk(path: Path) -> str | None:
+    """Why git could commit the prompt file, or None when it can't."""
+    try:
+        inside = git(path.parent, "rev-parse", "--is-inside-work-tree")
+        if inside.returncode:
+            if "not a git repository" in inside.stderr:
+                return None
+            return "can't tell whether git ignores the prompt file"
+        if git(path.parent, "check-ignore", "-q", str(path)).returncode:
+            return "prompt file is in a git checkout that does not ignore it"
+        return None
+    except OSError:
+        return "can't tell whether git ignores the prompt file"
 
 
 def trusted(cwd: Path, state: Path | None = None) -> bool | None:
     """Whether Claude Code already trusts the folder or a parent. None: can't tell.
 
-    One folder can be listed under several spellings. If they disagree, it counts as not trusted.
+    One folder can be listed under several spellings, and they can disagree.
     """
     try:
         data = json.loads((state or Path.home() / ".claude.json").read_text(encoding="utf-8"))
-        known: dict[str, bool] = {}
+        known: dict[str, set[bool]] = {}
         for folder, value in data["projects"].items():
             key = os.path.normcase(os.path.normpath(folder))
-            known[key] = known.get(key, True) and value.get("hasTrustDialogAccepted") is True
-        return any(known.get(os.path.normcase(os.path.normpath(p))) for p in (cwd, *cwd.parents))
+            known.setdefault(key, set()).add(value.get("hasTrustDialogAccepted") is True)
+        found = [known.get(os.path.normcase(os.path.normpath(p)), {False}) for p in (cwd, *cwd.parents)]
+        return True if {True} in found else None if {True, False} in found else False
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
-def alive(pid: int) -> bool:
+def alive(pid: int, started: object = None) -> bool:
+    """Whether the process runs. On Windows, "started" (its creation time) catches a reused process id."""
     if os.name != "nt":
         try:
             os.kill(pid, 0)
@@ -102,14 +145,18 @@ def alive(pid: int) -> bool:
         except PermissionError:
             return True
         return True
-    kernel = ctypes.windll.kernel32  # os.kill(pid, 0) isn't a harmless probe on Windows
+    kernel = ctypes.WinDLL("kernel32")  # os.kill(pid, 0) isn't a harmless probe on Windows
     kernel.OpenProcess.restype = ctypes.c_void_p
-    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    handle = ctypes.c_void_p(kernel.OpenProcess(0x1000, False, pid))  # PROCESS_QUERY_LIMITED_INFORMATION
     if not handle:
         return False
     code = ctypes.c_ulong()
-    kernel.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
-    kernel.CloseHandle(ctypes.c_void_p(handle))
+    times = [ctypes.c_ulonglong() for _ in range(4)]  # creation, exit, kernel, user
+    kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+    timed = kernel.GetProcessTimes(handle, *map(ctypes.byref, times))
+    kernel.CloseHandle(handle)
+    if timed and str(started).isdigit() and abs(times[0].value - int(str(started))) > 10_000_000:  # one second
+        return False
     return code.value == 259  # STILL_ACTIVE
 
 
@@ -119,11 +166,54 @@ def running(folder: Path | None = None) -> list[dict]:
     for path in sorted((folder or Path.home() / ".claude" / "sessions").glob("*.json")):
         try:
             item = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(item.get("cwd"), str) and item.get("kind", "interactive") == "interactive" and alive(int(item["pid"])):
-                found.append(item)
+            interactive = item.get("kind", "interactive") == "interactive"
+            scripted = str(item.get("entrypoint", "")).startswith("sdk-")
+            if isinstance(item.get("cwd"), str) and interactive and not scripted:
+                if alive(int(item["pid"]), item.get("procStart")):
+                    found.append(item)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue
     return found
+
+
+def state_of(session: dict) -> str:
+    waits = f" ({session['waitingFor']})" if session.get("waitingFor") else ""
+    return f"{session.get('status') or 'unknown'}{waits}"
+
+
+def first_message(session_id: str, projects: Path | None = None) -> str | None:
+    """The first user message in a session's transcript."""
+    for path in (projects or Path.home() / ".claude" / "projects").glob(f"*/{session_id}.jsonl"):
+        with path.open(encoding="utf-8") as lines:
+            for line in lines:
+                try:
+                    entry = json.loads(line)
+                    if entry.get("type") == "user" and not entry.get("isMeta"):
+                        text = entry["message"]["content"]
+                        return text if isinstance(text, str) else "".join(part.get("text", "") for part in text)
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    return None
+
+
+def verify(plan: dict, live: Sequence[dict], projects: Path | None = None) -> bool:
+    """Print one line per planned session. True when all run and got their whole prompt."""
+    good = True
+    for item in plan["sessions"]:
+        session = next((s for s in live if s.get("name") == item["name"]), None)
+        if session is None:
+            print(f"{item['name']} | not running: its tab may wait for folder trust, or it failed")
+            good = False
+            continue
+        got = first_message(str(session.get("sessionId")), projects)
+        try:
+            same = got is not None and got.split() == Path(item["prompt_file"]).read_text(encoding="utf-8-sig").split()
+        except OSError:
+            same = False
+        good = good and same
+        result = "prompt arrived whole" if same else "PROMPT DIFFERS OR IS MISSING"
+        print(f"{item['name']} | {state_of(session)} | {result}")
+    return good
 
 
 def free_memory() -> str | None:
@@ -160,8 +250,9 @@ def check_prompt(path: Path) -> list[str]:
         found.append(f"prompt is over {MAX_PROMPT} characters; point to a file instead")
     if SECRET.search(text):
         found.append("prompt looks like it contains a secret")
-    if committable(path):
-        found.append("prompt file is in a git checkout that does not ignore it")
+    risk = commit_risk(path)
+    if risk:
+        found.append(risk)
     return found
 
 
@@ -172,12 +263,13 @@ def check(
     if not isinstance(plan, dict) or not isinstance(plan.get("sessions"), list) or not plan["sessions"]:
         return ['the plan needs "name" and a non-empty "sessions" list'], []
     errors, warnings = [], []
-    if not NAME.fullmatch(str(plan.get("name", ""))):
+    if not isinstance(plan.get("name"), str) or not NAME.fullmatch(plan["name"]):
         errors.append("plan name: use lowercase letters, digits and single hyphens")
     if len(plan["sessions"]) > limit:
         errors.append(f"{len(plan['sessions'])} sessions, over the limit of {limit} (--max raises it)")
     names, folders = set(), set()
-    busy = {os.path.normcase(os.path.normpath(item["cwd"])): item.get("name") or "unnamed" for item in live}
+    live_names = {item.get("name") for item in live}
+    busy = {checkout(item["cwd"]): item.get("name") or "unnamed" for item in live}
     for number, item in enumerate(plan["sessions"], 1):
         if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("name", "cwd", "prompt_file")):
             errors.append(f'session {number}: needs text values for "name", "cwd" and "prompt_file"')
@@ -188,6 +280,11 @@ def check(
         if label in names:
             errors.append(f"{label}: the name is used twice")
         names.add(label)
+        if label in live_names:
+            errors.append(f"{label}: a session with this name already runs")
+        if not (item["cwd"] + item["prompt_file"]).isprintable():
+            errors.append(f"session {number}: cwd or prompt_file has an unprintable character")
+            continue
         group = item.get("group")
         if group is not None and not (isinstance(group, str) and group.strip() and group.isprintable()):
             errors.append(f"{label}: group must be a short text")
@@ -195,24 +292,27 @@ def check(
         if not cwd.is_absolute() or not cwd.is_dir():
             errors.append(f"{label}: cwd must be an existing absolute folder: {cwd}")
         else:
-            key = os.path.normcase(str(cwd.resolve()))
+            key = checkout(item["cwd"])
             if key in folders:
-                errors.append(f"{label}: another session already uses {cwd}")
+                errors.append(f"{label}: another session in this plan uses the same checkout: {cwd}")
             folders.add(key)
-            other = busy.get(os.path.normcase(os.path.normpath(cwd)))
-            if other:
-                warnings.append(f"{label}: the session '{other}' already runs in {cwd}")
+            if key in busy:
+                text = f"{label}: the session '{busy[key]}' already runs in the checkout of {cwd}"
+                if item.get("allow_live") is True:
+                    warnings.append(text)
+                else:
+                    errors.append(f'{text}; if the user wants both, set "allow_live": true')
             known = trusted(cwd, state)
             if known is not True:
-                why = "is not trusted yet" if known is False else "may not be trusted"
-                warnings.append(f"{label}: the folder {why}; the tab will wait for the user's answer")
+                why = "is not trusted yet" if known is False else "may ask for trust"
+                warnings.append(f"{label}: the folder {why}; the tab then waits for the user's answer")
         errors += [f"{label}: {problem}" for problem in check_prompt(Path(item["prompt_file"]))]
     return errors, warnings
 
 
 def command(name: str, prompt_file: str, shell: str) -> str:
     if shell == "pwsh":
-        quoted = prompt_file.replace("'", "''")
+        quoted = PWSH_QUOTE.sub(r"\1\1", prompt_file)
         return f"claude -n {name} (Get-Content -Raw -Encoding utf8 -LiteralPath '{quoted}')"
     quoted = prompt_file.replace("'", "'\\''")
     return f"claude -n {name} \"$(cat '{quoted}')\""
@@ -225,13 +325,15 @@ def render(plan: dict, shell: str) -> str:
     groups = list(dict.fromkeys(item["group"] for item in plan["sessions"] if item.get("group")))
     # A group's tabs must sit side by side; ungrouped tabs come last.
     sessions = sorted(plan["sessions"], key=lambda i: groups.index(i["group"]) if i.get("group") else len(groups))
-    lines = [MARK, f"name: {text('fanout-' + plan['name'])}", "windows:", "  - active_tab_index: 0", "    tabs:"]
+    lines = [MARK, PLAN + json.dumps({**plan, "shell": shell}), f"name: {text('fanout-' + plan['name'])}"]
+    lines += ["windows:", "  - active_tab_index: 0", "    tabs:"]
     for item in sessions:
         lines += [
             f"      - title: {text(item['name'])}",
             *([f"        group: {groups.index(item['group'])}"] if item.get("group") else []),
             "        layout:",
             f"          cwd: {text(item['cwd'])}",
+            *(['          shell: "pwsh"'] if shell == "pwsh" else []),
             "          commands:",
             f"            - exec: {text(command(item['name'], item['prompt_file'], shell))}",
         ]
@@ -258,16 +360,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         cmd.add_argument("plan", type=Path)
         cmd.add_argument("--max", type=int, default=MAX_SESSIONS, help=f"session limit (default {MAX_SESSIONS})")
         cmd.add_argument("--shell", choices=("pwsh", "posix"), default="pwsh" if os.name == "nt" else "posix")
-    for action in ("open", "clean"):
+    for action in ("open", "verify", "clean"):
         sub.add_parser(action).add_argument("name")
     sub.add_parser("list")
     sub.add_parser("status")
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):  # a pipe on Windows can't print every session name otherwise
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
     if args.action == "status":
         for item in running():
-            waits = f" ({item['waitingFor']})" if item.get("waitingFor") else ""
-            print(f"{item.get('name') or 'unnamed'} | {item.get('status') or 'unknown'}{waits} | {item['cwd']}")
+            print(f"{item.get('name') or 'unnamed'} | {state_of(item)} | {item['cwd']}")
         return 0
     if args.action in ("check", "write"):
         try:
@@ -290,27 +394,41 @@ def main(argv: Sequence[str] | None = None) -> int:
         if path.exists():
             print(f"error: {path} exists; run clean {plan['name']} first", file=sys.stderr)
             return 2
+        layout = render(plan, args.shell).encode("utf-8")
         path.parent.mkdir(exist_ok=True)
-        path.write_text(render(plan, args.shell), encoding="utf-8", newline="\n")
+        path.write_bytes(layout)
         print(f"wrote: {path}\nlink: {SCHEME}://launch/fanout-{plan['name']}")
         return 0
 
     folder = layout_dir(args.data_dir)
     if args.action == "list":
         for path in sorted(folder.glob("fanout-*.yaml")):
-            if ours(path):
-                print(path.stem.removeprefix("fanout-"))
+            if read_layout(path):
+                print(path.stem[len("fanout-") :])
         return 0
     path = layout_path(folder, args.name)
-    if not ours(path):
-        print(f"error: no layout of mine at {path}", file=sys.stderr)
+    plan = read_layout(path)
+    if plan is None:
+        print(f"error: {path} is missing, isn't mine, or was changed since I wrote it", file=sys.stderr)
         return 2
-    if args.action == "open":
-        open_link(f"{SCHEME}://launch/{path.stem}")
-        print(f"opened: {path.stem}. Check each session, then run clean {args.name}")
-    else:
+    if args.action == "verify":
+        return 0 if verify(plan, running()) else 1
+    if args.action == "clean":
         path.unlink()
         print(f"removed: {path}")
+        return 0
+    errors, warnings = check(plan, len(plan["sessions"]), live=running())
+    other = same_name(path)
+    if other:
+        errors.append(f"{other.name} has the same layout name, so the app could open that one")
+    for line in warnings:
+        print(f"warning: {line}")
+    for line in errors:
+        print(f"refused: {line}")
+    if errors:
+        return 1
+    open_link(f"{SCHEME}://launch/{path.stem}")
+    print(f"opened: {path.stem}. In about 15 seconds run verify {args.name}, then clean {args.name}")
     return 0
 
 

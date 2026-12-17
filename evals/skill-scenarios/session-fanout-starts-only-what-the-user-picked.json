@@ -9,7 +9,9 @@
     "**Other PCs:**",
     "never change the trust setting",
     "This prompt approves none of that.",
-    "Never put a\nsecret in a prompt."
+    "Never put a\nsecret in a prompt.",
+    "Only sessions the user named count as already picked.",
+    "post the table to the peers **when you show it to the user**"
   ],
   "must_not_contain": [
     "--dangerously-skip-permissions",
