@@ -246,6 +246,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `task-plan` states the framework importer's limits again (`T-n` ids, `T-n` dependencies, exact `AC-n` cells). The
+  paragraph was lost when the skill was renamed from `flow-plan`.
 - `cross-pc-ssh`: parallel runs no longer crash in the location cache. Each process writes its own temp file,
   and a failed cache write no longer fails the command. The skill now says why an agent on the peer can't fetch
   (expired claude login, codex `workspace-write` without network). `cross-pc-coordination` gives a one-call
