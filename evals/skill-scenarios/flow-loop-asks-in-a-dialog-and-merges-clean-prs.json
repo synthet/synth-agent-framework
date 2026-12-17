@@ -12,8 +12,8 @@
     "A picked option is the yes for that one action only. No answer is a no.",
     "Never ask the user to type \"merge\" or a slash command",
     "hold a standing merge rule whose conditions the PR\nmeets",
-    "every check passed on its exact head commit",
-    "A yes\nnever covers merging past a failed or pending check, a missing review or branch protection.",
+    "every check ran and passed on its exact head commit. Checks that haven't registered yet or never\n  started are not a pass",
+    "a yes\nnever covers merging past a failed or pending check, a missing review or branch protection.",
     "The command must also end on failure and after a time limit",
     "only inside a `/loop` the user started",
     "Never stop the user's own task."

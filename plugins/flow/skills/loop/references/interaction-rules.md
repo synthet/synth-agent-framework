@@ -24,19 +24,28 @@ add it as an extra stop, and never use it for a step the user's own standing rul
 - **No dialog** (a headless run, or a harness without one): finish every step that doesn't depend on the
   answer, then end the report with the open decisions, one per line with your recommendation.
 
+Never ask for a force-push: report what it would be needed for.
+
 A hook, deny rule or permission prompt still applies after a yes. If one refuses the action, stop and name it.
 
 ## 2. Merge a pull request
 
 Merge it yourself, without a stop, when the user's instructions hold a standing merge rule whose conditions the PR
-meets, or the list the user started shows that merge, and all of these are true:
+meets, or the list already showed that merge when the user started it, and all of these are true:
 
 - it is the user's own PR in their own repository, and no other session is working on it;
-- every check passed on its exact head commit (with no CI, the project's own checks passed locally on it);
+- every check ran and passed on its exact head commit. Checks that haven't registered yet or never
+  started are not a pass, and neither is a commit whose checks were all skipped;
+- in a repository with no CI (no workflows on the head or the base branch, and no checks or statuses), the
+  project's own checks passed locally on that commit. A public repository without CI also needs the PR's
+  ticket approved by someone other than its author;
+- one exception to the checks: CI jobs that never started for a reason outside the change (a spending limit, no
+  runner) may be replaced by the project's checks run locally on that commit, when the user was already told;
 - there is no conflict, no requested change and no block from branch protection, and any review the project
   requires is done, such as an approved ticket.
 
-Pin the merge to that commit. In every other case ask with the dialog, and say which condition isn't met. A yes
+Pin the merge to that commit. When only the user's go-ahead is missing, ask with the dialog. For a pending check,
+wait. For a failed check, a missing review or branch protection, report it and stop: a yes
 never covers merging past a failed or pending check, a missing review or branch protection.
 
 ## 3. Wait

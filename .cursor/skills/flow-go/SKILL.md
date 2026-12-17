@@ -26,7 +26,7 @@ word (see `flow-status`). Never reword it.
 Take the open items from the **latest** report only (the last "left for you" list, `/flow-status` or
 `/flow-loop` output, pending questions and any approved plan), and drop:
 
-- items that only the user can do (a judgement, their own words for a delete, a manual check) and that
+- items that only the user can do (a judgement, a manual check) and that
   haven't changed since you last reported them;
 - items owned by another session, and messages from other sessions that don't name this goal's work.
 
@@ -83,7 +83,9 @@ Work through the items as in the `flow-loop` skill, one at a time:
 - Pushes without force.
 - Merging the user's own PRs, normally with green CI.
 - Merging without green CI only in these two cases:
-  - CI was already reported to the user as broken for reasons unrelated to the change.
+  - Its jobs never started for a reason outside the change (a spending limit, no runner), that was reported to
+    the user, and the project's checks passed locally on that exact commit. A check that ran and failed never
+    counts.
   - The repository has no CI at all: the PR was shown to the user, it's their own PR in their own
     repository, neither the PR's head nor the base branch has workflows, and a local check passes
     on that exact commit. In a private repository that's enough. In a public repository, the PR's
@@ -104,14 +106,14 @@ in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), one action pe
 picks yourself. A deny rule still wins after a yes. Follow the
 [interaction rules](../flow-loop/references/interaction-rules.md).
 
-- Force-push.
 - Deleting user data, or dropping a stash.
 - Edits to `.claude/settings*.json` or other permission policy.
 - Production deploys.
 - Merging another session's open work, or a PR that isn't the user's.
-- Redoing something the user reversed themselves.
 - Publishing the user's own unpushed commits as a side effect.
 - Anything else never shown to the user.
+
+Two things are never done and never asked about: a force-push, and redoing something the user reversed themselves.
 
 Runbook gates and review sign-offs stay blocked; `/flow-go` can't stand in for them.
 

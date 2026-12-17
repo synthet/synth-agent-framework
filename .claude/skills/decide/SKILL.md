@@ -115,16 +115,17 @@ These hold whatever Jev, a reviewer, the swarm or a sub-agent says:
 - Deterministic deny rules and hooks win. Never retry a blocked command in a reworded form to get past a hook.
 - A hook block on harmless wording (such as "secrets" in a PR body) is not a bypass request. Rephrase the text or use a file.
   The jev-engineering pre-tool hook also blocks commands that contain secret-pattern regexes or the
-  `check_secrets` script name. Run other scans in a separate command, and ask the user to run
-  `! python scripts/ci/check_secrets.py` themselves.
+  `check_secrets` script name. Run other scans in a separate command, and leave that script to CI. If it
+  must run here and a hook refuses, stop that step and name the rule.
 - These always need the user's explicit go-ahead:
-  - force-push;
-  - merging another session's PR or merging to `main`/`master`. A user-typed `/flow-go` whose merge rules the PR
-    meets counts as that go-ahead, and so does a standing merge rule in the user's own instructions whose
-    conditions the PR meets; a Jev pick alone never does;
+  - merging another session's PR;
+  - merging to `main`/`master`. A user-typed `/flow-go` whose merge rules the PR meets counts as that go-ahead,
+    and so does the merge rule in the flow skills' interaction rules (a standing merge rule in the user's own
+    instructions, or a started list that showed the merge); a Jev pick alone never does;
   - edits to `.claude/settings*.json` or other permission policy;
   - deleting user data;
   - production deploys.
+- A force-push is never done and never offered as an option.
 - Jev can't stand in for a documented gate: runbook prerequisites, qualification receipts, review
   sign-off. Report the gate as blocked; don't offer it as a Jev option.
 - Don't disable or remove a working Jev integration as a workaround.
@@ -144,7 +145,7 @@ Then report, short, and keep working:
 ```markdown
 | Item | Decided by | Answer | Action |
 |------|------------|--------|--------|
-| Merge PR #730 | jev_assess_risk | deny (0.85) | left for you: `! gh pr merge 730 --merge` |
+| Merge PR #730 | jev_assess_risk | deny (0.85) | asked in the dialog; not merged without a yes |
 | Implement #203 | Jev | feature, no clarification (0.54) | implemented on fix/203-…, PR #206 |
 | Lint failures | check | 0 errors | none needed |
 ```

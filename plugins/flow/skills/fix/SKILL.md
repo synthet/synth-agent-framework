@@ -63,14 +63,14 @@ How this differs from neighbours:
 `/flow:fix` approves local, reversible changes for this one problem, plus commits on a branch, a push
 without force, and a PR. It doesn't approve:
 
-- merging, force-pushing, or deleting user data;
+- merging, except a clean PR under the merge rule in the
+  [interaction rules](../loop/references/interaction-rules.md);
+- deleting user data;
 - edits to permission policy or harness settings;
 - changes in another repository, unless the problem was named there;
 - anything the problem didn't name.
 
-When the fix needs one of these, ask in the same dialog, following the
-[interaction rules](../loop/references/interaction-rules.md), and run it yourself on a yes. The merge rule there
-still applies to a clean PR.
+When the fix needs one of these, ask in the same dialog and run it yourself on a yes. Never force-push.
 
 When a hook or deny rule blocks a step, don't reword the command and don't hand it to the user. Stop that step
 and name the rule.
