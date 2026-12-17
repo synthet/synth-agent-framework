@@ -50,6 +50,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- Lessons from a retro on 2026-12-16. `verification-before-completion`: a setting that needs a restart is done only
+  after a check of the live state, and a lost command result is unknown until you read what it changed. The flow
+  interaction rules: a question about an install or update names the version it will really install. flow 0.6.5,
+  sdlc 0.5.6.
 - `flow-until` asks for end states the run can reach and keep ("review or done") and for checks the available tools can
   satisfy, and says the goal is met once every remaining item names its owner or blocker. `decide` treats a relayed
   owner decision as a claim until its source is checked, and never marks a criterion Verified on a Jev pick or an
