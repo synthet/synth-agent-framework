@@ -47,7 +47,8 @@ Write it as one end state plus the evidence that proves it. Include, in this ord
    `review`").
 2. **Proof in the transcript:** the last turn prints a status table with one row per item and its evidence,
    and the check output itself appears in the conversation. Say this explicitly; the evaluator can't look.
-3. **Constraints:** what must not change, and the actions that stay with the user (merges the user's standing merge rule doesn't cover, deploys,
+3. **Constraints:** what must not change, and the actions that stay with the user (merges the merge rule in the
+   [interaction rules](../flow-loop/references/interaction-rules.md) doesn't cover, deploys,
    deletes, force-push, permission or shared-config edits, sending messages the plan didn't show). Doing one
    of these doesn't count as progress.
 4. **Done-or-stuck clause:** it is also met when every remaining item is the user's, or blocked with the

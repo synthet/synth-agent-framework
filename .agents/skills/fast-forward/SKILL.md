@@ -16,9 +16,11 @@ disable-model-invocation: true
 fast-forward-only moves of the local default branch, and nothing else. It is not standing approval. It never
 commits, pushes, opens or merges a PR, rewrites history or uses force.
 
-**Asked for more?** A request such as "commit, push, merge and fast-forward" is `/ship-pr`'s job, which ends
-with this same fast-forward. Do the sync if it stands on its own, leave the local work as it is, and say that
-typing `/ship-pr` ships it. Permission to fast-forward a checkout is never permission to push to its default
+**Asked for more?** A request such as "commit, push, merge and fast-forward" is more than this
+skill covers, and that request is the go-ahead for those steps. Don't send the user to a slash command. Do the
+sync here if it stands on its own. Then do the rest as ordinary work, outside this skill: commit on a branch, push, open the PR, wait for
+CI, and merge only a green PR under the user's standing merge rule or after a yes in the question dialog. When
+they asked only for the sync, leave the local work as it is and list it. Permission to fast-forward a checkout is never permission to push to its default
 branch. Merged branches and leftover worktrees are only listed in the report; deleting them is housekeeping,
 on its own request.
 
@@ -86,7 +88,7 @@ git rev-list --left-right --count HEAD...origin/<default>   # "<ahead> <behind>"
   incoming commits don't touch them. Check with `git log HEAD..origin/<default> -- <dirty paths>` first.
   If they do touch them, stop and report the overlap; don't stash, reset or merge over someone's edits.
 - **Ahead (`N 0` or `N M`):** local commits exist on the default branch. Leave them where they are and report
-  them: list the commits, and say that `/ship-pr` moves them to a branch and ships them. Never push, reset or
+  them: list the commits, and offer to move them to a branch and open a PR. Never push, reset or
   rebase them.
 - **Never** `git pull` without `--ff-only`, and never `--rebase` or `--force` on the default branch.
 - **The default branch is checked out in another worktree:** fast-forward it there, only after its owner

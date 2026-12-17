@@ -1,6 +1,6 @@
 ---
 name: commit-and-push
-description: "Use when the user asks to commit, push, or commit and push local work, or to commit a finished release bump. Guides staging only intended changes, writing a Conventional Commit, committing, and pushing the branch to origin after verifying status and diff. Stops at the pushed branch: it opens no PR and merges nothing. For the full cycle to a merged PR the user types /ship-pr; to merge a ready PR, /merge-pr; to catch up with the remote, /fast-forward."
+description: "Use when the user asks to commit, push, or commit and push local work, or to commit a finished release bump. Guides staging only intended changes, writing a Conventional Commit, committing, and pushing the branch to origin after verifying status and diff. Stops at the pushed branch: it opens no PR and merges nothing. For the full cycle to a merged PR see /ship-pr; to merge a ready PR, /merge-pr; to catch up with the remote, /fast-forward."
 capability: "commit-and-push agent asset workflow"
 side_effect_level: remote_write
 approval_required: false
@@ -12,7 +12,9 @@ risk_class: medium
 # Commit and push (compiled harness)
 
 Commit and push local work only when the user explicitly asks, and stop at the pushed branch. Opening and
-merging a PR is `/ship-pr`, which only the user types: if they asked for the whole cycle, say so. Pair with `release-bump` when
+merging a PR is outside this skill. If the user asked for the whole cycle, that request is the go-ahead for it, so
+don't send them to a slash command: after the push, open the PR, wait for CI, and merge only a green PR under their
+standing merge rule or after a yes in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`). Pair with `release-bump` when
 `VERSION` / `CHANGELOG.md` were promoted.
 
 ## Invoke
@@ -46,5 +48,5 @@ python .claude/skills/commit-and-push/scripts/harness.py --execute --push --json
 - Secret-looking paths (`.env`, `secrets.json`, keys) block staging.
 - Never modify `.git/config`, never `--no-verify` unless user asked.
 - Branch-tracking entries count as `.git/config` writes: push with `git push origin <branch>`, never `-u`, and add `--no-track` when a new branch starts from a remote ref.
-- Never force-push `main`/`master` unless user asked.
+- Never force-push.
 - Do not amend after a failed hook — new commit instead.

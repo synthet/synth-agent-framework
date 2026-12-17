@@ -112,4 +112,5 @@ Then correct for what trackers get wrong:
   do the work (a fork, for example).
 
 Then stop. A recap is not a go-ahead: don't claim, close or merge anything it mentions. To carry on with one
-track, point to `/flow-resume` or, in a tracked project, the `task-next` skill.
+track, point to `/flow-resume` or, in a tracked project, the `task-next` skill. If you must ask something, follow the
+[interaction rules](../flow-loop/references/interaction-rules.md).
