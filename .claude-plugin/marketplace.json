@@ -1,19 +1,109 @@
 {
   "name": "synthet-code-framework",
-  "description": "SDLC commands, review agents, and reusable agent skills from the synthet code framework.",
+  "description": "Agent skills, commands and review agents from the synthet code framework, one plugin per family.",
   "owner": {
     "name": "synthet"
   },
   "plugins": [
     {
-      "name": "agent-workflow",
-      "source": "./.claude",
-      "description": "SDLC commands, review agents, and reusable agent skills from the synthet code framework."
+      "name": "agent-ops",
+      "source": "./plugins/agent-ops",
+      "description": "Agent setup, memory, permissions, housekeeping, session messages and runtime handoff."
+    },
+    {
+      "name": "containers",
+      "source": "./plugins/containers",
+      "description": "Opt-in containers specialist skills from the synthet code framework."
+    },
+    {
+      "name": "cross-pc",
+      "source": "./plugins/cross-pc",
+      "description": "Coordinate, sync and inspect work across paired PCs."
+    },
+    {
+      "name": "database",
+      "source": "./plugins/database",
+      "description": "Opt-in database specialist skills from the synthet code framework."
+    },
+    {
+      "name": "decide",
+      "source": "./plugins/decide",
+      "description": "Settle open decisions with deterministic checks, sub-agent investigation and Jev: resolve, classify, investigate, review."
+    },
+    {
+      "name": "dev-tools",
+      "source": "./plugins/dev-tools",
+      "description": "Build, deployment, search, toolchains, MCP development and repo checks."
+    },
+    {
+      "name": "electron",
+      "source": "./plugins/electron",
+      "description": "Opt-in electron specialist skills from the synthet code framework."
     },
     {
       "name": "flow",
       "source": "./plugins/flow",
-      "description": "Stateless conversation loop: status, next, plan, loop, go, check, fix, retro and resume, from the conversation alone."
+      "description": "Stateless conversation loop: status, recap, plan, explain, next, until, loop, go, check, fix, retro and resume, from the conversation alone; plus tracks, a recap of the project's recent work."
+    },
+    {
+      "name": "git",
+      "source": "./plugins/git",
+      "description": "Commits, branches, pull requests, merges and releases."
+    },
+    {
+      "name": "gradio",
+      "source": "./plugins/gradio",
+      "description": "Opt-in gradio specialist skills from the synthet code framework."
+    },
+    {
+      "name": "knowledge",
+      "source": "./plugins/knowledge",
+      "description": "Archive session transcripts and consume sources into notes."
+    },
+    {
+      "name": "maintenance",
+      "source": "./plugins/maintenance",
+      "description": "Opt-in maintenance specialist skills from the synthet code framework."
+    },
+    {
+      "name": "observability",
+      "source": "./plugins/observability",
+      "description": "Opt-in observability specialist skills from the synthet code framework."
+    },
+    {
+      "name": "rollout",
+      "source": "./plugins/rollout",
+      "description": "Opt-in rollout specialist skills from the synthet code framework."
+    },
+    {
+      "name": "rust",
+      "source": "./plugins/rust",
+      "description": "Opt-in rust specialist skills from the synthet code framework."
+    },
+    {
+      "name": "sdlc",
+      "source": "./plugins/sdlc",
+      "description": "Framework commands, review agents, and process skills: specification, implementation, architecture, testing, security and verification."
+    },
+    {
+      "name": "threejs",
+      "source": "./plugins/threejs",
+      "description": "Opt-in threejs specialist skills from the synthet code framework."
+    },
+    {
+      "name": "typescript",
+      "source": "./plugins/typescript",
+      "description": "Opt-in typescript specialist skills from the synthet code framework."
+    },
+    {
+      "name": "unity",
+      "source": "./plugins/unity",
+      "description": "Opt-in unity specialist skills from the synthet code framework."
+    },
+    {
+      "name": "windows",
+      "source": "./plugins/windows",
+      "description": "Opt-in windows specialist skills from the synthet code framework."
     }
   ]
 }

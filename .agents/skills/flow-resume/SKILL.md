@@ -35,7 +35,7 @@ How this differs from neighbours:
   the current user's profile. Additional profiles require explicit `--profile-root`.
 - **Named** ("resume the chunk streaming work", "the Codex thing about sharpness"): harvest with `--grep "<key words>"` and, if implied, `--project` and a wider `--days`.
 - **Unnamed** ("resume", "where was I"): harvest everything recent. Take the most recently active thread whose state isn't `looks-finished`. If a project is implied (you're inside a repo, or the user says "here"), add `--project`.
-- **Several plausible threads:** list them in one line each (title · tool · when · state) and resume the most recent one. If the user is present, offer the others in one closing line. Don't stop to ask unless picking wrong would waste real work.
+- **Several plausible threads:** list them in one line each (title · tool · when · state) and resume the most recent one. If the user is present, offer the others in one closing line. Don't stop to ask unless picking wrong would waste real work; then ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), one option per thread, following the [interaction rules](../flow-loop/references/interaction-rules.md).
 
 ## 2. Harvest
 
@@ -46,9 +46,9 @@ python <skill-dir>/scripts/harvest.py --days 7 --out <ignored-scratch-dir>/flow-
 
 The script reads source stores without modifying their data, uses only the Python
 standard library and redacts common secret formats. It writes two local files:
-- `digest.md`: grouped by project. For each session it shows the state, goal, last user message, the agent's last words, plan progress, files touched, a resume command and open-item candidates.
+- `digest.md`: grouped by project. For each session it shows the state, goal, last user message, the agent's last words, plan progress, files touched, a resume command and open-item candidates. `folder missing` means the session's recorded folder can't be found (often a renamed checkout), so its resume command doesn't change folder: find the current checkout first.
 - `candidates.json`: the same, plus `recent_turns`, the last few exchanges of each session in fuller form. Read `recent_turns` for the thread you're resuming; that is where "where it stopped" really lives.
-  Sessions sit at `data["projects"][i]["sessions"]`. Each has `id` (match it with `startswith`), `state`, `last_user`, `resume_cmd` and `recent_turns`, a list of `{role, ts, text}`.
+  Sessions sit at `data["projects"][i]["sessions"]`. Each has `id` (match it with `startswith`), `state`, `last_user`, `resume_cmd`, `project_missing` and `recent_turns`, a list of `{role, ts, text}`.
 
 Project-local `.specstory/history/` exports are picked up automatically. Pass other exports with `--md`. Files written by the export-chat skill (`# Chat export` header) are attributed to their harness, keep their session id and workspace, and get the native resume command back. Use `--probe` to see which tools have stores on this machine.
 

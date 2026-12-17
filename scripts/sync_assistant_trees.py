@@ -26,14 +26,22 @@ CODEX_SKILLS = ROOT / ".agents" / "skills"
 CODEX_AGENTS = ROOT / ".codex" / "agents"
 ANTIGRAVITY_RULES = ROOT / ".agents" / "rules"
 ANTIGRAVITY_AGENTS = ROOT / ".agents" / "agents"
-# The stateless conversation-loop skills also ship as the Claude Code plugin
-# `flow`, so Claude shows them as /flow:<verb>. Other harnesses keep the flat
-# .claude/skills/flow-<verb> names.
-FLOW_PLUGIN_SKILLS = ROOT / "plugins" / "flow" / "skills"
-_NAMESPACED = re.compile(
-    r"(?<![\w./-])(/?)(flow|task)-(request-review|status|next|plan|loop|go|check|fix|retro|resume"
-    r"|work|review|land|complete|triage)(?![\w-])"
-)
+# Framework skills also ship as Claude Code plugins, one per family in
+# .agent/setup/library.json ("family"), under plugins/<family>. Inside a plugin a
+# skill drops its family prefix (flow-next -> /flow:next); other harnesses keep the
+# flat .claude/skills/<id> names. Family assignment does not activate anything:
+# the installer still decides delivery (T-3).
+PLUGINS = ROOT / "plugins"
+LIBRARY = ROOT / ".agent" / "setup" / "library.json"
+# Plugin names that are not the id minus its family prefix.
+RENAMED = {"decide": "resolve"}
+# Owned by synthet-agent-swarm (skill-plugins T-6): sdlc does not ship them.
+EXTERNAL_COMMANDS = frozenset({"check-subagents", "run-codex-review", "run-gemini-review", "run-subagent-review"})
+EXTERNAL_AGENT_PREFIX = "external-"
+# Ids that are also a CLI or folder name; their text is never rewritten.
+_NEVER_REWRITE = frozenset({"agent-flow"})
+# Ids with these prefixes are distinctive enough to rewrite as bare words.
+_BARE_PREFIXES = ("flow-", "task-", "decide-", "cross-pc-")
 
 # (source subdir, destination subdir, mode)
 SUBDIRS = [
@@ -169,45 +177,139 @@ def _sync_codex() -> None:
     })
 
 
-def _flow_plugin_expected() -> dict[str, bytes]:
-    """Plugin copies of .claude/skills/flow-<verb>: bare names, namespaced links."""
-    expected: dict[str, bytes] = {}
-    for skill in sorted((CLAUDE / "skills").glob("flow-*")):
-        if not skill.is_dir():
-            continue
-        verb = skill.name[len("flow-"):]
-        for path in sorted(skill.rglob("*")):
-            relative = path.relative_to(skill)
-            if not path.is_file() or "__pycache__" in relative.parts or path.suffix in {".pyc", ".pyo"}:
-                continue
-            data = path.read_bytes()
-            if path.suffix == ".md":
-                text = _normalise(data.decode("utf-8"))
-                if relative.as_posix() == "SKILL.md":
-                    text = re.sub(r"(?m)^name: .*$", f"name: {verb}", text, count=1)
-                text = _NAMESPACED.sub(lambda m: f"{m.group(1)}{m.group(2)}:{m.group(3)}", text)
-                data = text.encode("utf-8")
-            expected[f"{verb}/{relative.as_posix()}"] = data
-    return expected
-
-
-def _ships_flow_plugin() -> bool:
-    """Only the framework ships the plugin; seeded projects don't grow plugins/."""
-    return (ROOT / "plugins" / "flow" / ".claude-plugin" / "plugin.json").is_file()
-
-
-def _sync_flow_plugin(check: bool = False) -> list[str]:
-    expected = _flow_plugin_expected()
-    if not check:
-        _write_tree(FLOW_PLUGIN_SKILLS, expected)
+def _library_skills() -> list[dict]:
+    if not LIBRARY.is_file():
         return []
-    actual, _ = _tree_paths(FLOW_PLUGIN_SKILLS)
-    label = "plugins/flow/skills"
-    changes = [f"missing in {label}: {n}" for n in sorted(expected.keys() - actual.keys())]
-    changes += [f"stale in {label}: {n}" for n in sorted(actual.keys() - expected.keys())]
-    changes += [f"differs: {label}/{n}" for n in sorted(expected.keys() & actual.keys())
-                if actual[n].read_bytes().replace(b"\r\n", b"\n") != expected[n].replace(b"\r\n", b"\n")]
-    return changes
+    return [s for s in json.loads(LIBRARY.read_text(encoding="utf-8"))["skills"] if s.get("pack") != "retired"]
+
+
+def plugin_name(family: str, skill_id: str) -> str:
+    """A skill's name inside its family plugin."""
+    if skill_id in RENAMED:
+        return RENAMED[skill_id]
+    return skill_id[len(family) + 1:] if skill_id.startswith(family + "-") else skill_id
+
+
+def families() -> dict[str, list[str]]:
+    """Family -> skill ids, from the library."""
+    out: dict[str, list[str]] = {}
+    for skill in _library_skills():
+        if skill.get("family"):
+            out.setdefault(skill["family"], []).append(skill["id"])
+    return {family: sorted(ids) for family, ids in sorted(out.items())}
+
+
+def _sdlc_commands() -> list[Path]:
+    return [md for md in sorted((CLAUDE / "commands").glob("*.md")) if md.stem not in EXTERNAL_COMMANDS]
+
+
+def _sdlc_agents() -> list[Path]:
+    return [md for md in sorted((CLAUDE / "agents").glob("*.md")) if not md.stem.startswith(EXTERNAL_AGENT_PREFIX)]
+
+
+def reference_map() -> dict[str, str]:
+    """Flat skill or command name -> its plugin form (family:name)."""
+    refs: dict[str, str] = {}
+    for skill in _library_skills():
+        skill_id = skill["id"]
+        if skill_id in _NEVER_REWRITE:
+            continue
+        if skill.get("family"):
+            refs[skill_id] = f"{skill['family']}:{plugin_name(skill['family'], skill_id)}"
+        elif skill.get("plugin") == "task":
+            refs[skill_id] = f"task:{plugin_name('task', skill_id)}"
+    for md in _sdlc_commands():
+        refs.setdefault(md.stem, f"sdlc:{md.stem}")
+    return refs
+
+
+def _rewriter(refs: dict[str, str]):
+    ids = sorted(refs, key=len, reverse=True)
+    alternation = "|".join(re.escape(i) for i in ids)
+    # A bare word is rewritten only when its prefix is its own plugin (task-env-package-tools stays).
+    bare = "|".join(re.escape(i) for i in ids if i.startswith(_BARE_PREFIXES) and i.startswith(refs[i].split(":")[0] + "-"))
+    slash = re.compile(rf"(?<![\w./:-])/({alternation})(?![\w/-])")
+    tick = re.compile(rf"`({'|'.join(re.escape(i) for i in ids if '-' in i)})`")
+    bare_re = re.compile(rf"(?<![\w./:`-])({bare})(?![\w/:-])") if bare else None
+
+    def rewrite(text: str, local: dict[str, str]) -> str:
+        text = re.sub(r"(\.\./(?:skills/)?)([a-z0-9][a-z0-9-]*)/", lambda m: m.group(1) + local.get(m.group(2), m.group(2)) + "/", text)
+        text = slash.sub(lambda m: "/" + refs[m.group(1)], text)
+        text = tick.sub(lambda m: f"`{refs[m.group(1)]}`", text)
+        if bare_re is not None:
+            text = bare_re.sub(lambda m: refs[m.group(1)], text)
+        return text
+
+    return rewrite
+
+
+def _plugin_file(path: Path, rewrite, local: dict[str, str], name: str | None = None) -> bytes:
+    data = path.read_bytes()
+    if path.suffix != ".md":
+        return data
+    text = _normalise(data.decode("utf-8"))
+    if name is not None:
+        text = re.sub(r"(?m)^name: .*$", f"name: {name}", text, count=1)
+    return rewrite(text, local).encode("utf-8")
+
+
+def plugins_expected() -> dict[str, dict[str, bytes]]:
+    """plugins/<family> -> {relative path: bytes} for skills/, commands/ and agents/."""
+    rewrite = _rewriter(reference_map())
+    out: dict[str, dict[str, bytes]] = {}
+    for family, ids in families().items():
+        local = {skill_id: plugin_name(family, skill_id) for skill_id in ids}
+        files: dict[str, bytes] = {}
+        for skill_id in ids:
+            skill = CLAUDE / "skills" / skill_id
+            for path in sorted(skill.rglob("*")):
+                relative = path.relative_to(skill)
+                if not path.is_file() or "__pycache__" in relative.parts or path.suffix in {".pyc", ".pyo"}:
+                    continue
+                name = local[skill_id] if relative.as_posix() == "SKILL.md" else None
+                files[f"skills/{local[skill_id]}/{relative.as_posix()}"] = _plugin_file(path, rewrite, local, name)
+        if family == "sdlc":
+            for md in _sdlc_commands():
+                files[f"commands/{md.name}"] = _plugin_file(md, rewrite, local)
+            for md in _sdlc_agents():
+                files[f"agents/{md.name}"] = _plugin_file(md, rewrite, local)
+        out[family] = files
+    return out
+
+
+_GENERATED = ("skills", "commands", "agents")
+
+
+def _ships_plugins() -> bool:
+    """Only the framework ships plugins; seeded projects don't grow plugins/."""
+    return (PLUGINS / "flow" / ".claude-plugin" / "plugin.json").is_file() and LIBRARY.is_file()
+
+
+def _sync_plugins(check: bool = False) -> list[str]:
+    expected = plugins_expected()
+    changes: list[str] = []
+    for family, files in expected.items():
+        for sub in _GENERATED:
+            want = {k[len(sub) + 1:]: v for k, v in files.items() if k.startswith(sub + "/")}
+            root = PLUGINS / family / sub
+            if not check:
+                if want or root.exists():
+                    _write_tree(root, want)
+                    if not want:
+                        shutil.rmtree(root)
+                continue
+            actual, _ = _tree_paths(root)
+            label = f"plugins/{family}/{sub}"
+            changes += [f"missing in {label}: {n}" for n in sorted(want.keys() - actual.keys())]
+            changes += [f"stale in {label}: {n}" for n in sorted(actual.keys() - want.keys())]
+            changes += [f"differs: {label}/{n}" for n in sorted(want.keys() & actual.keys())
+                        if actual[n].read_bytes().replace(b"\r\n", b"\n") != want[n].replace(b"\r\n", b"\n")]
+    for directory in sorted(p for p in PLUGINS.iterdir() if p.is_dir()) if PLUGINS.is_dir() else []:
+        if directory.name not in expected:
+            changes.append(f"stale plugin: plugins/{directory.name}")
+            if not check:
+                shutil.rmtree(directory)
+    return changes if check else []
 
 
 def _antigravity_expected(kind: str) -> dict[str, str]:
@@ -261,14 +363,14 @@ def sync(
             changes.extend(_diff_tree(CLAUDE / "skills", CODEX_SKILLS, ".agents/skills"))
             changes.extend(_diff_codex_agents())
             changes.extend(_sync_antigravity(check=True))
-            if _ships_flow_plugin():
-                changes.extend(_sync_flow_plugin(check=True))
+            if _ships_plugins():
+                changes.extend(_sync_plugins(check=True))
         if changes:
             print("OUT OF SYNC:")
             for change in changes:
                 print(f"  {change}")
             return 1
-        print("in sync: .cursor, .agents/skills, .codex/agents, plugins/flow" if using_default_roots else "in sync")
+        print("in sync: .cursor, .agents/skills, .codex/agents, plugins/" if using_default_roots else "in sync")
         return 0
 
     if using_default_roots:
@@ -277,9 +379,9 @@ def sync(
         print("synced agents -> .codex/agents")
         _sync_antigravity()
         print("synced rules and agents -> .agents/{rules,agents}")
-        if _ships_flow_plugin():
-            _sync_flow_plugin()
-            print("synced flow-* skills -> plugins/flow/skills")
+        if _ships_plugins():
+            _sync_plugins()
+            print("synced family skills, sdlc commands and agents -> plugins/<family>")
     return 0
 
 

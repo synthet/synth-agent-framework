@@ -81,7 +81,7 @@
         "path": "~/.cursor/hooks.json",
         "format": "json",
         "key": "hooks",
-        "events": ["beforeShellExecution", "beforeMCPExecution"]
+        "events": ["beforeShellExecution"]
       },
       "transcripts": ["~/.cursor/projects"],
       "gate": { "supported": true, "can_approve": true }

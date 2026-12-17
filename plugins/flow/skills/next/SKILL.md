@@ -2,11 +2,11 @@
 name: next
 description: "Do exactly one next step of the current conversation's work, verify it, and stop. Use when the user types /flow:next, or says \"do the next step\", \"just the next one\" or \"one step\". Takes the first pending action item of yours from the task list (or the Next step of the latest /flow:status report), does it, runs its check and reports in one line. Not for the whole plan (/flow:loop) or every open item (/flow:go)."
 capability: "Execute and verify the single next action item from the conversation's task list, then stop."
-side_effect_level: local_write
+side_effect_level: remote_write
 approval_required: false
 requires_tools: "The harness task list when available; the project's own build, test and git commands for the step's check."
 output_schema: "One line: the step, its check and the result; then the next pending item, or 'nothing left of yours'."
-risk_class: low
+risk_class: medium
 ---
 
 # Next
@@ -16,6 +16,7 @@ comes from this conversation: the task list, the latest report or the user's mes
 
 How this differs from neighbours:
 - `/flow:next` does one step and stops.
+- `/flow:explain` describes the step in detail without doing it.
 - `/flow:loop` works through every step of the plan.
 - `/flow:status` reports and recommends a step without doing it.
 - `/flow:plan` writes the plan and does nothing else.
@@ -40,9 +41,10 @@ Write down the **action** (what you'll do and the files it touches) and its **su
 and its expected result) before you start. Mark the item `in_progress`, do only that step, then run the
 check and read its real output.
 
-The same limits as `flow:loop` apply: merges, deletes, force-pushes, deploys, sent messages and
-permission or shared-config edits the list didn't show stay with the user. Prepare up to that point and
-stop.
+The same limits as `flow:loop` apply. Merge a clean PR without a stop, under the merge rule in the
+[interaction rules](../loop/references/interaction-rules.md). For a delete, deploy or permission
+edit, and for a sent message or shared-config edit the list didn't show, prepare up to that point and ask in the
+question dialog (`AskUserQuestion`; Cursor: `AskQuestion`). On a yes, run it yourself. Never force-push.
 
 ## 3. Record and stop
 

@@ -20,7 +20,7 @@ How this differs from neighbours:
 - `/flow:resume` recovers a thread from *earlier sessions*.
 - `/flow:status` reports status against the pinned goal. `/flow:check` feeds it a contract check first.
 - `/flow:loop` and `/flow:go` carry out the plan.
-- `validate-implementation` is the formal per-criterion harness for a spec file.
+- `sdlc:validate-implementation` is the formal per-criterion harness for a spec file.
 - `task:work` implements an agent-flow ticket and records its evidence.
 
 ## 1. Retrieve the contract
@@ -38,9 +38,9 @@ source that exists, and say which one you used:
 
    Without that folder, skip this source. `NOT_INITIALIZED` is expected there, so never run
    `agent-flow init` to make it work.
-2. **A spec or plan file** that the ticket's `spec_ref` or the conversation names (`/spec` or `/plan`
-   output, a plan file). Read its criteria as `validate-implementation` does.
-3. **The backlog item** from the project's provider (see `backlog-queue`): a Local Markdown item or a
+2. **A spec or plan file** that the ticket's `spec_ref` or the conversation names (`/sdlc:spec` or `/sdlc:plan`
+   output, a plan file). Read its criteria as `sdlc:validate-implementation` does.
+3. **The backlog item** from the project's provider (see `sdlc:backlog-queue`): a Local Markdown item or a
    GitHub issue.
 4. **The pinned goal:** the task-list item `Goal: <request>`, or the user's first request word for word
    (the `flow:status` rule). If no source has explicit criteria, derive candidates from the request and
@@ -99,7 +99,8 @@ promises in the handoff notes or the conversation that no change fulfils.
 
 `flow:check` reads the tracker but doesn't write to it. A command it recommends follows the `agent-flow`
 skill's rules: pass `--actor <harness>:<short-id>` when no hook sets `AGENT_FLOW_ACTOR`, so the write isn't
-recorded as `human:<user>`.
+recorded as `human:<user>`. A step only the user may take (approve, close past review with force, set a status, or unblock a `needs-human` ticket) goes to them in this
+session through `flow_human_action`, an approval dialog, never as a command to run elsewhere.
 
 Settle open choices the user would otherwise be asked about the way the project decides them, such as
 `decide`. Questions only the user can answer stay theirs.
@@ -124,7 +125,8 @@ Unknown criterion, then from cleaning up drift.
 - This skill doesn't edit code, record `ac verify` verdicts, submit, approve or merge. Recording evidence
   belongs to `task:work`, and review belongs to an independent reviewer.
 - Its writes are the task-list items and, in a tracked project, discovered-work tickets.
-- A standalone `/flow:check` stops after the report. During a run the user already authorised, report
+- A standalone `/flow:check` stops after the report. Ask and wait as the
+  [interaction rules](../loop/references/interaction-rules.md) say. During a run the user already authorised, report
   briefly and continue with the corrected plan.
 - If nothing changed since the last flow:check (same HEAD, same tree, same ticket version), say so in one
   line and give the same next step.

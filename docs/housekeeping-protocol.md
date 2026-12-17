@@ -14,7 +14,7 @@ Housekeeping is split by domain. Each tool lives in the repository that owns its
 
 | Task id | Domain | Tool | Repository |
 |---|---|---|---|
-| `git` | Merged branches, stale worktrees, temp folders, dirty-worktree rescue | `projects-housekeeping` harness | vault |
+| `git` | Merged branches, stale worktrees, temp folders, dirty-worktree rescue | A projects-cleanup harness the user configures in `tools.git` | The user's own (optional) |
 | `transcripts` | Exported agent session transcripts → LLM Wiki | `llmwiki housekeep transcripts` | synthet-llm-wiki |
 | `sanitize` | Secrets, personal and machine-local data in project folders | `llmwiki housekeep sanitize` | synthet-llm-wiki |
 | `tickets` | Stale agent-flow tickets | `agent-flow triage` | synthet-agent-flow |
@@ -195,7 +195,7 @@ and enough to verify and undo it.
     "issues": {"enabled": false, "stale_days": 60}
   },
   "tools": {
-    "git": "python -I <projects-root>/vault/.claude/skills/projects-housekeeping/scripts/harness.py",
+    "git": "python -I <path-to-your-projects-cleanup-harness>/harness.py",
     "llmwiki": "llmwiki --root <projects-root>/synthet-llm-wiki",
     "agent_flow": "agent-flow",
     "swarm": "<projects-root>/synthet-agent-swarm/agent-orchestrator/dist/index.js"

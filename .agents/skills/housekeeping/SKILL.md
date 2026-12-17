@@ -1,10 +1,10 @@
 ---
 name: housekeeping
-description: Use when the user asks for housekeeping across their projects or types /housekeeping — stale worktrees and merged branches, exported session transcripts, secrets or machine-local data lying in project folders, stale agent-flow tickets, stale GitHub issues. Chains the per-domain housekeeping tools on demand (scan, agent describes, Jev decides, gated apply), each task optional. Not for C: drive caches (windows-disk-cleanup) or a single branch in the current repo.
+description: Use when the user asks for housekeeping across their projects or types /housekeeping — stale worktrees and merged branches, exported session transcripts, secrets or machine-local data lying in project folders, stale agent-flow tickets, stale GitHub issues. Chains the per-domain housekeeping tools on demand (scan, agent describes, Jev decides, gated apply), each task optional. Not for C: drive caches or a single branch in the current repo.
 capability: "Run the enabled per-domain housekeeping tools under one approval flow: peers check, scan, read-only agent describe, one Jev batch per task, dry run, reversible apply, one consolidated owner approval for gated items, verify, report."
 side_effect_level: local_write
 approval_required: true
-requires_tools: "Per task: projects-housekeeping harness (vault), llmwiki housekeep (synthet-llm-wiki), agent-flow triage (synthet-agent-flow), git, gh; synthet-agent-swarm build for describe; Jev System One (jev_system_one) for decide."
+requires_tools: "Per task: a projects-cleanup harness the user configures (`tools.git` in the config), llmwiki housekeep (synthet-llm-wiki), agent-flow triage (synthet-agent-flow), git, gh; synthet-agent-swarm build for describe; Jev System One (jev_system_one) for decide."
 output_schema: "One table per run: task → item → agent description → Jev choice and confidence → action; then held, skipped and approval-pending items with restore commands. Plans and manifests stay in the session scratchpad."
 risk_class: high
 ---
@@ -17,7 +17,7 @@ skill only chains them. The contract they share — steps, plan schema, approval
 
 | Task | Tool (run from anywhere) | What it handles |
 |---|---|---|
-| `git` | `python -I <vault>/.claude/skills/projects-housekeeping/scripts/harness.py` | merged branches, stale or dirty worktrees (rescue to `rescue/` branches), temp folders |
+| `git` | the projects-cleanup harness command from `tools.git` in the config | merged branches, stale or dirty worktrees (rescue to `rescue/` branches), temp folders |
 | `transcripts` | `llmwiki --root <wiki> housekeep transcripts` | exported session transcripts → redacted notes in the private wiki area |
 | `sanitize` | `llmwiki --root <wiki> housekeep sanitize` | secrets and machine-local data in project folders |
 | `tickets` | `agent-flow triage` | stale agent-flow tickets |
@@ -30,7 +30,7 @@ enabled in the config. `--plan` stops after the dry run.
 
 Read `~/.agents/housekeeping.json` (schema in the protocol doc): `roots`, `tasks.<name>.enabled` plus thresholds,
 `tools` paths, `describe.{max_items,budget_usd}`, `decide.min_confidence`. If the file is missing, show the example
-from the protocol doc, ask the user for their projects root and tool paths once, and offer to write the file; do not
+from the protocol doc, ask the user for their projects root and tool paths once, in the question dialog, and offer to write the file; do not
 guess paths. A task whose tool is not installed (its `--help` fails, or prints no `housekeep`/`triage` command) is
 skipped and reported, never emulated by hand.
 
@@ -53,8 +53,10 @@ Keep every plan, staging folder, Jev payload and manifest under the session scra
    `rescue/` branches, private wiki notes, agent-flow notes and labels — acting as an agent identity
    (`--actor housekeeping:<run>` for agent-flow), never `human:` or `system:`.
 7. **One owner approval.** Collect every gated id across tasks — permanent deletes and purges, pushes, every
-   GitHub write, ticket cancels, any write in a repo that mirrors to mailbox or GitHub — and ask once with ids,
-   what each does, sizes or titles, and "not yet". Apply only the approved ids with `--approve` and the owner's
+   GitHub write, ticket cancels, any write in a repo that mirrors to mailbox or GitHub — and ask once in the
+   question dialog (`AskUserQuestion`; Cursor: `AskQuestion`): one question per kind of action, multi-select, with ids, what
+   each does, sizes or titles, and "not yet". A question holds few options, so when there are more ids, offer named
+   batches and print the full id list first. Apply only the approved ids with `--approve` and the owner's
    words in `--approval-note`.
 8. **Verify** each manifest (`verify`), then spot-check: every touched repo still has a valid HEAD and no
    unexpected `git status` changes.

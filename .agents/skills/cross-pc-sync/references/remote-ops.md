@@ -21,6 +21,8 @@ you to act on the other PC directly rather than through the shared folder.
   process, register a scheduled task instead of starting it from the SSH session.
 - Build the principal with `New-ScheduledTaskPrincipal -UserId ((whoami).Trim()) -LogonType Interactive`.
   `"$env:USERDOMAIN\$env:USERNAME"` fails over SSH with "No mapping between account names and security IDs".
+  Tools that register their own task hit the same error (`agent-mail service install`): re-enable the
+  existing task over SSH instead, and leave re-registration to a local session.
 - A task without a logon trigger doesn't come back after a reboot. Say so in your message, or ask the user
   to add the trigger.
 

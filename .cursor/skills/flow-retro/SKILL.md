@@ -103,7 +103,7 @@ hand it to `/decide`.
 | `issue` | Work in a repo without a tracker, or a bug in someone else's tool |
 | `skill` | A lesson that belongs in a skill or rule; handed to `/lesson-to-skill` |
 | `memory` | A durable fact about the user or setup that no repo records |
-| `task` | A `[you]` action for the user (a merge, a setting on their PC): a task-list item |
+| `task` | A `[you]` action for the user (an install, a setting on their PC): a task-list item |
 | `owner` | A decision, a permission or anything irreversible, listed as a question |
 | `peer` | Work owned by another PC; goes into a `/cross-pc-coordination` note |
 | `drop` | Done, duplicate or not worth doing; give the reason |
@@ -146,7 +146,10 @@ Filing is split by how far an item reaches:
 | `owner` | Never filed; it stays a question in the note and the report |
 
 `owner` items are never filed. The user typing `/flow-retro` is the go-ahead for the automatic rows only. For the rest, show those items, ask
-**once** which to file (with a recommended set and a "none" option), and file only the picked ones. With
+**once** which to file, and file only the picked ones (also for a bare `/flow-retro`). Ask with the question dialog (`AskUserQuestion`; Cursor:
+`AskQuestion`): multi-select, one option per item, the recommended ones first. With more items than the dialog
+holds, group them by route and add a "none of these" option. The
+[interaction rules](../flow-loop/references/interaction-rules.md) cover the rest. With
 `--propose-only`, or when the user asks to review first, the tickets and tasks go into that one question too.
 
 - `ticket`: `agent-flow create` in the right repo, without `--ready`, with `--discovered-from <id>` when an

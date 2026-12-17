@@ -57,6 +57,8 @@ Your actor id looks like `claude:1a2b3c4d`. If the hooks are installed they inje
     The re-exported snapshot carries current ticket states.
     Import before the first tracker write whenever a pull, merge or branch switch changed `tickets.jsonl`, not only here. Before committing the snapshot, check that no ticket id in `git show HEAD:.agent-flow/tickets.jsonl` is missing from the working copy. Why: `export` writes only what this machine's `flow.db` holds, so tickets that arrived from another PC's merged PR vanish from the file without an error. Commit it in a `chore(tracker)` PR, never straight to the default branch.
     Keep the snapshot in **one open PR at a time**. Leave it out of the others and re-export after each merge. Why: GitHub's merge ignores the `merge=union` rule in `.gitattributes`, so two open PRs that both change `tickets.jsonl` conflict.
+12. **In a public repo, keep sensitive detail out of tickets.** When the repo is public and `.agent-flow/tickets.jsonl` is tracked, never put security findings, exploit hints, or details of private projects in a ticket's title, body, acceptance evidence or notes. Keep them in a gitignored private note and refer to it in general words ("see the private security note").
+    - Why: every change rewrites the snapshot from `flow.db`, the CLI cannot edit or delete a note, and the next commit of the snapshot publishes it. Check visibility with `gh repo view --json visibility`.
 
 ## Lifecycle at a glance
 `backlog → ready → claimed → in_progress → review → done` (plus `blocked`, `cancelled`).

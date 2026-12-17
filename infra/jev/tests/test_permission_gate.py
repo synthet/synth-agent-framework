@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -176,6 +178,20 @@ def test_adapters_roundtrip(env):
     assert encode("grok", decide(op(repo, "git status", harness="grok"), policy, high, approve_allowed=False)) == {"decision": "defer"}
 
 
+def test_cursor_event_takes_the_folder_from_one_workspace_root(env):
+    policy, repo, _, _ = env
+    # shape of a real Cursor CLI event: cwd is empty and the folder is in workspace_roots
+    event = {"conversation_id": "c", "generation_id": "g", "command": "git status --short", "cwd": "", "sandbox": False,
+             "hook_event_name": "beforeShellExecution", "workspace_roots": [str(repo)]}
+    high = DecisionClient(FixtureBackend(SCORES_HIGH))
+    assert decide(normalize("cursor", event), policy, high).outcome == "approve"
+    assert decide(normalize("cursor", {**event, "command": "git push origin x"}), policy, high).outcome == "ask"
+    for roots in ([], [str(repo), str(repo.parent)], None, str(repo), [7]):
+        v = decide(normalize("cursor", {**event, "workspace_roots": roots}), policy, high)
+        assert (v.outcome, v.reason) == ("fallback", "missing-or-invalid-cwd"), roots
+    assert normalize("cursor", {**event, "cwd": str(repo.parent)}).cwd == str(repo.parent)
+
+
 def test_run_hook_audits_and_falls_back(env, tmp_path, monkeypatch):
     policy, repo, _, _ = env
     policy_file = tmp_path / "policy.json"
@@ -202,7 +218,7 @@ def test_run_hook_audits_and_falls_back(env, tmp_path, monkeypatch):
 def test_render_native_rules(env):
     policy = env[0]
     claude = render("claude", policy)
-    assert "Bash(git status:*)" in claude["allow"] and "Bash(git push:*)" in claude["ask"]
+    assert "Bash(git status:*)" in claude["allow"] and "Bash(git rebase:*)" in claude["ask"]
     assert "Bash(git push --force:*)" in claude["deny"] and "Read(~/.ssh/**)" in claude["deny"]
     assert 'prefix_rule(pattern=["git", "push"], decision="prompt")' in render("codex", policy)["rules_file"]
     assert render("grok", policy)["ui"]["permission_mode"] == "auto"
@@ -217,3 +233,89 @@ def test_render_native_rules(env):
         assert classify(prefix, policy).tier == "T2", prefix
     for prefix in policy.raw["native"]["ask"]:
         assert classify(prefix + " x", policy).tier in ("T0", "T1"), prefix
+
+
+def _without_claude_lists(policy):
+    raw = copy.deepcopy(policy.raw)
+    raw["native"].pop("claude", None)
+    return Policy.from_dict(raw)
+
+
+def test_claude_without_own_lists_renders_the_shared_prefixes(env):
+    shared = _without_claude_lists(env[0])
+    native, claude = shared.raw["native"], render("claude", shared)
+    for key in ("ask", "deny"):
+        shell = [r for r in claude[key] if r.startswith(("Bash(", "PowerShell("))]
+        assert shell == [f"{tool}({p}:*)" for p in native[key] for tool in ("Bash", "PowerShell")]
+    assert "Bash(git push:*)" in claude["ask"] and "Read(**/.env)" in claude["deny"]
+
+
+def test_claude_own_lists_narrow_the_shared_ones(env):
+    claude = render("claude", env[0])
+    for tool in ("Bash", "PowerShell"):
+        for prefix in ("git push", "git merge", "gh pr create", "gh pr merge", "curl"):
+            assert f"{tool}({prefix}:*)" not in claude["ask"]
+        for prefix in ("gh pr close", "gh pr comment", "gh issue create"):
+            assert f"{tool}({prefix}:*)" in claude["ask"]
+        for pattern in ("git push *--delete*", "git -C * push * +*", "git -C * reset --hard", "curl *--data*", "git log *--output*"):
+            assert f"{tool}({pattern})" in claude["ask"]
+        for pattern in ("git push -f*", "git push * -f*", "git -C * push *--force*", "git -C * push * -f*"):
+            assert f"{tool}({pattern})" in claude["deny"]
+    for name in (".env", ".env.*", "secrets.json"):
+        assert f"Read(//**/{name})" in claude["deny"] and f"Edit(//**/{name})" in claude["deny"]
+        assert f"Read(**/{name})" not in claude["deny"]
+    for key in ("allow", "ask", "deny"):
+        assert len(claude[key]) == len(set(claude[key]))
+
+
+def test_claude_own_lists_leave_other_harnesses_alone(env):
+    shared = _without_claude_lists(env[0])
+    assert "gh pr create" in shared.raw["native"]["ask"]
+    for harness in ("codex", "antigravity", "cursor", "grok"):
+        assert render(harness, env[0]) == render(harness, shared)
+
+
+def _claude_decision(rules, command):
+    """Deny, ask or allow as Claude Code matches Bash rules: ``*`` is any text, a trailing ``:*`` is a word prefix."""
+    def matches(rule):
+        if not rule.startswith("Bash("):
+            return False
+        pattern = rule[5:-1]
+        if pattern.endswith(":*"):
+            return command == pattern[:-2] or command.startswith(pattern[:-2] + " ")
+        return re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), command) is not None
+    return next((k for k in ("deny", "ask", "allow") if any(map(matches, rules[k]))), "none")
+
+
+@pytest.mark.parametrize("expected,tails", [
+    ("deny", ["--force origin x", "origin x --force", "--force-with-lease origin x", "-f origin x", "origin x -f", "-fu origin x",
+              "origin -fu x", "-uf origin x", "origin -uf x", "-qf origin x"]),
+    ("ask", ["origin :old", 'origin ":old"', "origin main :old", "--delete origin old", "-d origin old", "origin +main", 'origin "+main"',
+             "--mirror origin", "--prune origin"]),
+    ("none", ["", "origin main", "-u origin main", "--follow-tags origin main", "origin HEAD:refs/heads/x"]),
+])
+def test_claude_push_commands(env, expected, tails):
+    claude = render("claude", env[0])
+    for git in ("git", "git -C repo"):
+        for tail in tails:
+            command = f"{git} push {tail}".strip()
+            assert _claude_decision(claude, command) == expected, command
+
+
+def test_claude_curl_commands(env):
+    claude = render("claude", env[0])
+    url = "https://example.com/api"
+    for args in ("-X POST", "-XPUT", "-d a=b", "-sd a=b", "-sSd a=b", "--data-raw a=b", "--json {}", "-F a=b", "-sF a=b", "-T f",
+                 "-sT f", "--upload-file f", "-K cfg", "-sK cfg"):
+        assert _claude_decision(claude, f"curl {args} {url}") == "ask", args
+    for args in ("", "-s", "-sS", "-fsSL", "-sL -o out.txt", "-I"):
+        assert _claude_decision(claude, f"curl {args} {url}") == "none", args
+
+
+@pytest.mark.parametrize("own", [{"drop": {"ask": ["git psuh"]}}, {"add": {"asks": ["git push"]}},
+                                 {"drop": {"deny": ["git push --force"]}}, {"add": {"allow": ["git push"]}}])
+def test_claude_own_lists_reject_typos_and_loosening(env, own):
+    raw = copy.deepcopy(env[0].raw)
+    raw["native"]["claude"] = own
+    with pytest.raises(ValueError, match="native.claude"):
+        render("claude", Policy.from_dict(raw))

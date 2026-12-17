@@ -2,8 +2,8 @@
 
 ## Items the user must clear
 
-Put every item that needs the user's go-ahead into **one** clickable question right after the
-results. Each gets the recommended option (Jev's pick), the evidence, and a "not yet" choice. Don't
+Put the items that need the user's go-ahead into **one** question dialog (`AskUserQuestion`; Cursor: `AskQuestion`)
+right after the results, up to four questions, one action per question. Each gets the recommended option (Jev's pick), the evidence, and a "not yet" choice. Don't
 ask again in prose.
 
 ## Re-check before running
@@ -13,7 +13,10 @@ fetch, the target unchanged, containers in the expected state, nobody using the 
 differs, stop, restore what you touched and report.
 
 Before stopping shared resources (containers, databases, folders), ask the other local sessions with
-`ListAgents` and `SendMessage` and wait for each one's "safe".
+`ListAgents` and `SendMessage` and wait for each one's "safe". For a folder rename or move, also ask whether the session's own
+working directory, or a shell it started, is inside the folder: Windows refuses the rename while any process
+sits there, and a process scan of command lines can't see a working directory. Sessions that don't "use" a
+folder can still block it.
 
 ## Jev picks a write that still needs the user
 

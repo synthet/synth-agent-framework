@@ -29,7 +29,7 @@ commands through lifecycle hooks to a semantic reviewer.
 | **Default Approval Mode** | `"defaultMode": "auto"` | `approval_policy = "on-request"`<br>`approvals_reviewer = "auto_review"` | `"approvalMode": "auto-review"` | `"agentMode": "auto"` | `permission_mode = "auto"`<br>`yolo = false` |
 | **Sandbox Mechanism** | Native OS / WSL boundary | `sandbox_mode = "workspace-write"` | Optional CLI sandbox (disabled on Win) | `enableTerminalSandbox: true`<br>`allowNonWorkspaceAccess: false` | None (host execution) |
 | **Rule Syntax** | `Bash(git diff:*)`<br>`PowerShell(rg:*)`<br>`Read(**/.env)` | `prefix_rule(pattern=["git", "push"], decision="prompt")` | CLI: `Shell(git status)`<br>IDE: prefix tokens in `yoloCommandAllowlist` | `command(git status:*)`<br>`read_file(C:\path)`<br>`mcp(server/tool)` | `Bash(git status *)`<br>`Read(~/.ssh/**)` |
-| **Hook Intercept Event** | `PermissionRequest` (`Bash\|PowerShell`)<br>`PreToolUse` (advisory) | `PermissionRequest` | `beforeShellExecution`<br>`beforeMCPExecution` | `PreToolUse` (`run_command\|ask_permission`) | `PreToolUse` |
+| **Hook Intercept Event** | `PermissionRequest` (`Bash\|PowerShell`)<br>`PreToolUse` (advisory) | `PermissionRequest` | `beforeShellExecution` | `PreToolUse` (`run_command\|ask_permission`) | `PreToolUse` |
 | **Can Hook Auto-Approve?** | **Yes** (`decision.behavior = "allow"`) | **Yes** (`decision.behavior = "allow"`) | **Yes** (`permission = "allow"`) *(CLI only)* | **Yes** (`decision = "allow"`) | **No** (Wire only supports `deny`/`ask`/`defer`) |
 | **Fail-Closed Fallback** | `{}` (Native auto/dialog prompt) | `{}` (Native reviewer/dialog prompt) | `{"permission": "ask"}` (`failClosed: true`) | `{"decision": "ask"}` / `"force_ask"` | `{"decision": "ask"}` |
 

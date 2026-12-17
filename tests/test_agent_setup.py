@@ -582,6 +582,21 @@ def test_plugin_skill_skips_the_claude_tree_and_prunes_its_old_copy(tmp_path):
     assert (user / '.agents/skills/demo/SKILL.md').is_file()
 
 
+def test_library_marks_skills_the_task_plugin_ships():
+    # The task plugin ships agent-flow as task:agent-flow; a flat copy in ~/.claude/skills would list it twice.
+    library = json.loads((Path(__file__).resolve().parents[1] / '.agent/setup/library.json').read_text(encoding='utf-8'))
+    entry = next(e for e in library['skills'] if e['id'] == 'agent-flow')
+    assert entry.get('plugin') == 'task'
+
+
+def test_reviewed_adoptions_name_library_skills_once():
+    library = json.loads((Path(__file__).resolve().parents[1] / '.agent/setup/library.json').read_text(encoding='utf-8'))
+    ids = {e['id'] for e in library['skills']}
+    pairs = [(e['relative'], e['sha256']) for e in library['reviewed_global_adoptions'] + library['reviewed_resource_adoptions']]
+    assert len(pairs) == len(set(pairs))
+    assert all(e['skill'] in ids for e in library['reviewed_global_adoptions'])
+
+
 def test_retired_tombstone_prunes_the_old_name(tmp_path):
     # A renamed skill keeps its old id as a non-global entry, so installs remove the old copy.
     framework, projects, user, state, repo = _tier_workspace(tmp_path)

@@ -77,7 +77,8 @@ never a growing "lessons learned" log inside `SKILL.md`.
 
 ## Step 5 — Propose before writing
 
-Show the table, then wait:
+Show the table, then ask which rows to write in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), multi-select, one
+option per row:
 
 | Lesson | Evidence | Route | Proposed change |
 |--------|----------|-------|-----------------|

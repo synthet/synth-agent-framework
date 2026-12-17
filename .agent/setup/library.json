@@ -7,126 +7,144 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "flow"
+      "plugin": "flow",
+      "family": "flow"
     },
     {
       "id": "agent-memory",
       "source": ".claude/skills/agent-memory",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "agent-runtime-handoff",
       "source": ".claude/skills/agent-runtime-handoff",
       "pack": "agent-tools",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "agent-ops"
     },
     {
       "id": "agent-setup",
       "source": ".claude/skills/agent-setup",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "agent-ops"
     },
     {
       "id": "architecture-decisions",
       "source": ".claude/skills/architecture-decisions",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "archive-session-transcripts",
       "source": ".claude/skills/archive-session-transcripts",
       "pack": "knowledge",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "knowledge"
     },
     {
       "id": "autonomous-run-contract",
       "source": ".claude/skills/autonomous-run-contract",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "backlog-queue",
       "source": ".claude/skills/backlog-queue",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "cli-tools-overview",
       "source": ".claude/skills/cli-tools-overview",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "codebase-size-audit",
       "source": ".claude/skills/codebase-size-audit",
       "pack": "maintenance",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "maintenance"
     },
     {
       "id": "commit-and-push",
       "source": ".claude/skills/commit-and-push",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "git"
     },
     {
       "id": "fast-forward",
       "source": ".claude/skills/fast-forward",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "git"
     },
     {
       "id": "commit-conventions",
       "source": ".claude/skills/commit-conventions",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "git"
     },
     {
       "id": "container-operations",
       "source": ".claude/skills/container-operations",
       "pack": "containers",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "containers"
     },
     {
       "id": "critical-commit-audit",
       "source": ".claude/skills/critical-commit-audit",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "data-config-tools",
       "source": ".claude/skills/data-config-tools",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "database-backups",
       "source": ".claude/skills/database-backups",
       "pack": "database",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "database"
     },
     {
       "id": "database-migrations",
       "source": ".claude/skills/database-migrations",
       "pack": "database",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "database"
     },
     {
       "id": "electron-development",
@@ -137,35 +155,40 @@
         "image-scoring",
         "image-scoring-gallery",
         "video-gallery"
-      ]
+      ],
+      "family": "electron"
     },
     {
       "id": "eval",
       "source": ".claude/skills/eval",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "export-chat",
       "source": ".claude/skills/export-chat",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "agent-ops"
     },
     {
       "id": "feature-flag-lifecycle",
       "source": ".claude/skills/feature-flag-lifecycle",
       "pack": "rollout",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "rollout"
     },
     {
       "id": "git-and-diff-workflows",
       "source": ".claude/skills/git-and-diff-workflows",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "gradio-development",
@@ -175,98 +198,121 @@
       "projects": [
         "image-scoring-model",
         "image-scoring-pipeline"
-      ]
+      ],
+      "family": "gradio"
     },
     {
       "id": "graphify-knowledge-graph",
       "source": ".claude/skills/graphify-knowledge-graph",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "hook-loopback-safety",
       "source": ".claude/skills/hook-loopback-safety",
       "pack": "agent-tools",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "agent-ops"
     },
     {
       "id": "install-checklist",
       "source": ".claude/skills/install-checklist",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "jev-mcp",
       "source": ".claude/skills/jev-mcp",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "external": {
+        "repo": "jev-mcp",
+        "source": "plugin/skills/jev-mcp"
+      }
     },
     {
       "id": "judge-panel",
       "source": ".claude/skills/judge-panel",
       "pack": "vision-evaluation",
       "global": true,
-      "projects": []
+      "projects": [],
+      "external": {
+        "repo": "synthet-agent-swarm",
+        "source": "plugin/skills/judge-panel"
+      }
     },
     {
       "id": "karpathy-guidelines",
       "source": ".claude/skills/karpathy-guidelines",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "lesson-to-skill",
       "source": ".claude/skills/lesson-to-skill",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "lint-format-security",
       "source": ".claude/skills/lint-format-security",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "llm-wiki",
       "source": ".claude/skills/llm-wiki",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "external": {
+        "repo": "synthet-llm-wiki",
+        "source": "plugin/skills/llm-wiki"
+      }
     },
     {
       "id": "logging-and-error-reporting",
       "source": ".claude/skills/logging-and-error-reporting",
       "pack": "observability",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "observability"
     },
     {
       "id": "mcp-code-intelligence",
       "source": ".claude/skills/mcp-code-intelligence",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "mcp-server-design",
       "source": ".claude/skills/mcp-server-design",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "release-bump",
       "source": ".claude/skills/release-bump",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "git"
     },
     {
       "id": "rust-testing",
@@ -276,84 +322,99 @@
       "projects": [
         "warp",
         "zed"
-      ]
+      ],
+      "family": "rust"
     },
     {
       "id": "safe-command-patterns",
       "source": ".claude/skills/safe-command-patterns",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "search-and-navigation",
       "source": ".claude/skills/search-and-navigation",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "search-tool-selection",
       "source": ".claude/skills/search-tool-selection",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "security-review",
       "source": ".claude/skills/security-review",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "skill-authoring",
       "source": ".claude/skills/skill-authoring",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "structural-code-search",
       "source": ".claude/skills/structural-code-search",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "subagent-review",
       "source": ".claude/skills/subagent-review",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "external": {
+        "repo": "synthet-agent-swarm",
+        "source": "plugin/skills/subagent-review"
+      }
     },
     {
       "id": "systematic-debugging",
       "source": ".claude/skills/systematic-debugging",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "task-env-package-tools",
       "source": ".claude/skills/task-env-package-tools",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "test-driven-development",
       "source": ".claude/skills/test-driven-development",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "threat-modeling-agentic-tools",
       "source": ".claude/skills/threat-modeling-agentic-tools",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "typescript-monorepo-quality",
@@ -368,7 +429,8 @@
         "image-scoring-ui",
         "mcp-kanban",
         "video-gallery"
-      ]
+      ],
+      "family": "typescript"
     },
     {
       "id": "unity-testing",
@@ -377,63 +439,72 @@
       "global": false,
       "projects": [
         "project-twelve"
-      ]
+      ],
+      "family": "unity"
     },
     {
       "id": "validate-implementation",
       "source": ".claude/skills/validate-implementation",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "verification-before-completion",
       "source": ".claude/skills/verification-before-completion",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "windows-agent-tooling",
       "source": ".claude/skills/windows-agent-tooling",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "windows-keep-awake",
       "source": ".claude/skills/windows-keep-awake",
       "pack": "windows",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "windows"
     },
     {
       "id": "wsl2-agent-tooling",
       "source": ".claude/skills/wsl2-agent-tooling",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "consume",
       "source": ".claude/skills/consume",
       "pack": "knowledge",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "knowledge"
     },
     {
       "id": "threejs-frame-conventions",
       "source": ".claude/skills/threejs-frame-conventions",
       "pack": "threejs",
       "global": false,
-      "projects": []
+      "projects": [],
+      "family": "threejs"
     },
     {
       "id": "accidental-data-loss-prevention",
       "source": ".claude/skills/accidental-data-loss-prevention",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "agent-ops"
     },
     {
       "id": "flow-status",
@@ -441,7 +512,8 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "flow"
+      "plugin": "flow",
+      "family": "flow"
     },
     {
       "id": "flow-next",
@@ -449,7 +521,8 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "flow"
+      "plugin": "flow",
+      "family": "flow"
     },
     {
       "id": "flow-plan",
@@ -457,14 +530,16 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "flow"
+      "plugin": "flow",
+      "family": "flow"
     },
     {
       "id": "housekeeping",
       "source": ".claude/skills/housekeeping",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "agent-ops"
     },
     {
       "id": "flow-loop",
@@ -472,21 +547,24 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "flow"
+      "plugin": "flow",
+      "family": "flow"
     },
     {
       "id": "managing-python-dependencies",
       "source": ".claude/skills/managing-python-dependencies",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "centralized-permissions",
       "source": ".claude/skills/centralized-permissions",
       "pack": "agent-tools",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "agent-ops"
     },
     {
       "id": "flow-go",
@@ -494,7 +572,8 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "flow"
+      "plugin": "flow",
+      "family": "flow"
     },
     {
       "id": "flow-check",
@@ -502,21 +581,24 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "flow"
+      "plugin": "flow",
+      "family": "flow"
     },
     {
       "id": "ship-pr",
       "source": ".claude/skills/ship-pr",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "git"
     },
     {
       "id": "merge-pr",
       "source": ".claude/skills/merge-pr",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "git"
     },
     {
       "id": "flow-fix",
@@ -524,7 +606,8 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "flow"
+      "plugin": "flow",
+      "family": "flow"
     },
     {
       "id": "flow-retro",
@@ -532,112 +615,178 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "flow"
+      "plugin": "flow",
+      "family": "flow"
+    },
+    {
+      "id": "flow-explain",
+      "source": ".claude/skills/flow-explain",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "flow",
+      "family": "flow"
+    },
+    {
+      "id": "flow-recap",
+      "source": ".claude/skills/flow-recap",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "flow",
+      "family": "flow"
+    },
+    {
+      "id": "flow-tracks",
+      "source": ".claude/skills/flow-tracks",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "flow",
+      "family": "flow"
+    },
+    {
+      "id": "flow-until",
+      "source": ".claude/skills/flow-until",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "flow",
+      "family": "flow"
     },
     {
       "id": "build",
       "source": ".claude/skills/build",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "deploy",
       "source": ".claude/skills/deploy",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "remote-build",
       "source": ".claude/skills/remote-build",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "dev-tools"
     },
     {
       "id": "bg-status",
       "source": ".claude/skills/bg-status",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "agent-ops"
     },
     {
       "id": "cross-pc-sync",
       "source": ".claude/skills/cross-pc-sync",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "cross-pc"
     },
     {
       "id": "cross-pc-message",
       "source": ".claude/skills/cross-pc-message",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "external": {
+        "repo": "synthet-agent-mailbox",
+        "source": "plugin/skills/cross-pc-message"
+      }
     },
     {
       "id": "mail-dispatch",
       "source": ".claude/skills/mail-dispatch",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "external": {
+        "repo": "synthet-agent-mailbox",
+        "source": "plugin/skills/mail-dispatch"
+      }
     },
     {
       "id": "cross-pc-ssh",
       "source": ".claude/skills/cross-pc-ssh",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "cross-pc"
     },
     {
       "id": "cross-pc-coordination",
       "source": ".claude/skills/cross-pc-coordination",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "cross-pc"
+    },
+    {
+      "id": "cross-pc-handoff",
+      "source": ".claude/skills/cross-pc-handoff",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "family": "cross-pc"
     },
     {
       "id": "repo-inventory",
       "source": ".claude/skills/repo-inventory",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "cross-pc"
     },
     {
       "id": "elaborate-spec",
       "source": ".claude/skills/elaborate-spec",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "sdlc"
     },
     {
       "id": "decide",
       "source": ".claude/skills/decide",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "decide"
     },
     {
       "id": "decide-classify",
       "source": ".claude/skills/decide-classify",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "decide"
     },
     {
       "id": "decide-investigate",
       "source": ".claude/skills/decide-investigate",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "decide"
     },
     {
       "id": "decide-review",
       "source": ".claude/skills/decide-review",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "decide"
     },
     {
       "id": "use-jev",
@@ -660,7 +809,12 @@
       "source": ".claude/skills/agent-flow",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "plugin": "task",
+      "external": {
+        "repo": "synthet-agent-flow",
+        "source": "plugin/skills/agent-flow"
+      }
     },
     {
       "id": "task-complete",
@@ -668,7 +822,11 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "task"
+      "plugin": "task",
+      "external": {
+        "repo": "synthet-agent-flow",
+        "source": "plugin/skills/complete"
+      }
     },
     {
       "id": "task-land",
@@ -676,7 +834,11 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "task"
+      "plugin": "task",
+      "external": {
+        "repo": "synthet-agent-flow",
+        "source": "plugin/skills/land"
+      }
     },
     {
       "id": "task-loop",
@@ -684,7 +846,11 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "task"
+      "plugin": "task",
+      "external": {
+        "repo": "synthet-agent-flow",
+        "source": "plugin/skills/loop"
+      }
     },
     {
       "id": "task-next",
@@ -692,7 +858,11 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "task"
+      "plugin": "task",
+      "external": {
+        "repo": "synthet-agent-flow",
+        "source": "plugin/skills/next"
+      }
     },
     {
       "id": "task-plan",
@@ -700,7 +870,11 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "task"
+      "plugin": "task",
+      "external": {
+        "repo": "synthet-agent-flow",
+        "source": "plugin/skills/plan"
+      }
     },
     {
       "id": "task-review",
@@ -708,7 +882,11 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "task"
+      "plugin": "task",
+      "external": {
+        "repo": "synthet-agent-flow",
+        "source": "plugin/skills/review"
+      }
     },
     {
       "id": "task-status",
@@ -716,7 +894,11 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "task"
+      "plugin": "task",
+      "external": {
+        "repo": "synthet-agent-flow",
+        "source": "plugin/skills/status"
+      }
     },
     {
       "id": "task-work",
@@ -724,7 +906,11 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "task"
+      "plugin": "task",
+      "external": {
+        "repo": "synthet-agent-flow",
+        "source": "plugin/skills/work"
+      }
     },
     {
       "id": "task-triage",
@@ -732,7 +918,11 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "task"
+      "plugin": "task",
+      "external": {
+        "repo": "synthet-agent-flow",
+        "source": "plugin/skills/triage"
+      }
     },
     {
       "id": "task-request-review",
@@ -740,14 +930,19 @@
       "pack": "global",
       "global": true,
       "projects": [],
-      "plugin": "task"
+      "plugin": "task",
+      "external": {
+        "repo": "synthet-agent-flow",
+        "source": "plugin/skills/request-review"
+      }
     },
     {
       "id": "synthet-repos",
       "source": ".claude/skills/synthet-repos",
       "pack": "global",
       "global": true,
-      "projects": []
+      "projects": [],
+      "family": "agent-ops"
     },
     {
       "id": "resume-task",
@@ -836,6 +1031,22 @@
       "global": false,
       "projects": [],
       "retired_for": "task-work"
+    },
+    {
+      "id": "app-icons",
+      "source": ".claude/skills/app-icons",
+      "pack": "global",
+      "global": false,
+      "projects": [],
+      "family": "dev-tools"
+    },
+    {
+      "id": "session-messages",
+      "source": ".claude/skills/session-messages",
+      "pack": "global",
+      "global": false,
+      "projects": [],
+      "family": "agent-ops"
     }
   ],
   "reviewed_project_adoptions": [
@@ -1291,6 +1502,151 @@
       "relative": ".agents/skills/ship-pr/SKILL.md",
       "sha256": "011c54ad09e3c5abaa449edbfa552a9428f62a5c338fc81fe04ade196bc2792b",
       "skill": "ship-pr"
+    },
+    {
+      "relative": ".agents/skills/agent-flow/SKILL.md",
+      "sha256": "4ed523bc154428050e0570325724055a0e3207f5075335c53ec3df462195a42c",
+      "skill": "agent-flow"
+    },
+    {
+      "relative": ".agents/skills/deploy/SKILL.md",
+      "sha256": "f43e36cc3bb356086428d393669720fb4df4d5d79ae3660ac990b4baf228a6ed",
+      "skill": "deploy"
+    },
+    {
+      "relative": ".agents/skills/flow-loop/SKILL.md",
+      "sha256": "d1cc0878c2c672857f45964fc0111421e75af618e207d0b8f490e12bcf11dcf1",
+      "skill": "flow-loop"
+    },
+    {
+      "relative": ".agents/skills/flow-plan/SKILL.md",
+      "sha256": "ec72f187b96a6c34acaeba9fe26df0cd1e25cbb0eda8fe45197c86c730825b43",
+      "skill": "flow-plan"
+    },
+    {
+      "relative": ".agents/skills/flow-status/SKILL.md",
+      "sha256": "6f85921ce4d059850ce03e61760fdd32215c6a3f4a7818e21954d7428fcbc41b",
+      "skill": "flow-status"
+    },
+    {
+      "relative": ".agents/skills/remote-build/SKILL.md",
+      "sha256": "c8efe10eaaaaf526afc017e1fdf57d5ec5be055313ca0a289b24b5d3e2ffc2dd",
+      "skill": "remote-build"
+    },
+    {
+      "relative": ".agents/skills/repo-inventory/SKILL.md",
+      "sha256": "81b5359fcb4747a5c461076cdb62bbd34c69df5ace2d90c1abd5129be0479c50",
+      "skill": "repo-inventory"
+    },
+    {
+      "relative": ".agents/skills/synthet-repos/SKILL.md",
+      "sha256": "c02a931c23025e3bbb8ca9918aa401618b5a85e620b6ddf1a1e471b86a9241d5",
+      "skill": "synthet-repos"
+    },
+    {
+      "relative": ".claude/skills/centralized-permissions/SKILL.md",
+      "sha256": "9592e9611479c65c746ff2953f3d38a267ae838cad4f40b3d330853df99528c8",
+      "skill": "centralized-permissions"
+    },
+    {
+      "relative": ".claude/skills/deploy/SKILL.md",
+      "sha256": "f43e36cc3bb356086428d393669720fb4df4d5d79ae3660ac990b4baf228a6ed",
+      "skill": "deploy"
+    },
+    {
+      "relative": ".claude/skills/remote-build/SKILL.md",
+      "sha256": "c8efe10eaaaaf526afc017e1fdf57d5ec5be055313ca0a289b24b5d3e2ffc2dd",
+      "skill": "remote-build"
+    },
+    {
+      "relative": ".claude/skills/repo-inventory/SKILL.md",
+      "sha256": "81b5359fcb4747a5c461076cdb62bbd34c69df5ace2d90c1abd5129be0479c50",
+      "skill": "repo-inventory"
+    },
+    {
+      "relative": ".claude/skills/synthet-repos/SKILL.md",
+      "sha256": "c02a931c23025e3bbb8ca9918aa401618b5a85e620b6ddf1a1e471b86a9241d5",
+      "skill": "synthet-repos"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/agent-flow/SKILL.md",
+      "sha256": "4ed523bc154428050e0570325724055a0e3207f5075335c53ec3df462195a42c",
+      "skill": "agent-flow"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/deploy/SKILL.md",
+      "sha256": "f43e36cc3bb356086428d393669720fb4df4d5d79ae3660ac990b4baf228a6ed",
+      "skill": "deploy"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/flow-loop/SKILL.md",
+      "sha256": "d1cc0878c2c672857f45964fc0111421e75af618e207d0b8f490e12bcf11dcf1",
+      "skill": "flow-loop"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/flow-plan/SKILL.md",
+      "sha256": "ec72f187b96a6c34acaeba9fe26df0cd1e25cbb0eda8fe45197c86c730825b43",
+      "skill": "flow-plan"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/flow-status/SKILL.md",
+      "sha256": "6f85921ce4d059850ce03e61760fdd32215c6a3f4a7818e21954d7428fcbc41b",
+      "skill": "flow-status"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/remote-build/SKILL.md",
+      "sha256": "c8efe10eaaaaf526afc017e1fdf57d5ec5be055313ca0a289b24b5d3e2ffc2dd",
+      "skill": "remote-build"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/repo-inventory/SKILL.md",
+      "sha256": "81b5359fcb4747a5c461076cdb62bbd34c69df5ace2d90c1abd5129be0479c50",
+      "skill": "repo-inventory"
+    },
+    {
+      "relative": ".gemini/config/skills/agent-flow/SKILL.md",
+      "sha256": "4ed523bc154428050e0570325724055a0e3207f5075335c53ec3df462195a42c",
+      "skill": "agent-flow"
+    },
+    {
+      "relative": ".gemini/config/skills/deploy/SKILL.md",
+      "sha256": "f43e36cc3bb356086428d393669720fb4df4d5d79ae3660ac990b4baf228a6ed",
+      "skill": "deploy"
+    },
+    {
+      "relative": ".gemini/config/skills/flow-loop/SKILL.md",
+      "sha256": "d1cc0878c2c672857f45964fc0111421e75af618e207d0b8f490e12bcf11dcf1",
+      "skill": "flow-loop"
+    },
+    {
+      "relative": ".gemini/config/skills/flow-plan/SKILL.md",
+      "sha256": "ec72f187b96a6c34acaeba9fe26df0cd1e25cbb0eda8fe45197c86c730825b43",
+      "skill": "flow-plan"
+    },
+    {
+      "relative": ".gemini/config/skills/flow-status/SKILL.md",
+      "sha256": "6f85921ce4d059850ce03e61760fdd32215c6a3f4a7818e21954d7428fcbc41b",
+      "skill": "flow-status"
+    },
+    {
+      "relative": ".gemini/config/skills/hook-loopback-safety/SKILL.md",
+      "sha256": "0504db543e7d31b134b2353afdb61d9504fb6314c9fa82df4385769005b21e47",
+      "skill": "hook-loopback-safety"
+    },
+    {
+      "relative": ".gemini/config/skills/remote-build/SKILL.md",
+      "sha256": "c8efe10eaaaaf526afc017e1fdf57d5ec5be055313ca0a289b24b5d3e2ffc2dd",
+      "skill": "remote-build"
+    },
+    {
+      "relative": ".gemini/config/skills/repo-inventory/SKILL.md",
+      "sha256": "81b5359fcb4747a5c461076cdb62bbd34c69df5ace2d90c1abd5129be0479c50",
+      "skill": "repo-inventory"
+    },
+    {
+      "relative": ".claude/skills/agent-flow/SKILL.md",
+      "sha256": "4ed523bc154428050e0570325724055a0e3207f5075335c53ec3df462195a42c",
+      "skill": "agent-flow"
     }
   ],
   "reviewed_resource_adoptions": [
@@ -1393,6 +1749,76 @@
       "relative": ".gemini/antigravity-cli/skills/archive-session-transcripts/references/export-formats.md",
       "sha256": "886eead135378dffb005d07dec12e80307ce68c28e4bbbee4182bef082c96d90",
       "reason": "User copy superseded by the library; reviewed 2026-11-03."
+    },
+    {
+      "relative": ".agents/skills/repo-inventory/evals/evals.json",
+      "sha256": "670d0d25d8e031198cd32ac93c00bc934da545c4c919b096f514908ea683c057",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".agents/skills/repo-inventory/scripts/repo_inventory.py",
+      "sha256": "21f5d8cbd557b54616fd17fa8fe7ddcd889fccab9356683420c1b53e86bd53e7",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".agents/skills/repo-inventory/scripts/test_repo_inventory.py",
+      "sha256": "8380e69b1dda80f69838741512dcf3dcc3e971ff03cf6c9d34cc77f9f47dd8b2",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".agents/skills/subagent-review/references/mcp-tools.md",
+      "sha256": "afb9a6037c04230273442a45fffeaab4b224d3541535fa4e0b29627ba306522a",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".claude/skills/repo-inventory/evals/evals.json",
+      "sha256": "670d0d25d8e031198cd32ac93c00bc934da545c4c919b096f514908ea683c057",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".claude/skills/repo-inventory/scripts/repo_inventory.py",
+      "sha256": "21f5d8cbd557b54616fd17fa8fe7ddcd889fccab9356683420c1b53e86bd53e7",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".claude/skills/repo-inventory/scripts/test_repo_inventory.py",
+      "sha256": "8380e69b1dda80f69838741512dcf3dcc3e971ff03cf6c9d34cc77f9f47dd8b2",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".claude/skills/subagent-review/references/mcp-tools.md",
+      "sha256": "afb9a6037c04230273442a45fffeaab4b224d3541535fa4e0b29627ba306522a",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/repo-inventory/evals/evals.json",
+      "sha256": "670d0d25d8e031198cd32ac93c00bc934da545c4c919b096f514908ea683c057",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/repo-inventory/scripts/repo_inventory.py",
+      "sha256": "21f5d8cbd557b54616fd17fa8fe7ddcd889fccab9356683420c1b53e86bd53e7",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/antigravity-cli/skills/repo-inventory/scripts/test_repo_inventory.py",
+      "sha256": "8380e69b1dda80f69838741512dcf3dcc3e971ff03cf6c9d34cc77f9f47dd8b2",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/config/skills/repo-inventory/evals/evals.json",
+      "sha256": "670d0d25d8e031198cd32ac93c00bc934da545c4c919b096f514908ea683c057",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/config/skills/repo-inventory/scripts/repo_inventory.py",
+      "sha256": "21f5d8cbd557b54616fd17fa8fe7ddcd889fccab9356683420c1b53e86bd53e7",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
+    },
+    {
+      "relative": ".gemini/config/skills/repo-inventory/scripts/test_repo_inventory.py",
+      "sha256": "8380e69b1dda80f69838741512dcf3dcc3e971ff03cf6c9d34cc77f9f47dd8b2",
+      "reason": "Reviewed stale copy of an earlier framework version; replace with the current library file"
     }
   ],
   "project_sync_contracts": {

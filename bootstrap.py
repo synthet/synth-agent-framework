@@ -60,6 +60,14 @@ EXCLUDE = {
     "node_modules",
     "README.md",        # framework README; replaced with a minimal project README
     "CHANGELOG.md",     # framework history; replaced with a fresh skeleton
+    # The framework's own plugins and marketplace manifests. A seeded project must not publish
+    # a marketplace under the framework's name or re-ship its plugins (docs/skill-ownership.md).
+    ".claude-plugin",
+    ".cursor-plugin",
+    ".claude/.claude-plugin",
+    ".cursor/.cursor-plugin",
+    "plugins",
+    "scripts/build_plugin_manifests.py",  # regenerates those manifests; framework-only
 }
 EXCLUDE_DIR_NAMES = {"__pycache__", ".agent-runs"}
 # Local/private files documented in .gitignore that must never be seeded,
@@ -237,7 +245,8 @@ def _is_excluded_source_path(rel: Path) -> bool:
     parts = set(rel.parts)
     if parts & EXCLUDE_DIR_NAMES:
         return True
-    if rel.parts and rel.parts[0] in EXCLUDE or str(rel) in EXCLUDE:
+    posix = rel.as_posix()
+    if rel.parts and rel.parts[0] in EXCLUDE or any(posix == e or posix.startswith(e + "/") for e in EXCLUDE):
         return True
     if _is_private_source_path(rel):
         return True

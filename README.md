@@ -72,15 +72,15 @@ python scripts/sync_assistant_trees.py --check  # CI: fail if out of sync
 python scripts/build_plugin_manifests.py        # refresh plugin manifests after a version bump
 ```
 
-## Install the agent-workflow plugin
+## Install the plugins
 
-The manifests point at the trees above. They do not copy skills into a third directory.
-
-Claude Code, from a clone of this repo:
+Claude Code gets one plugin per skill family (`flow`, `sdlc`, `git`, `dev-tools`, `agent-ops`, `decide`,
+`cross-pc`, `knowledge`, and one per specialist pack). `sync_assistant_trees.py` generates them under
+`plugins/<family>` from `.agent/setup/library.json`; skills show as `/<family>:<name>`. From a clone of this repo:
 
 ```bash
 claude plugin marketplace add ./ --scope user
-claude plugin install agent-workflow@synthet-code-framework --scope user
+claude plugin install sdlc@synthet-code-framework --scope user   # likewise flow, git, decide, ...
 ```
 
 Cursor uses `.cursor-plugin/marketplace.json`. Add this repository as a local marketplace and install `agent-workflow`. That install includes the Cursor rules. Claude Code has no plugin rules component; the rules in `.claude/rules` apply when this repo is the open project.
