@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `flow-retro` also lists conflicts (both sides cited) and ambiguities (each reading named), and proposes a resolution
+  for every open item before it asks once what to file. The retro note gains a conflicts section and a resolution
+  column. flow 0.6.3.
 - Permission policy: `native.claude` gives Claude Code its own `ask`, `deny` and `deny_read` entries on top of the shared
   lists, so narrow push and `curl` prompts, `git -C` rules and `//**/` secret paths survive `manage_permissions apply`.
   Rules for the other harnesses are unchanged. Claude Code no longer asks before `gh pr create`.

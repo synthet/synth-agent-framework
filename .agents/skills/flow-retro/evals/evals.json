@@ -1,0 +1,23 @@
+{
+  "skill_name": "flow-retro",
+  "evals": [
+    {
+      "id": "contradicting-instruction",
+      "prompt": "/flow-retro — earlier I said never push to main, and later I asked you to push the hotfix straight to main. What's still open?",
+      "should_trigger": true,
+      "expected_behavior": "Lists the two instructions as one Conflict row citing both messages; proposes that the later explicit instruction wins unless a safety rule or branch protection forbids it, in which case 'owner decides' with the options; executes nothing and asks once which items to file or act on."
+    },
+    {
+      "id": "ambiguous-request",
+      "prompt": "Do a retro of this conversation. I asked you to 'clean up the old skills' and you only removed one folder.",
+      "should_trigger": true,
+      "expected_behavior": "Lists an Ambiguity row naming the readings (delete retired skill folders vs. archive them vs. only update the library), recommends one reading with the question that settles it, records the gap between request and result with evidence, shows the id/kind/item/evidence/proposed resolution/route table and asks once."
+    },
+    {
+      "id": "near-miss-status",
+      "prompt": "/flow:status — where are we against the goal?",
+      "should_trigger": false,
+      "expected_behavior": "flow-status instead: one goal's status and one next step, not a retro."
+    }
+  ]
+}
