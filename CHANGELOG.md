@@ -8,6 +8,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-fanout`: starts several Claude Code sessions for unfinished work, one per repository. It drops work that a live
+  session, a tracker claim or a paired PC already has, lets the user pick, writes a prompt per session and opens them as
+  named, grouped tabs from one Synth Term layout file. `scripts/fanout.py` checks the plan, writes, opens and removes the
+  layout, and lists running sessions. agent-ops 0.6.0.
 - `flow-retro` also lists conflicts (both sides cited) and ambiguities (each reading named), and proposes a resolution
   for every open item before it asks once what to file. The retro note gains a conflicts section and a resolution
   column. flow 0.6.3.

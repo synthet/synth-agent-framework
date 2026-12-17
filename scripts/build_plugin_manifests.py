@@ -38,7 +38,7 @@ FAMILY_DESCRIPTIONS = {
     "implementation, architecture, testing, security and verification.",
     "git": "Commits, branches, pull requests, merges and releases.",
     "dev-tools": "Build, deployment, search, toolchains, MCP development and repo checks.",
-    "agent-ops": "Agent setup, memory, permissions, housekeeping, session messages and runtime handoff.",
+    "agent-ops": "Agent setup, memory, permissions, housekeeping, session messages, session fan-out and runtime handoff.",
     "decide": "Settle open decisions with deterministic checks, sub-agent investigation and Jev: "
     "resolve, classify, investigate, review.",
     "cross-pc": "Coordinate, sync and inspect work across paired PCs.",
