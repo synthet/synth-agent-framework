@@ -47,10 +47,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
-- `/mine` compares candidates with the current default branch instead of the checkout, and names the search behind every
-  "not found". sdlc 0.5.5.
-- `flow-loop` shows the whole diff in the chat, or links it, before a push when the user asked to see it first. A
-  summary, a file list or a command to run no longer counts. flow 0.6.1.
+- `flow-loop` shows the whole diff in the chat, in parts when it's long, and waits for a yes before a push when the
+  user asked to see it first. A summary, a file list or a command to run no longer counts. flow 0.6.2.
 - Skills that stop for the user ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) and then run
   the step themselves. The changed skills no longer hand over a command or ask for a typed "merge", except
   `remote-build` for an install that would end its own session. Waits for CI and jobs use a
@@ -61,6 +59,8 @@ All notable changes to this framework are documented here. The format follows
 - Seeded `.claude/settings.json` denies force pushes, and reading or editing `.env`, `.env.*` (except
   `.env.example`) and `secrets.json`. `settings.write.example.json` has the same deny rules and lists the `gh pr`
   subcommands it allows, so it no longer approves `gh pr merge` or `gh pr close`.
+- `/mine` compares candidates with the current default branch instead of the checkout, and names the search behind every
+  "not found". sdlc 0.5.5.
 - `/audit-instructions` sorts hard rules into deny rule, hook, CI check or judgment. `/decompose` keeps parallel
   subtasks off the same files. `/pr-ready` reports decisions made and how to revert. `test-driven-development` adds
   differential and property tests. sdlc 0.5.3.
