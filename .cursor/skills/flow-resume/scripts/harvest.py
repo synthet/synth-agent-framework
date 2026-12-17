@@ -221,6 +221,7 @@ class Session:
     sid: str
     path: str
     project: str | None = None
+    recorded: str | None = None                              # project as the session recorded it, before repo_root()
     title: str | None = None
     started: datetime | None = None
     updated: datetime | None = None
@@ -1215,9 +1216,17 @@ def thread_state(s: Session, cands: list[dict]) -> str:
     return "looks-finished"
 
 
+def folder_missing(s: Session) -> bool:
+    """The session's recorded folder is gone, for example after the repository was renamed.
+    ``project`` alone can't tell: repo_root() turns a missing folder into the repository around it."""
+    if not s.project or not os.path.isabs(s.project):
+        return False
+    return not os.path.exists(s.recorded or s.project) or not os.path.isdir(s.project)
+
+
 def resume_cmd(s: Session) -> str | None:
     quote = (lambda value: "'" + value.replace("'", "''") + "'") if os.name == "nt" else shlex.quote
-    cd = (("Set-Location -LiteralPath " if os.name == "nt" else "cd ") + quote(s.project) + ("; " if os.name == "nt" else " && ")) if s.project and os.path.isabs(s.project) else ""
+    cd = (("Set-Location -LiteralPath " if os.name == "nt" else "cd ") + quote(s.project) + ("; " if os.name == "nt" else " && ")) if s.project and os.path.isabs(s.project) and not folder_missing(s) else ""
     if s.resume:  # recorded by export-chat; rebuild it so the id is quoted like every other command
         parts = s.resume.split()
         if len(parts) >= 2 and parts[0] in ("claude", "codex", "grok", "agy"):
@@ -1413,7 +1422,7 @@ def main():
     sessions[:] = list(merged.values())
 
     for s in sessions:
-        s.project = repo_root(s.project)
+        s.recorded, s.project = s.project, repo_root(s.project)
     if "md" in src:
         known = {s.project for s in sessions if s.project and os.path.isdir(s.project)} - {
             str(Path(x).expanduser().resolve()) for x in a.project}
@@ -1483,6 +1492,7 @@ def main():
                   "todos": [{"text": one_line(t, 200), "status": st} for t, st in s.todos],
                   "interrupted": s.interrupted, "note": s.note, "candidates": cands,
                   "state": thread_state(s, cands), "resume_cmd": resume_cmd(s),
+                  "project_missing": folder_missing(s),
                   "files_touched": s.files[-40:],
                   "recent_turns": [{"role": t.role, "ts": t.ts.isoformat() if t.ts else None,
                                     "text": one_line(t.text, 1200)} for t in s.turns[-a.turns:]]}
@@ -1501,6 +1511,8 @@ def main():
             if s.files:
                 shown = [os.path.relpath(f, proj) if os.path.isabs(proj) and f.startswith(proj) else f for f in s.files[-8:]]
                 md.append(f"- files touched ({len(s.files)}): " + ", ".join(shown))
+            if sj["project_missing"]:
+                md.append(f"- folder missing: `{s.recorded or s.project}` not found (moved, or its drive is not available); find where the project is now before resuming")
             if sj["resume_cmd"]:
                 md.append(f"- resume: `{sj['resume_cmd']}`")
             if s.note:
