@@ -37,8 +37,10 @@ Leave out, and say why:
 - **The user's own steps:** a merge, a login or a decision needs a question, not a session.
 
 To check a peer, list its running sessions with the `cross-pc-handoff` skill's `find_peer_session.py --peer <alias>`.
-Don't write your own PowerShell for `ssh`: its quoting works on one PC and breaks on another. Read the newest mail with
-`fetch_inbox`. The mail hook shows only a few messages per prompt, so a table a peer posted today can be missing there.
+Don't write your own PowerShell for `ssh`: its quoting works on one PC and breaks on another. For today's mail, read
+`unread` in `queue_status`, then call `fetch_inbox` with a `limit` above that number (500 at most). It returns unread
+messages oldest first, 50 by default, so with a backlog a table a peer posted today is cut off without a warning. The
+mail hook shows even fewer. Acknowledged messages aren't listed; read their thread with `get_thread`.
 
 ## 3. Propose, and let the user pick
 

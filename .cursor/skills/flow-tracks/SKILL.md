@@ -77,7 +77,7 @@ Then correct for what trackers get wrong:
   ticket wasn't closed. Report it as landed and needing closure, never as in progress.
 - **"lease expired"**, or untouched in this period: nobody is known to be working on it. Call it stalled.
 - **"blocked"**: the reason dates from when the ticket was blocked. Before you list it under "Waiting on you", read its
-  newest notes (`agent-flow show <id>`). If a later note records the user's decision, leave it out of that list and say
+  newest notes (`agent-flow show <id> -C <repository>`). If a later note records the user's decision, leave it out of that list and say
   what the ticket waits for now.
 - An epic's `done/total` counts tickets, not effort. Quote it as "12 of 30 tickets", not as a percentage.
 - A session shows what was attempted, not what was finished. Never report something as landed from a session alone;
@@ -107,7 +107,7 @@ Then correct for what trackers get wrong:
 - Aim for 300 words plus the table. Offer detail on one track instead of making the recap longer.
 - Describe things by what they are, with the id or link after. Don't paste ticket titles that only make
   sense to their author.
-- "Waiting on you" needs evidence: a `needs-human` label, a blocked reason that names a decision, or a PR with
+- "Waiting on you" needs evidence: a `needs-human` label, a blocked reason that names a decision with no later note that records it, or a PR with
   passing checks that is ready to merge. An open PR with failing checks is work in progress.
 - Name a session by its title and date when it adds something; don't list them all. `/flow-resume` reopens one.
 - If a source is listed as unread, say which part of the recap it leaves uncertain. Don't write "nothing

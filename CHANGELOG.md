@@ -24,7 +24,7 @@ All notable changes to this framework are documented here. The format follows
   than sdlc (`AGENT_FAMILIES`). agent-ops 0.7.0.
 - `flow-tracks` reads a blocked ticket's newest notes before it lists the ticket as waiting on the user, so a decision
   recorded after the block isn't asked for again. `session-fanout` says how to check a paired PC
-  (`find_peer_session.py`, newest mail through `fetch_inbox`) and to name the repository in `gh` calls (scf-8o1bm).
+  (`find_peer_session.py`, and `fetch_inbox` with a limit above the unread count) and to name the repository in `gh` calls (scf-8o1bm).
   flow 0.6.8, agent-ops 0.7.2.
 - `session-fanout` can open its sessions in Herdr, one space per group (`references/herdr.md`), and `fanout.py verify`
   accepts the plan file, so it needs no Synth Term layout. It now searches shared notes of any age for each ticket id,
