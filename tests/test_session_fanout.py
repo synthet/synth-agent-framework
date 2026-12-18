@@ -355,6 +355,20 @@ def test_verify_compares_the_first_message_with_the_prompt(plan, tmp_path, capsy
     assert "engine | not running" in capsys.readouterr().out
 
 
+def test_verify_reads_a_plan_file_without_synth_term(plan, tmp_path, monkeypatch, capsys):
+    live = [{"name": item["name"], "sessionId": "x", "status": "idle"} for item in plan["sessions"]]
+    monkeypatch.setattr(fanout, "running", lambda: live)
+    monkeypatch.setattr(fanout, "first_message", lambda *args: "Finish the work.")
+    for item in plan["sessions"]:
+        Path(item["prompt_file"]).write_text("Finish the work.", encoding="utf-8")
+    args = ["--data-dir", str(tmp_path / "no Synth Term here"), "verify"]
+    assert fanout.main([*args, save(tmp_path, plan)]) == 0
+    assert "engine | idle | prompt arrived whole" in capsys.readouterr().out
+    live.pop()
+    assert fanout.main([*args, save(tmp_path, plan)]) == 1
+    assert fanout.main([*args, str(tmp_path / "missing.json")]) == 2
+
+
 def test_a_layout_name_cannot_leave_the_folder(data):
     with pytest.raises(SystemExit):
         fanout.main(["--data-dir", str(data), "clean", "../x"])

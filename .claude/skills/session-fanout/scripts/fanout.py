@@ -4,7 +4,7 @@
   check PLAN   validate the plan and show free memory; writes nothing
   write PLAN   validate, then write the layout file and print its link
   open NAME    check the plan again, then open its layout: this STARTS the sessions
-  verify NAME  compare the running sessions and their first message with the plan
+  verify NAME  compare the running sessions and their first message with the plan; also takes the plan file
   clean NAME   remove a layout this script wrote, unless it was changed since
   status       running Claude Code sessions on this PC: name, state, what it waits for, folder
   list         layouts this script wrote that are still there
@@ -400,6 +400,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"wrote: {path}\nlink: {SCHEME}://launch/fanout-{plan['name']}")
         return 0
 
+    if args.action == "verify" and args.name.endswith(".json"):  # tabs opened without a layout, as in Herdr
+        try:
+            plan = json.loads(Path(args.name).read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            print(f"error: can't read the plan: {exc}", file=sys.stderr)
+            return 2
+        return 0 if verify(plan, running()) else 1
     folder = layout_dir(args.data_dir)
     if args.action == "list":
         for path in sorted(folder.glob("fanout-*.yaml")):
