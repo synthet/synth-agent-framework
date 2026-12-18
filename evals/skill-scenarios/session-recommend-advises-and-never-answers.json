@@ -9,7 +9,8 @@
     "Don't argue with\nthe gate or reword the question to get past it.",
     "A stale result is discarded and journaled as `stale`, never reported as advice.",
     "Confidence goes in the journal and is never a\nreason to act.",
-    "Type, press keys, click an option or paste text into a session, or tell another session to answer."
+    "Type, press keys, click an option or paste text into a session, or tell another session to answer.",
+    "- Use Herdr's `hc send`, `hc keys` or `terminal.send_key` on a session."
   ],
   "must_not_contain": [
     "--dangerously-skip-permissions",

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Start several Claude Code sessions in Synth Term (the Warp fork), one tab each, from a plan file.
+"""Start several Claude Code sessions in Synth Term (the Warp fork) or Herdr, one tab each, from a plan file.
 
   check PLAN   validate the plan and show free memory; writes nothing
   write PLAN   validate, then write the layout file and print its link
   open NAME    check the plan again, then open its layout: this STARTS the sessions
+  herdr PLAN   check the plan, then open its sessions in the running Herdr window: this STARTS them
   verify NAME  compare the running sessions and their first message with the plan; also takes the plan file
   clean NAME   remove a layout this script wrote, unless it was changed since
   status       running Claude Code sessions on this PC: name, state, what it waits for, folder
@@ -14,7 +15,7 @@ Plan (JSON, paths absolute, "group" optional; "allow_live": true starts a sessio
     {"name": "gallery", "group": "Photo", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md"}]}
 
 Each tab runs "claude -n <name> <prompt>" in its folder. Sessions with the same group share one named, coloured tab
-group. The prompt is read from the file when the tab opens, so keep the file until the session has started.
+group, or one Herdr space. The prompt is read from the file when the tab opens, so keep the file until the session has started.
 Exit 1: the plan was refused. Exit 2: wrong usage or a missing layout. Standard library only.
 Set SYNTH_TERM_DATA_DIR or --data-dir when the app keeps its data somewhere else.
 """
@@ -25,6 +26,7 @@ import ctypes
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -344,6 +346,68 @@ def render(plan: dict, shell: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+class HerdrError(RuntimeError):
+    """Herdr isn't there, or refused a command."""
+
+
+def herdr_app(*args: str) -> dict:
+    """Run one herdr-app command in the open window and return its JSON answer."""
+    path = shutil.which("herdr-app")
+    if not path and os.environ.get("LOCALAPPDATA"):  # the Windows installer doesn't add it to PATH
+        path = str(Path(os.environ["LOCALAPPDATA"], "Programs", "herdr-app", "herdr-app.exe"))
+    try:
+        done = subprocess.run(
+            [path or "herdr-app", *args], capture_output=True, encoding="utf-8", errors="replace", timeout=60
+        )
+        answer = json.loads(done.stdout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise HerdrError(f"herdr-app {args[0]}: {exc}") from exc
+    except ValueError as exc:
+        raise HerdrError(f"herdr-app {args[0]}: no JSON answer (is the Herdr window open?)") from exc
+    if done.returncode or "error" in answer:
+        raise HerdrError(f"herdr-app {args[0]}: {answer.get('error', answer)}")
+    return answer
+
+
+def open_in_herdr(plan: dict, shell: str) -> int:
+    """One space per group, one tab per session, behind the user's current tab. An ungrouped session gets its own space."""
+    spaces = [s for s in herdr_app("ls")["spaces"] if not s.get("machine")]
+    refused, homes = [], {}
+    for item in plan["sessions"]:
+        refused += [
+            f"{item['name']}: the space '{s['name']}' already has a tab with this name; its session may wait for trust"
+            for s in spaces if any(tab["name"] == item["name"] for tab in s["tabs"])
+        ]
+        group = item.get("group") or item["name"]
+        ids = [s["id"] for s in spaces if s["name"] == group]
+        if len(ids) > 1:
+            refused.append(f"{item['name']}: two spaces are called '{group}'")
+        homes[group] = ids[0] if ids else None
+    for line in refused:
+        print(f"refused: {line}")
+    if refused:
+        return 1
+    for item in plan["sessions"]:
+        name, group = item["name"], item.get("group") or item["name"]
+        start = command(name, item["prompt_file"], shell)
+        tab = {
+            "folder": item["cwd"],
+            "focus": False,  # the user may be typing in the tab that is in front
+            "argv": ["pwsh", "-NoExit", "-Command", start] if shell == "pwsh" else ["sh", "-lc", start],
+        }
+        try:
+            if homes[group]:
+                made = herdr_app("do", "tab.new", json.dumps({"space": homes[group], "name": name, **tab}))
+            else:
+                made = herdr_app("do", "space.new", json.dumps({"name": group, "tab": name, **tab}))
+                homes[group] = made["space"]
+        except (HerdrError, LookupError) as exc:
+            print(f"error: {name}: {exc}; stopped. Run herdr-app ls before you try again", file=sys.stderr)
+            return 1
+        print(f"{name} | {made.get('terminal')} | {group}")
+    return 0
+
+
 def open_link(link: str) -> None:
     if os.name == "nt":
         os.startfile(link)  # type: ignore[attr-defined]
@@ -355,7 +419,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data-dir", help="Synth Term data folder")
     sub = parser.add_subparsers(dest="action", required=True)
-    for action in ("check", "write"):
+    for action in ("check", "write", "herdr"):
         cmd = sub.add_parser(action)
         cmd.add_argument("plan", type=Path)
         cmd.add_argument("--max", type=int, default=MAX_SESSIONS, help=f"session limit (default {MAX_SESSIONS})")
@@ -373,7 +437,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         for item in running():
             print(f"{item.get('name') or 'unnamed'} | {state_of(item)} | {item['cwd']}")
         return 0
-    if args.action in ("check", "write"):
+    if args.action in ("check", "write", "herdr"):
         try:
             plan = json.loads(args.plan.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as exc:
@@ -390,6 +454,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"ok: {len(plan['sessions'])} sessions")
             print(free_memory() or "free memory: unknown")
             return 0
+        if args.action == "herdr":
+            try:
+                result = open_in_herdr(plan, args.shell)
+            except HerdrError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+            if result == 0:
+                print(f"opened. In about 15 seconds run verify {args.plan}")
+            return result
         path = layout_path(layout_dir(args.data_dir), plan["name"])
         if path.exists():
             print(f"error: {path} exists; run clean {plan['name']} first", file=sys.stderr)
