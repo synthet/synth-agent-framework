@@ -8,6 +8,12 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-save-work` skill: save a checkout's unfinished work (unpushed branches, uncommitted and untracked
+  files, stashes, unpublished tracker lines) to the shared folder as git bundles and binary patches with
+  `SHA256SUMS` and a manifest. `scripts/save_work.py` scans, packs without changing the checkout, and verifies
+  every item in a temporary clone; the set goes to `private/backups/git/` or, with a peer named, a cross-pc-sync
+  package (scf-xu7o6).
+
 - `session-watch` and `session-recommend`, the Observe and Recommend modes of a session orchestrator for Claude Code
   sessions in Synth Term. `watch.py` lists live sessions with their run state and what they wait for, from Claude
   Code's session files, waits for the next question and checks that the user is idle before any click.
