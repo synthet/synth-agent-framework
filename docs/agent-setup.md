@@ -66,8 +66,14 @@ the commit, and says when the checkout has uncommitted changes or is missing. Th
 library copy stands in for a missing checkout.
 
 A `plugin-missing` diagnostic lists plugins that Claude Code doesn't have enabled
-at user level. `apply` refuses a plan that deletes a copy before its plugin is
-enabled. Install the plugins first, then apply.
+at user level, or whose installed version lacks a needed file. `apply` refuses a
+plan that deletes a copy its plugin can't replace yet. Install or update the
+plugins first, then apply.
+
+An edit that was merged with a library update still counts as an edit. Ledgers
+written before 2026-12-18 don't mark those merges, so review the deletes in the
+first plan on a PC where installed copies were edited. Apply keeps a backup of
+every file it deletes.
 
 ## Native discovery
 

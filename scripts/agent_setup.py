@@ -31,6 +31,11 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
+try:
+    from scripts.sync_assistant_trees import plugin_name
+except ImportError:  # Run as a script, so this folder is on the path instead.
+    from sync_assistant_trees import plugin_name
+
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_VERSION = 1
 SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", "target", "dist",
@@ -336,6 +341,7 @@ def plan_files(root: Path, desired: dict[str, bytes], owned: dict, adopt: set[st
                         wanted = current
             except (UnicodeError, ValueError):
                 pass
+        library = None
         action = "create" if current is None else "unchanged" if current == wanted else "conflict"
         if action == "conflict" and rel in (adopt or set()):
             action = "update"
@@ -346,12 +352,15 @@ def plan_files(root: Path, desired: dict[str, bytes], owned: dict, adopt: set[st
             except UnicodeDecodeError:
                 merged = None
             if merged is not None:
+                if merged.replace("\r\n", "\n") != wanted.decode().replace("\r\n", "\n"):
+                    library = base64.b64encode(wanted).decode()  # The file keeps a user's edit.
                 wanted = merged.encode()
                 action = "unchanged" if wanted == current else "update"
         result.append({"path": str(path.absolute()), "relative": rel, "action": action,
                        "before_sha256": digest(current) if current is not None else None,
                        "after_sha256": digest(wanted), "content": base64.b64encode(wanted).decode(),
-                       "before_content": base64.b64encode(current).decode() if current is not None and (rel in {".claude.json", ".codex/config.toml", ".cursor/mcp.json", ".mcp.json", ".agents/mcp_config.json", ".gemini/config/mcp_config.json", ".gemini/antigravity/mcp_config.json"}) else None})
+                       "before_content": base64.b64encode(current).decode() if current is not None and (rel in {".claude.json", ".codex/config.toml", ".cursor/mcp.json", ".mcp.json", ".agents/mcp_config.json", ".gemini/config/mcp_config.json", ".gemini/antigravity/mcp_config.json"}) else None,
+                       **({"library_content": library} if library else {})})
     return result
 
 
@@ -450,6 +459,8 @@ def apply_operations(operations: list[dict], state: Path, allowed: list[Path]) -
             backup = run_dir / "backups" / str(index)
             atomic_write(backup, current)
         entry = {k: op[k] for k in ["path", "relative", "before_sha256", "after_sha256", "content"]}
+        if op.get("library_content"):
+            entry["library_content"] = op["library_content"]
         entry["backup"] = str(backup) if backup else None
         entry["status"] = "pending"
         if (digest(path.read_bytes()) if path.exists() else None) != op["before_sha256"]:
@@ -927,7 +938,13 @@ def flat_bundle(framework: Path, name: str, source: Path, external: dict | None 
         text = data.decode("utf-8")
         if external["plugin"]:
             text = re.sub(rf"(?<![\w:-]){re.escape(external['plugin'])}:({names})(?![\w-])", lambda m: external["names"][m.group(1)], text)
-        text = re.sub(rf"\]\(\.\./({names})/", lambda m: f"](../{external['names'][m.group(1)]}/", text)
+
+        def sibling(match: re.Match) -> str:
+            ups, leaf = match.groups()
+            if posixpath.normpath(posixpath.join(posixpath.dirname(rel), ups)) != "..":
+                return match.group(0)  # Still inside this skill.
+            return f"]({ups}{external['names'][leaf]}"
+        text = re.sub(rf"\]\(((?:\.\./)+)({names})(?=/)", sibling, text)
         if rel == "SKILL.md":
             text += "\nResolve helper paths from this skill directory. Run project commands from the target workspace.\n"
         files[rel] = text.encode()
@@ -1043,7 +1060,10 @@ def save_ownership(state: Path, receipt: Path, target: Path) -> None:
             if entry["after_sha256"] is None:
                 owned.pop(rel, None)
             else:
-                owned[rel] = {"content": entry["content"], "sha256": entry["after_sha256"]}
+                # After a merge the library text stays the base. Recording the
+                # merged text would make the user's edit look like ours.
+                merged = entry.get("library_content")
+                owned[rel] = {"content": merged or entry["content"], "sha256": entry["after_sha256"], **({"merged": True} if merged else {})}
     write_json(state / "targets" / (key + ".json"), {"root": str(target), "files": owned})
 
 
@@ -1088,12 +1108,15 @@ def shipping_plugin(entry: dict) -> str | None:
 
 
 def _marketplace(root: Path) -> str | None:
-    path = root / ".claude-plugin/marketplace.json"
-    return json.loads(path.read_text(encoding="utf-8")).get("name") if path.is_file() else None
+    """The marketplace name a repo declares, or None if it can't be read."""
+    try:
+        return json.loads((root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8-sig")).get("name")
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
-def plugin_assets(framework: Path, projects_root: Path, manifest: dict) -> dict[str, dict[str, str]]:
-    """Map what Claude Code plugins ship to plugin@marketplace: skills, commands and agents.
+def plugin_assets(framework: Path, projects_root: Path, manifest: dict) -> dict[str, dict[str, tuple[str, str]]]:
+    """Map what Claude Code plugins ship to (plugin@marketplace, file in that plugin).
 
     Skills follow the library. Commands and agents follow the generated
     plugins/<family> trees, so one that no plugin carries keeps its flat copy.
@@ -1102,20 +1125,22 @@ def plugin_assets(framework: Path, projects_root: Path, manifest: dict) -> dict[
         market = _marketplace(root)
         return f"{plugin}@{market}" if market else plugin
 
-    shipped: dict[str, dict[str, str]] = {"skills": {}, "commands": {}, "agents": {}}
+    shipped: dict[str, dict[str, tuple[str, str]]] = {"skills": {}, "commands": {}, "agents": {}}
     for entry in manifest["skills"]:
         plugin = shipping_plugin(entry)
         if plugin:
-            owner = projects_root / entry["external"]["repo"] if entry.get("external") else framework
-            shipped["skills"][entry["id"]] = qualified(plugin, owner)
+            external = entry.get("external")
+            owner = projects_root / external["repo"] if external else framework
+            leaf = Path(external["source"]).name if external else plugin_name(plugin, entry["id"])
+            shipped["skills"][entry["id"]] = (qualified(plugin, owner), f"skills/{leaf}/SKILL.md")
     for kind in ("commands", "agents"):
         for path in sorted((framework / "plugins").glob(f"*/{kind}/*.md")):
-            shipped[kind][path.stem] = qualified(path.parents[1].name, framework)
+            shipped[kind][path.stem] = (qualified(path.parents[1].name, framework), f"{kind}/{path.name}")
     return shipped
 
 
-def missing_plugins(user: Path, required: set[str]) -> list[str]:
-    """Required plugins that Claude Code doesn't have enabled at user level."""
+def plugin_gaps(user: Path, required: set[tuple[str, str]]) -> dict[str, str]:
+    """Why Claude Code can't get each required (plugin, file) now, by plugin."""
     def read(rel: str, key: str) -> dict:
         try:
             value = json.loads((user / rel).read_text(encoding="utf-8")).get(key)
@@ -1124,11 +1149,24 @@ def missing_plugins(user: Path, required: set[str]) -> list[str]:
         return value if isinstance(value, dict) else {}
 
     enabled = read(".claude/settings.json", "enabledPlugins")
-    available = {key for key, installs in read(".claude/plugins/installed_plugins.json", "plugins").items()
-                 if enabled.get(key) is True and isinstance(installs, list)
-                 and any(isinstance(item, dict) and item.get("scope") == "user" for item in installs)}
-    available |= {key.partition("@")[0] for key in available}
-    return sorted(required - available)
+    installed = read(".claude/plugins/installed_plugins.json", "plugins")
+    needed: dict[str, set[str]] = {}
+    for plugin, asset in required:
+        needed.setdefault(plugin, set()).add(asset)
+    gaps = {}
+    for plugin, assets in sorted(needed.items()):
+        records = installed.get(plugin)
+        roots = [Path(item["installPath"]) for item in records if isinstance(item, dict) and item.get("scope") == "user"
+                 and isinstance(item.get("installPath"), str)] if isinstance(records, list) else []
+        if "@" not in plugin:
+            gaps[plugin] = "its marketplace can't be read from the owning repository's checkout"
+        elif not roots or enabled.get(plugin) is not True:
+            gaps[plugin] = "not enabled at user level"
+        else:
+            absent = sorted(asset for asset in assets if not any((root / asset).is_file() for root in roots))
+            if absent:
+                gaps[plugin] = "the installed version lacks " + ", ".join(absent)
+    return gaps
 
 
 def external_sources(projects_root: Path, manifest: dict, skills: dict[str, Path]) -> tuple[dict[str, dict], list[dict]]:
@@ -1145,7 +1183,7 @@ def external_sources(projects_root: Path, manifest: dict, skills: dict[str, Path
         repo, relative = entry["external"]["repo"], entry["external"]["source"]
         root = projects_root / repo
         source = root / relative
-        if Path(repo).name != repo or not source.resolve().is_relative_to(root.resolve()):
+        if repo in {"", ".", ".."} or Path(repo).name != repo or not source.resolve().is_relative_to(root.resolve()):
             raise ValueError(f"external source must stay inside its repo: {entry['id']}")
         if linked(root) or not (source / "SKILL.md").is_file():
             fallback = "using the library copy" if (skills[entry["id"]] / "SKILL.md").is_file() else "installed copies are kept as they are"
@@ -1320,7 +1358,7 @@ def skill_references(project: Path) -> dict[str, set[str]] | None:
 
 def _unmodified(path: Path, entry: dict) -> bool:
     """True when a file still matches its ownership ledger, ignoring line endings."""
-    if not path.is_file():
+    if not path.is_file() or entry.get("merged"):
         return False
     data = path.read_bytes()
     return digest(data) == entry.get("sha256") or data.replace(b"\r\n", b"\n") == base64.b64decode(entry.get("content") or "").replace(b"\r\n", b"\n")
@@ -1530,12 +1568,15 @@ def drop_stale_skill_disables(text: str, projects_root: Path) -> str:
     return text if cleaned == text else cleaned.rstrip() + "\n"
 
 
-def project_sync_contract(project: Path, files: dict, contract: dict, owned: dict, state: Path, prune: set[str] | frozenset[str] = frozenset()):
+def project_sync_contract(project: Path, files: dict, contract: dict, owned: dict, state: Path, prune: set[str] | frozenset[str] = frozenset(),
+                          held: set[str] | frozenset[str] = frozenset()):
     """Render a reviewed repo's own generator in an isolated temporary tree.
 
     Only hash-reviewed stdlib generators can run. No real destination is
     touched while planning, and MCP, permission, hook and Git files are absent.
     Native canonical direction and repository-specific rule conversions win.
+    Held skills belong to a plugin now: the result neither mirrors nor deletes
+    the repository's copies.
     """
     script_rel = "scripts/sync_assistant_trees.py"
     script = project / script_rel
@@ -1582,6 +1623,7 @@ def project_sync_contract(project: Path, files: dict, contract: dict, owned: dic
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(content)
         (root / "scripts").mkdir(exist_ok=True)
+        (root / contract["canonical"] / "skills").mkdir(parents=True, exist_ok=True)
         module = types.ModuleType("reviewed_project_sync")
         module.__file__ = str(root / script_rel)
         with contextlib.redirect_stdout(io.StringIO()):
@@ -1596,6 +1638,11 @@ def project_sync_contract(project: Path, files: dict, contract: dict, owned: dic
                     rendered[path.relative_to(root).as_posix()] = path.read_bytes()
         if (root / ".agents/AGENTS.md").is_file():
             rendered[".agents/AGENTS.md"] = (root / ".agents/AGENTS.md").read_bytes()
+        def is_held(rel: str) -> bool:
+            parts = rel.split("/")
+            return parts[1] == "skills" and parts[2] in held
+        rendered = {rel: content for rel, content in rendered.items() if not is_held(rel)}
+        existing = {rel: content for rel, content in existing.items() if not is_held(rel)}
         # Preserve the repo generator's Codex agent serialization exactly.
         # Plan comparison may otherwise retain a semantically equivalent TOML
         # spelling that an older strict byte comparison rejects.
@@ -1778,7 +1825,8 @@ def build_plan(framework: Path, projects_root: Path, user: Path, state: Path,
             diagnostics.extend(tier_diagnostics(info["name"], kept, global_names))
             contract = manifest.get("project_sync_contracts", {}).get(project.name)
             if contract:
-                generated_adopt, deletions, exact = project_sync_contract(project, files, contract, owned, state, {op["relative"] for op in pruned})
+                generated_adopt, deletions, exact = project_sync_contract(project, files, contract, owned, state, {op["relative"] for op in pruned},
+                                                                           {entry["id"] for entry in manifest["skills"] if entry["id"] in opted_in and shipping_plugin(entry)})
                 adopt |= generated_adopt
             handled = {op["relative"] for op in deletions}
             deletions += [op for op in pruned if op["relative"] not in handled]
@@ -1786,6 +1834,7 @@ def build_plan(framework: Path, projects_root: Path, user: Path, state: Path,
             for op in target_ops:
                 if op["relative"] in exact:
                     wanted = files[op["relative"]]
+                    op.pop("library_content", None)
                     op["content"], op["after_sha256"] = base64.b64encode(wanted).decode(), digest(wanted)
                     op["action"] = "unchanged" if op["before_sha256"] == op["after_sha256"] else "update" if op["before_sha256"] else "create"
             target_ops += deletions
@@ -1835,15 +1884,14 @@ def build_plan(framework: Path, projects_root: Path, user: Path, state: Path,
         pruned_files, kept_files = prune_files(user, sorted(plugin_files), owned_files(state, user))
         for op in pruned + pruned_files:
             rel = op["relative"]
-            plugin = plugin_files.get(rel) or (plugin_skills.get(rel.split("/")[2]) if rel.startswith(".claude/skills/") else None)
-            if plugin:
-                op["requires_plugin"] = plugin  # apply refuses the delete until Claude Code has it.
+            replacement = plugin_files.get(rel) or (plugin_skills.get(rel.split("/")[2]) if rel.startswith(".claude/skills/") else None)
+            if replacement:  # apply refuses the delete until Claude Code has it.
+                op["requires_plugin"], op["requires_asset"] = replacement
         operations += pruned + pruned_files + stale_files(user, GLOBAL_SKILL_TREES, global_files, owned_files(state, user))
         diagnostics.extend(tier_diagnostics("global", kept, set()) + tier_diagnostics("global", kept_files, set()))
-        wanted = {plugin for name, plugin in shipped["skills"].items() if name in global_sources[0]} | set(plugin_files.values())
+        wanted = {needed for name, needed in shipped["skills"].items() if name in global_sources[0]} | set(plugin_files.values())
         diagnostics.extend({"target": "global", "kind": "plugin-missing", "plugin": plugin,
-                            "reason": "Claude Code gets these skills only from this plugin, and it isn't enabled at user level"}
-                           for plugin in missing_plugins(user, wanted))
+                            "reason": reason} for plugin, reason in plugin_gaps(user, wanted).items())
         targets.append(str(user.absolute()))
     summary = {"targets": len(targets), "operations": len(operations),
                **{action: sum(op["action"] == action for op in operations) for action in ["create", "update", "delete", "unchanged", "conflict"]},
@@ -1891,9 +1939,10 @@ def validate_plan(plan: dict, projects_root: Path, user: Path, framework: Path) 
         if path.name in PROTECTED_NAMES:
             raise ValueError("installer may not replace permissions or hook settings")
         _contain(path, targets)
-    missing = missing_plugins(user, {op["requires_plugin"] for op in plan["operations"] if op.get("requires_plugin")})
-    if missing:
-        raise MissingPlugins("install and enable these Claude Code plugins first, or their skills disappear: " + ", ".join(missing))
+    gaps = plugin_gaps(user, {(op["requires_plugin"], op.get("requires_asset", "")) for op in plan["operations"] if op.get("requires_plugin")})
+    if gaps:
+        raise MissingPlugins("install, enable or update these Claude Code plugins first, or their skills disappear: "
+                             + "; ".join(f"{plugin} ({reason})" for plugin, reason in gaps.items()))
     return targets
 
 

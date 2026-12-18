@@ -63,9 +63,14 @@ class Workspace:
             setup.save_ownership(self.state, run, Path(target))
         return run
 
-    def enable(self, *plugins: str, enabled: bool = True) -> None:
+    def enable(self, *plugins: str, enabled: bool = True, assets: tuple[str, ...] = ("skills/demo/SKILL.md", "commands/spec.md", "agents/auditor.md")) -> None:
+        cache = self.user / ".claude/plugins/cache"
+        for plugin in plugins:
+            (cache / plugin).mkdir(parents=True, exist_ok=True)
+            for asset in assets:
+                write(cache / plugin / asset, "Shipped.\n")
         write(self.user / ".claude/plugins/installed_plugins.json",
-              json.dumps({"version": 2, "plugins": {p: [{"scope": "user", "version": "1.0.0"}] for p in plugins}}))
+              json.dumps({"version": 2, "plugins": {p: [{"scope": "user", "version": "1.0.0", "installPath": str(cache / p)}] for p in plugins}}))
         write(self.user / ".claude/settings.json", json.dumps({"enabledPlugins": {p: enabled for p in plugins}}))
 
 
@@ -254,11 +259,127 @@ def test_existing_project_copy_of_a_plugin_shipped_skill_is_left_alone(space):
     assert (root / ".claude/skills/demo/SKILL.md").is_file()
 
 
+GENERATOR = """import shutil
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+def sync(check=False):
+    source = ROOT / '.claude/skills'
+    list(source.iterdir())
+    for tree in ('.agents/skills', '.cursor/skills'):
+        shutil.rmtree(ROOT / tree, ignore_errors=True)
+        shutil.copytree(source, ROOT / tree)
+    return 0
+def sync_cursor_to_claude(check=False):
+    source = ROOT / '.cursor/skills'
+    list(source.iterdir())
+    for tree in ('.agents/skills', '.claude/skills'):
+        shutil.rmtree(ROOT / tree, ignore_errors=True)
+        shutil.copytree(source, ROOT / tree)
+    return 0
+"""
+
+
+@pytest.mark.parametrize("canonical", [".claude", ".cursor"])
+@pytest.mark.parametrize("tree", [".claude", ".agents", ".cursor"])
+@pytest.mark.parametrize("other_skill", [True, False])
+def test_a_repo_generator_neither_deletes_nor_mirrors_a_plugin_shipped_skill(space, canonical, tree, other_skill):
+    root = project(space)
+    script = write(root / "scripts/sync_assistant_trees.py", GENERATOR)
+    if other_skill:
+        write(root / canonical / "skills/own/SKILL.md", skill_text("own"))
+    mine = write(root / tree / "skills/demo/SKILL.md", skill_text("demo", "Hand written."))
+    write(space.framework / ".agent/setup/library.json", json.dumps({
+        "skills": [entry("demo", family="rust", **{"global": False, "projects": ["app"]})],
+        "project_sync_contracts": {"app": {"sha256": setup.digest(script.read_bytes()), "canonical": canonical}}}))
+    plan = space.plan("projects")
+    assert not [op for op in plan["operations"] if "/demo/" in op["relative"]]
+    space.apply(plan)
+    assert "Hand written." in mine.read_text(encoding="utf-8")
+
+
+def test_an_edit_merged_with_a_library_update_still_counts_as_an_edit(space):
+    source = {".claude/commands/spec.md": space.framework / ".claude/commands/spec.md",
+              ".claude/skills/demo/SKILL.md": space.framework / ".claude/skills/demo/SKILL.md"}
+    for path in source.values():
+        write(path, path.read_text(encoding="utf-8") + "\nOne.\n\nTwo.\n\nThree.\n")
+    space.apply(space.plan())
+    for rel in source:
+        write(space.user / rel, (space.user / rel).read_text(encoding="utf-8").replace("One.", "My one."))
+    for version in ("Third.", "Newest."):
+        for path in source.values():
+            write(path, path.read_text(encoding="utf-8").replace("Three.", version).replace("Third.", version))
+        plan = space.plan()
+        assert set(source) <= relatives(plan, "update")
+        space.apply(plan)
+        for rel in source:
+            text = (space.user / rel).read_text(encoding="utf-8")
+            assert "My one." in text and version in text
+    space.package()
+    plan = space.plan()
+    assert not set(source) & relatives(plan)
+    assert "edited" in reports(plan, "tier-review")["spec"] and "edited" in reports(plan, "tier-review")["demo"]
+
+
+def test_an_outdated_plugin_does_not_unlock_the_delete(space):
+    space.apply(space.plan())
+    space.package()
+    space.enable("git@market", "sdlc@market", assets=("commands/spec.md",))
+    plan = space.plan()
+    missing = reports(plan, "plugin-missing")
+    assert "skills/demo/SKILL.md" in missing["git@market"] and "agents/auditor.md" in missing["sdlc@market"]
+    with pytest.raises(ValueError, match="skills/demo/SKILL.md"):
+        setup.validate_plan(plan, space.projects, space.user, space.framework)
+
+
+def test_a_plugin_of_the_same_name_from_another_marketplace_is_not_enough(space):
+    owner = external(space)
+    write(space.framework / ".claude/skills/task-work/SKILL.md", skill_text("task-work"))
+    space.catalog(entry("task-work"))
+    space.apply(space.plan())
+    external(space)
+    (owner / ".claude-plugin/marketplace.json").unlink()
+    space.enable("task@unrelated", assets=("skills/work/SKILL.md",))
+    plan = space.plan()
+    assert ".claude/skills/task-work/SKILL.md" in relatives(plan, "delete")
+    with pytest.raises(ValueError, match="marketplace"):
+        setup.validate_plan(plan, space.projects, space.user, space.framework)
+
+
+@pytest.mark.parametrize("data", [b"{broken", b"[]", b'\xef\xbb\xbf{"name": "flow-market"}'])
+@pytest.mark.parametrize("scope", ["global", "projects"])
+def test_an_unreadable_marketplace_does_not_stop_the_plan(space, data, scope):
+    owner = external(space)
+    (owner / ".claude-plugin/marketplace.json").write_bytes(data)
+    plan = space.plan(scope)
+    if scope == "global":
+        assert set(reports(plan, "plugin-missing")) == {"task@flow-market" if b"flow-market" in data else "task"}
+
+
+def test_links_in_nested_files_of_an_external_skill_follow_the_flat_names(space):
+    owner = external(space)
+    write(owner / "plugin/skills/next/references/guide.md", "[sibling](../../work/SKILL.md) [own](../work/notes.md)\n")
+    write(owner / "plugin/skills/next/work/notes.md", "Own notes.\n")
+    text = content(space.plan(), ".agents/skills/task-next/references/guide.md")
+    assert "[sibling](../../task-work/SKILL.md)" in text and "[own](../work/notes.md)" in text
+
+
+@pytest.mark.parametrize("repo", ["..", ".", "a/b"])
+def test_external_repo_must_be_a_folder_name(space, repo):
+    write(space.projects.parent / "plugin/skills/next/SKILL.md", skill_text("next"))
+    space.catalog(entry("task-next", plugin="task", external={"repo": repo, "source": "plugin/skills/next"}))
+    with pytest.raises(ValueError, match="external source"):
+        space.plan()
+
+
 def test_library_plugins_exist_in_a_marketplace():
     framework = Path(__file__).resolve().parents[1]
     library = json.loads((framework / ".agent/setup/library.json").read_text(encoding="utf-8"))
     market = {p["name"] for p in json.loads((framework / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))["plugins"]}
     shipped = setup.plugin_assets(framework, framework.parent, library)
-    names = {plugin.partition("@")[0] for kind in shipped.values() for plugin in kind.values()}
+    names = {plugin.partition("@")[0] for kind in shipped.values() for plugin, _ in kind.values()}
+    for kind in shipped.values():
+        for plugin, asset in kind.values():
+            if plugin.endswith("@synthet-code-framework"):
+                assert (framework / "plugins" / plugin.partition("@")[0] / asset).is_file(), asset
     assert names - {"task"} <= market and {"flow", "sdlc", "git"} <= names
-    assert shipped["commands"]["spec"].startswith("sdlc@") and "run-subagent-review" not in shipped["commands"]
+    assert shipped["commands"]["spec"][0].startswith("sdlc@") and "run-subagent-review" not in shipped["commands"]
