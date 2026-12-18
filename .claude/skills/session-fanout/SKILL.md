@@ -1,10 +1,10 @@
 ---
 name: session-fanout
-description: "Use when the user wants several Claude Code sessions started at once to continue unfinished work, one per project: 'fan out sessions', 'start sessions for everything unfinished', 'which workspaces should I open and with what prompt', 'open my projects in Warp / Synth Term and continue', 'spin up Claude in each repo'. Finds unfinished work in old sessions, tickets, pull requests and checkouts, drops what another session or PC already has, lets the user pick, writes a prompt per session and opens them as named, grouped tabs from one Synth Term (Warp fork) layout. Not for a recap only (flow-tracks), resuming one thread here (flow-resume), messaging a running session (session-messages), or subagents inside this session."
-capability: "Turns unfinished work across projects into a user-approved set of new Claude Code sessions: overlap checks against live sessions, trackers and paired PCs, one self-contained prompt file each, a checked Synth Term layout with named tab groups, and a verified start. Posts the table to paired PCs when there are any."
+description: "Use when the user wants several Claude Code sessions started at once to continue unfinished work, one per project: 'fan out sessions', 'start sessions for everything unfinished', 'which workspaces should I open and with what prompt', 'open my projects in Warp / Synth Term / Herdr and continue', 'spin up Claude in each repo'. Finds unfinished work in old sessions, tickets, pull requests and checkouts, drops what another session or PC already has, lets the user pick, writes a prompt per session and opens them as named, grouped tabs in Synth Term (Warp fork) or Herdr. Not for a recap only (flow-tracks), resuming one thread here (flow-resume), messaging a running session (session-messages), or subagents inside this session."
+capability: "Turns unfinished work across projects into a user-approved set of new Claude Code sessions: overlap checks against live sessions, trackers and paired PCs, one self-contained prompt file each, a checked Synth Term layout or Herdr spaces with named tabs, and a verified start. Posts the table to paired PCs when there are any."
 side_effect_level: remote_write
 approval_required: true
-requires_tools: "Python 3.9+ (scripts/fanout.py), Claude Code with ListAgents, Synth Term with its warposs:// link handler, PowerShell 7 on Windows. Optional: cross-pc-sync and agent-mail when PCs are paired, win-gui-mcp for looking at tabs."
+requires_tools: "Python 3.9+ (scripts/fanout.py), Claude Code with ListAgents, Synth Term with its warposs:// link handler or a running Herdr window, PowerShell 7 on Windows. Optional: cross-pc-sync and agent-mail when PCs are paired, win-gui-mcp for looking at tabs."
 output_schema: "The proposed table, then per session: name, group, folder, goal, state (working, waiting for what, or failed) and prompt file; what was left out and why; what waits for the user."
 risk_class: medium
 ---
@@ -31,6 +31,8 @@ Leave out, and say why:
 - **Claims:** tickets with a live owner in the tracker, including claims a paired PC hasn't committed yet.
 - **Other PCs:** when PCs are paired, follow `cross-pc-coordination`: read the threads of the last day in both
   directions, and each peer's list of running sessions. An automatic reply from a peer doesn't prove that the work is free.
+  Then search the shared notes, both directions and any age, for each candidate's ticket id: an older note can promise
+  a ticket to a PC that hasn't claimed it, and the tracker still shows it as free.
 - **The user's own steps:** a merge, a login or a decision needs a question, not a session.
 
 ## 3. Propose, and let the user pick
@@ -53,6 +55,7 @@ One file per session, in a folder git ignores. Each prompt has:
 
 - the goal in the first line, because it becomes the session's title;
 - the context with full paths, ids and dates, and which facts you checked and when;
+- only files that exist in that checkout. Check each one you name: `AGENTS.md`, for example, can be missing or untracked;
 - numbered steps, read-only first. Put deletions last, because an ask rule can stop an unattended session there;
 - what is out of scope, and who has it;
 - this closing text, adapted: "Before you start, list other live sessions and check that nobody holds this work. Show
@@ -80,18 +83,24 @@ python <skill-dir>/scripts/fanout.py open monday        # checks again, then sta
 A checkout where a session already runs is refused. Stop and ask: only when the user wants a second session there, add
 `"allow_live": true` to that session in the plan.
 
+**In Herdr,** run `check`, skip `write` and `open`, and follow [references/herdr.md](references/herdr.md).
+
 Don't type into tabs when the layout works: keys go to whatever has focus. When the link can't be used, read
 [references/synth-term.md](references/synth-term.md) for the fallback and the known traps.
 
 ## 6. Verify, then clean up
 
-1. After about 15 seconds, run `fanout.py verify monday`. It checks that every session runs and that its first message is
-   the whole prompt. A link that matches no layout opens nothing and shows no error, so don't skip this.
+1. After about 15 seconds, run `fanout.py verify monday`, or `verify plan.json` when there is no layout. It checks that
+   every session runs and that its first message is the whole prompt. A link that matches no layout opens nothing and
+   shows no error, so don't skip this.
 2. A missing session usually waits at the folder trust question. Tell the user. Don't open the layout again: to retry one
    session, write a new plan with only that one. **Never answer trust, permission or
    other questions in a tab, and never change the trust setting:** it also turns on that folder's pre-approved permissions.
-3. For each waiting session, say what it waits for; `verify` and `status` show it. Waiting isn't working.
-4. Run `fanout.py clean monday`, so old prompts can't be started again by accident. Keep the prompt files.
+3. For each waiting session, say what it waits for; `verify` and `status` show it. Waiting isn't working. A session that
+   ended its turn with a question shows as `idle`, so read its tab. Report the first session that stops: waiting until all
+   of them stop hides a question the user could already answer.
+4. If you wrote a layout, run `fanout.py clean monday`, so old prompts can't be started again by accident. Keep the
+   prompt files.
 
 ## 7. Report
 
