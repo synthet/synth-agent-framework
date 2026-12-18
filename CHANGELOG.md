@@ -283,6 +283,8 @@ All notable changes to this framework are documented here. The format follows
   across three PCs. flow 0.6.7, knowledge 0.5.3.
 - `cross-pc-save-work`: `pack` runs the credential check on changed tracker lines too, on the raw line and on its decoded
   text, and refuses the `tickets` item on a hit. Those lines were packed unchecked. cross-pc 0.5.7 (scf-4oo3p).
+- `cross-pc-save-work`: the credential check also finds a token right after an escape such as `\n` in JSON or source text, so
+  `pack` refuses that patch or bundle. It was packed before. cross-pc 0.5.8 (scf-jtveu).
 - `task-plan` states the framework importer's limits again (`T-n` ids, `T-n` dependencies, exact `AC-n` cells). The
   paragraph was lost when the skill was renamed from `flow-plan`.
 - `cross-pc-ssh`: parallel runs no longer crash in the location cache. Each process writes its own temp file,

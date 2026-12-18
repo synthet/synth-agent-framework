@@ -47,9 +47,14 @@ SECRET_NAMES = [
 ]
 SECRET_ALLOW = [".env.example", ".env.sample", ".env.template"]
 # Content that looks like a credential. A hit refuses the item.
+# A token starts at a word boundary or right after an escape (\n, \t, \x0a and the like) in JSON or source text, whose
+# last character is a word character and hides the boundary. Only JSON's letter escapes count: with \a, a path part
+# such as \ask-the-user would look like a token.
+TOKEN_START = r"(?:\b|(?<=\\[bfnrt])|(?<=\\u[0-9A-Fa-f]{4})|(?<=\\x[0-9A-Fa-f]{2}))"
 SECRET_TEXT = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{40,}|"
-    r"\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|\bAIza[0-9A-Za-z_-]{35}\b"
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|" + TOKEN_START +
+    r"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|sk-(?:ant-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}\b|"
+    r"xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}\b)"
 )
 
 
