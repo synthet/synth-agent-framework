@@ -53,14 +53,12 @@ Over SSH (owner-approved, [cross-pc-coordination](../cross-pc-coordination/SKILL
 
 ## Sessions on this PC
 
-The Rust stack has no session registry yet. It has no `mailbox_register_session`, `mailbox_list_sessions`, heartbeat, lease or same-PC message tools, and no mailbox hooks. Session and lease tools arrive with T-7. The `register`, `session` and `lease` commands and the hooks arrive with T-10. Until then:
-
 - Pass your chat or thread id as `session_id` on `send_message` (CLI `--session`), so the peer's reply can name your session in `to_session`.
-- `send_message` reaches only other machines, because agents on this PC share its identity. Coordinate with a session on this PC through the task tracker. Once a PC's `agent-mail` MCP entry points at Rust, the TS `mailbox_*` tools are reachable there only through the TS CLI (`node dist/cli.js`) until T-10.
+- `send_message` reaches only other machines, because agents on this PC share its identity. For a session on this PC, register with `mailbox_register_session`, find the other one with `mailbox_list_sessions` and write to its `agent_id` with `mailbox_publish` (audience `direct`; the others answer `not_ported`). A build without these tools is older: coordinate through the task tracker instead.
 
 ## When to read
 
-Read at session start, after compaction, and before a handoff. No hook injects a digest yet, so read explicitly.
+Read at session start, after compaction, and before a handoff. Where the agent-mail hook is installed, it adds new messages at session start and with each prompt, but at most five per call, the oldest first. Today's mail can be missing behind a backlog, so still read explicitly.
 
 - `fetch_inbox` with a small `limit` (CLI `inbox --limit`) returns unacknowledged messages, oldest first. It doesn't lease them, so another session or the tray's consumer may see the same messages.
 - Oldest first means a backlog hides new mail: when `queue_status` shows more `unread` than your `limit`, the recent messages are past the page. To find one peer's recent mail, fetch a larger page and filter by `sender` (the peer's fingerprint from `list_agents`, not its name) and `created_at` (epoch milliseconds).
