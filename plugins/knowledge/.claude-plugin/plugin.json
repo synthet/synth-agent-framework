@@ -1,6 +1,6 @@
 {
   "name": "knowledge",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Archive session transcripts and consume sources into notes.",
   "author": {
     "name": "synthet"

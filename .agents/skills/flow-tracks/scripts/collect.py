@@ -275,8 +275,26 @@ def lost_folders(sessions: list[dict]) -> list[dict]:
 EXPORT_NAME = re.compile(r"(\d{4}-\d\d-\d\d-\d{6})-.+\.(txt|md)")
 
 
+NATIVE_EXPORT = re.compile(r"# (Antigravity|Codex) conversation\s*\n")
+EXPORT_HARNESS = re.compile(r"^- Harness:\s*`?([\w-]+)", re.M)
+
+
+def export_harness(head: str, suffix: str) -> str | None:
+    """Which tool wrote an exported chat, from its first lines; None when it isn't one."""
+    if suffix == "txt":
+        return "claude" if "Claude Code v" in head else None
+    head = head.lstrip()
+    if head.startswith("# Chat export"):
+        found = EXPORT_HARNESS.search(head)
+        if found:
+            return found[1].lower()
+        return "antigravity" if "**Tool Call: `" in head else "cursor"  # older exports had no Harness line
+    native = NATIVE_EXPORT.match(head)
+    return native[1].lower() if native else None
+
+
 def exported_chats(folders: list[Path], since: datetime) -> list[dict]:
-    """Chats saved by /export (.txt) or an export skill (.md) in a checkout's root folder."""
+    """Chats saved by /export (.txt), the export-chat skill or Antigravity (.md) in a checkout's root folder."""
     rows = []
     for path in (p for folder in folders if folder.is_dir() for p in folder.iterdir()):
         name = EXPORT_NAME.fullmatch(path.name)
@@ -285,11 +303,12 @@ def exported_chats(folders: list[Path], since: datetime) -> list[dict]:
         try:
             at = datetime.strptime(name[1], "%Y-%m-%d-%H%M%S").astimezone()
             with path.open(encoding="utf-8-sig", errors="replace") as handle:
-                head = handle.read(600)
+                head = handle.read(4000)
         except (ValueError, OSError):
             continue
-        if at >= since and ("Claude Code v" in head if name[2] == "txt" else head.startswith("# Chat export")):
-            rows.append({"file": str(path), "exported": at.isoformat(timespec="minutes")})
+        harness = export_harness(head, name[2])
+        if at >= since and harness:
+            rows.append({"file": str(path), "exported": at.isoformat(timespec="minutes"), "harness": harness})
     return sorted(rows, key=lambda r: r["exported"], reverse=True)
 
 
@@ -583,7 +602,7 @@ def digest(data: dict) -> str:
             for s in r.get("sessions", [])], r.get("session_count"))
         if any((r.get("sessions_left_out") or {}).values()):
             out.append("sessions left out: " + ", ".join(f"{n} {kind}" for kind, n in r["sessions_left_out"].items() if n))
-        rows("exported chats", [x["file"] for x in r.get("exports", [])])
+        rows("exported chats", [f"{x['file']} ({x['harness']})" for x in r.get("exports", [])])
         rows("unread", [f"{u['source']}: {u['reason']}" for u in r["unread"]])
     if data["quiet"]:
         out += ["", "quiet: " + ", ".join(data["quiet"])]
