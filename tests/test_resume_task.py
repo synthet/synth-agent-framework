@@ -231,3 +231,53 @@ def test_a_document_with_bullets_is_not_read_as_a_claude_export(tmp_path):
     s = harvest.parse_md(path, None)
     assert s.tool != 'claude-code (export)'
     assert not [t for t in s.turns if t.role == 'user']
+
+
+NATIVE_EXPORT = '\n'.join([
+    '# Antigravity conversation',
+    '',
+    '- **Conversation ID:** `6c53-demo`',
+    '- **Workspace:** `D:\\src\\gallery`',
+    '- **Exported:** `2026-11-23 08:04:20-06:00`',
+    '',
+    '## User (2026-11-23T06:07:18Z)',
+    '',
+    'set up the missing tools',
+    '',
+    '## Activity',
+    '',
+    '- `read_file` (`mcp_config.json`)',
+    '- `edit_file` (`mcp_config.json`)',
+    '',
+    '## Assistant (2026-11-23T06:16:00Z)',
+    '',
+    'Configured three servers.',
+    '',
+    '```text',
+    '## User (not a turn: inside a fence)',
+    '```',
+    '',
+    '## Reasoning',
+    '',
+    'thinking that should not be dialogue',
+    '',
+    '## User (2026-11-23T06:22:06Z)',
+    '',
+    'thanks',
+])
+
+
+@pytest.mark.parametrize('harness', ['Antigravity', 'Codex'])
+def test_native_markdown_export_reads_fields_and_turns(tmp_path, harness):
+    path = tmp_path / '2026-11-23-080420-session.md'
+    path.write_text(NATIVE_EXPORT.replace('Antigravity', harness), encoding='utf-8')
+    s = harvest.parse_md(path, None)
+    assert s.tool == f'{harness.lower()} (export)'
+    assert s.sid == '6c53-demo'
+    assert s.project == 'D:\\src\\gallery'
+    assert s.started.year == 2026 and s.started.month == 11 and s.started.day == 23
+    assert [(t.role, t.text.splitlines()[0]) for t in s.turns] == [
+        ('user', 'set up the missing tools'), ('assistant', 'Configured three servers.'), ('user', 'thanks')]
+    joined = '\n'.join(t.text for t in s.turns)
+    assert 'read_file' not in joined and 'thinking' not in joined
+    assert '## User (not a turn: inside a fence)' in joined

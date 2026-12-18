@@ -237,13 +237,23 @@ def test_exported_chats_in_the_checkout_root_are_listed(tmp_path, tools, capsys)
     (repo / f"{day}-101500-fix-the-widget.txt").write_text(" Claude Code v2.1.0\n\n> private words\n", encoding="utf-8")
     (repo / f"{day}-111500-plan.md").write_text("# Chat export\n\n- Harness: Codex\n", encoding="utf-8")
     (repo / f"{day}-121500-meeting-notes.md").write_text("# Notes\n", encoding="utf-8")
+    (repo / f"{day}-131500-antigravity-session.md").write_text(
+        "# Antigravity conversation\n\n- **Conversation ID:** `c1`\n", encoding="utf-8")
+    (repo / f"{day}-141500-review.md").write_text("# Codex conversation\n\n## User\n\nreview it\n", encoding="utf-8")
+    (repo / f"{day}-091500-old-cursor.md").write_text("# Chat export\n\n- Transcript: `t1`\n\n## User\n\nhi\n", encoding="utf-8")
+    (repo / f"{day}-081500-old-antigravity.md").write_text(
+        "# Chat export\n\n## User\n\nhi\n\n## Assistant\n\n**Tool Call: `read_file`**\n", encoding="utf-8")
     (repo / "2020-01-01-101500-old.txt").write_text("Claude Code v1", encoding="utf-8")
     (repo / "requirements.txt").write_text("Claude Code v1", encoding="utf-8")
     entry = report(capsys, "--repo", str(repo), "--no-prs")["repositories"][0]
-    assert [Path(x["file"]).name for x in entry["exports"]] == [f"{day}-111500-plan.md", f"{day}-101500-fix-the-widget.txt"]
+    assert [(Path(x["file"]).name, x["harness"]) for x in entry["exports"]] == [
+        (f"{day}-141500-review.md", "codex"), (f"{day}-131500-antigravity-session.md", "antigravity"),
+        (f"{day}-111500-plan.md", "codex"), (f"{day}-101500-fix-the-widget.txt", "claude"),
+        (f"{day}-091500-old-cursor.md", "cursor"), (f"{day}-081500-old-antigravity.md", "antigravity")]
     assert collect.main(["--repo", str(repo), "--no-prs"]) == 0
     out = capsys.readouterr().out
-    assert "fix-the-widget" in out and "private words" not in out
+    assert "fix-the-widget.txt (claude)" in out and "antigravity-session.md (antigravity)" in out
+    assert "private words" not in out and "review it" not in out
 
 
 def test_works_without_tracker_or_gh_and_says_what_it_could_not_read(tmp_path, tools, capsys):

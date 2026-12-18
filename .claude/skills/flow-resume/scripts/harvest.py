@@ -1042,6 +1042,8 @@ def parse_md(path: Path, project: str | None) -> Session | None:
                 updated=mtime(path), started=date_from_name(path.name))
     if EXPORT_HEADER.match(md):
         return parse_chat_export(md, s)
+    if NATIVE_HEADER.match(md):
+        return parse_native_export(md, s)
     s.turns = split_md_turns(md)
     if not s.turns:
         s.turns = [Turn("assistant", md)]
@@ -1098,6 +1100,48 @@ def parse_chat_export(md: str, s: Session) -> Session:
                 s.touch(f.strip())
     dialogue = EXPORT_TOOL.sub("", body)
     s.turns = split_md_turns(dialogue)
+    s.finalize()
+    return s
+
+
+# Antigravity's own Markdown export ("# Antigravity conversation"), and the same layout titled "# Codex conversation".
+NATIVE_HEADER = re.compile(r"\A\s*# (Antigravity|Codex) conversation\s*\n")
+NATIVE_FIELD = re.compile(r"^- \*\*(Conversation ID|Session ID|Workspace|Exported):\*\*\s*`?(.+?)`?\s*$", re.M)
+NATIVE_TURN = re.compile(r"^## (User|Assistant|Activity|Reasoning)\b\s*(?:\((?P<at>[^)]*)\))?\s*$")
+
+
+def parse_native_export(md: str, s: Session) -> Session:
+    """Turns come from "## User (<time>)" and "## Assistant (<time>)"; "## Activity" and "## Reasoning" are left out."""
+    harness = NATIVE_HEADER.match(md).group(1).lower()
+    head = md[:2000]
+    fields = {k.lower(): v.strip() for k, v in NATIVE_FIELD.findall(head)}
+    s.tool = f"{harness} (export)"
+    s.sid = fields.get("conversation id") or fields.get("session id") or s.sid
+    s.project = s.project or fields.get("workspace")
+    s.note = f"{harness.capitalize()} Markdown export"
+    role, buf, fence, first_at = None, [], None, None
+
+    def flush():
+        text = clean("\n".join(buf))
+        if role in ("user", "assistant") and text:
+            s.turns.append(Turn(role, text))
+
+    for ln in md.splitlines():
+        fm = FENCE.match(ln)
+        if fm:  # headings inside fenced code are content, as in split_md_turns
+            if fence is None:
+                fence = fm.group(1)
+            elif fm.group(1).startswith(fence[0]) and len(fm.group(1)) >= len(fence):
+                fence = None
+        m = NATIVE_TURN.match(ln) if fence is None and not fm else None
+        if m:
+            flush()
+            role, buf = m.group(1).lower(), []
+            first_at = first_at or parse_time(m.group("at"))
+        elif role:
+            buf.append(ln)
+    flush()
+    s.started = parse_time(fields.get("exported")) or first_at or s.started
     s.finalize()
     return s
 

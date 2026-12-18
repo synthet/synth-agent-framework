@@ -69,7 +69,7 @@ Other users' profiles are never discovered automatically.
   - Lines without `step_index` fall back to generic parsing (role from `role`/`type`/`author`/`source`).
 - **Project:** steps carry no cwd. It is guessed from absolute paths in tool arguments and `file://` URIs, then collapsed to the git root.
 - **Resume:** `agy --conversation <id>` for CLI conversations; IDE conversations are opened in the Agent Manager.
-- **Exports:** Antigravity can export a conversation to Markdown, and SpecStory (`specstory sync antigravity`) can too. Pass those with `--md` for full dialogue.
+- **Exports:** Antigravity can export a conversation to Markdown (`# Antigravity conversation`, read by `parse_native_export`; see below), and SpecStory (`specstory sync antigravity`) can too. Pass those with `--md` for full dialogue.
 
 ## Grok CLI
 - **Path:** `$GROK_HOME` or `~/.grok`, under `sessions/<url-encoded-cwd>/<session-id>/`.
@@ -93,4 +93,8 @@ Other users' profiles are never discovered automatically.
   - `- Harness:` sets the tool to `<harness> (export)`; files without it are pre-2026-10-24 exports (Cursor, or Antigravity when tool calls read ``**Tool Call: `name`**``).
   - `- Transcript:` is the session id, `- Workspace:` the project, `- Exported:` the start time, `- Resume:` the native resume command.
   - `**Tool: <name>**` + fenced input blocks are removed from the dialogue; edit-tool inputs (`file_path`, `path`, `Path`, `TargetFile`, apply_patch headers) become files touched.
+- **Native Antigravity exports** (`# Antigravity conversation`; the same layout titled `# Codex conversation` is read the same way) are parsed by `parse_native_export`:
+  - `- **Conversation ID:**` is the session id, `- **Workspace:**` the project and `- **Exported:**` the start time; the first turn's time is the fallback.
+  - `## User (<time>)` and `## Assistant (<time>)` start turns. `## Activity` (a list of tool calls) and `## Reasoning` sections are left out of the dialogue. Headings inside fenced code are content.
+- **Look at the content, not the name.** A `.txt` named `…-codex-conversation.txt` was a Claude Code export whose first prompt pasted a Codex conversation, and `…-claude-code-v21347.txt` one that pasted an earlier export. The pasted text stays inside that prompt.
 - **Date:** taken from the filename (`2026-10-10_14-30Z-…`), otherwise from mtime.

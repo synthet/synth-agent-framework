@@ -50,8 +50,9 @@ python <skill-dir>/scripts/collect.py --all                  # the current proje
   "sessions left out". `--no-sessions` skips the source.
 - A removed worktree still counts when it was at `<repository>.worktrees/<name>`. Any other folder that is gone is
   listed under "unread", because its repository can't be told: some of those sessions may belong to this recap.
-- **Exported chats** are saved transcripts in the checkout's root folder. They are listed by file name only, and only
-  when the name starts with a timestamp (`YYYY-MM-DD-HHMMSS-`). The name can repeat the first words of a prompt, so
+- **Exported chats** are saved transcripts in the checkout's root folder. They are listed by file name only, with the
+  tool that wrote them, and only when the name starts with a timestamp (`YYYY-MM-DD-HHMMSS-`) and the first lines show
+  a Claude Code `/export`, an `agent-ops:export-chat` file or an Antigravity or Codex Markdown export. The name can repeat the first words of a prompt, so
   leave it out of a recap meant for others. Don't open an export unless the user asks: they are long and can hold
   private text.
 
