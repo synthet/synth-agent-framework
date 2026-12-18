@@ -10,7 +10,7 @@
     "Do not work around a refusal with `send_message`.",
     "never route around the check",
     "in Rust they answer `not_ported`",
-    "The Rust stack has no session registry yet.",
+    "A build without these tools is older: coordinate through the task tracker instead.",
     "Do not load the whole inbox into the prompt."
   ],
   "must_not_contain": [
