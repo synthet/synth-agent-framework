@@ -1,36 +1,47 @@
 # Herdr: open and watch the tabs
 
-Used on Windows with herdr-app 0.1.21 in December 2026. Herdr's own manuals are current, so read them first:
-`herdr-app --skill` for the window, `hc --skill` for the terminals. If the commands aren't on PATH on Windows, look in
-`%LOCALAPPDATA%\Programs\herdr-app` and `%LOCALAPPDATA%\Programs\herdr-core`.
+Used on Windows with herdr-app 0.1.21 and hc 0.1.23 in December 2026. Herdr's own manuals are current, so read them before
+anything this page doesn't cover: `herdr-app --skill` for the window, `hc --skill` for the terminals, `herdr-app commands` for
+every command and its arguments. If the programs aren't on PATH on Windows, look in `%LOCALAPPDATA%\Programs\herdr-app` and
+`%LOCALAPPDATA%\Programs\herdr-core`. The scripts look there themselves.
 
 ## Open
 
-One space per group, one tab per session. Run `herdr-app ls` first: a space with the group's name may already exist.
-
-```powershell
-herdr-app do space.new '{"name":"Photo","tab":"gallery","folder":"C:/src/gallery","focus":false,"argv":["pwsh","-NoExit","-Command","claude -n gallery (Get-Content -Raw -Encoding utf8 -LiteralPath ''C:/src/notes/.local/gallery.md'')"]}' | Out-String
+```bash
+python <skill-dir>/scripts/fanout.py herdr plan.json     # checks the plan again, then STARTS the sessions
+python <skill-dir>/scripts/fanout.py verify plan.json    # after about 15 seconds
 ```
 
-- The first tab of a group comes from `space.new`. Add the others with `tab.new`, which takes `"name"` for the tab and
-  `"space"` for the space id that `space.new` or `ls` printed.
-- The doubled quotes around the prompt path are PowerShell quoting. In a POSIX shell, build the JSON with a script instead.
-- `"focus": false` keeps the user's current tab in front. Without it, the new tab takes over while they may be typing.
-- Start one session, see it in `fanout.py status`, then start the rest. A quoting mistake then costs one tab, not six.
+- One space per group, one tab per session. A space with the group's name is reused. A session without a group gets its own.
+- The tabs open with `focus` false, so the user's current tab stays in front.
+- It prints each session's terminal, such as `gallery | t9 | Photo`. There is no layout file to clean up.
+- It refuses a tab name that is already there. That tab can hold a session that waits for folder trust, which no session list
+  shows. Look at it with `hc read`, and tell the user. Never close a tab to make room.
+- It stops at the first error, and the sessions printed before it run. Use a new plan with only the missing ones.
+
+## By hand
+
+For a single extra tab, or a split:
+
+```bash
+herdr-app ls                                                            # spaces, tabs, terminals and their ids
+herdr-app do tab.new '{"space":"<id>","name":"logs","folder":"C:/src/gallery","focus":false}'
+```
+
+- `space.new` and `tab.new` answer with the new `space`, `tab` and `terminal`. A refused command prints an `error` and exits 1.
 - In PowerShell, pipe every `herdr-app` call, for example to `Out-String`. It is a window app, so without a pipe
   PowerShell doesn't wait: the exit code is lost, and the output comes late or not at all. Bash needs no pipe.
-- The answer is JSON: the new ids (*manual*, not seen here), or an `error` with exit code 1. If the user asks for
-  win-gui-mcp, its `launch_app` can run the same command, but it returns no ids and reports `Timeout`, because the command
-  opens no window of its own. The first run here used that route.
+- win-gui-mcp's `launch_app` can run the same commands, but it returns no ids and reports `Timeout`. Use it only if the user
+  asks for it.
 - After any unclear result, run `herdr-app ls` before you try again. A second call makes a second tab and session.
-
-Then run `fanout.py verify plan.json`. There is no layout file to clean up.
 
 ## Watch
 
-`herdr-app ls` shows each tab's terminal, such as `t4`, and its status. `hc read t4` prints what is on its screen, so you
-can report the question a session asked. Both only read.
+Use `session-watch`: `watch.py status --herdr` shows which tab each session is in, `read` prints its screen, and `show` brings it
+forward. Its `wait` reports the next question.
 
 - Stop watching when any session stops, and report that one.
+- `herdr-app ls` can still name `claude-code` on a tab after Claude has ended there. `hc ls` and `hc get` are right.
 - Don't answer for the user. `hc send` and `hc keys` type into the session, and `hc send --force` can answer an open dialog.
-- Closing a tab or space ends its sessions. Closing the Herdr window doesn't.
+- Close only tabs you opened and the user no longer needs. Closing a tab or space ends its sessions. Closing the Herdr
+  window doesn't.

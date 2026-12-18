@@ -12,7 +12,7 @@ reviewer's rows and the decider's pick, detect a stale question, and journal the
                                    append one bounded row (no raw text) to the day's journal
   report [--days N]                counts by outcome and escalation reason
 
-Prompt file (JSON, written by the agent from "watch.py status --json" and a screenshot of the session's tab):
+Prompt file (JSON, written by the agent from "watch.py read" in Herdr, or "watch.py status --json" and a screenshot):
   {"session_id": "...", "status_updated_at": 1797543947559, "waiting_for": "input needed",
    "question": "Which report?", "options": ["Short", "Full", "Type something."], "screen": "<last screen lines>"}
 

@@ -90,7 +90,8 @@ python <skill-dir>/scripts/fanout.py open monday        # checks again, then sta
 A checkout where a session already runs is refused. Stop and ask: only when the user wants a second session there, add
 `"allow_live": true` to that session in the plan.
 
-**In Herdr,** run `check`, skip `write` and `open`, and follow [references/herdr.md](references/herdr.md).
+**In Herdr,** run `check`, then `fanout.py herdr plan.json` instead of `write` and `open`. It opens one space per group behind
+the user's current tab. Details: [references/herdr.md](references/herdr.md).
 
 Don't type into tabs when the layout works: keys go to whatever has focus. When the link can't be used, read
 [references/synth-term.md](references/synth-term.md) for the fallback and the known traps.
@@ -104,8 +105,8 @@ Don't type into tabs when the layout works: keys go to whatever has focus. When 
    session, write a new plan with only that one. **Never answer trust, permission or
    other questions in a tab, and never change the trust setting:** it also turns on that folder's pre-approved permissions.
 3. For each waiting session, say what it waits for; `verify` and `status` show it. Waiting isn't working. A session that
-   ended its turn with a question shows as `idle`, so read its tab. Report the first session that stops: waiting until all
-   of them stop hides a question the user could already answer.
+   ended its turn with a question shows as `idle`, so read its tab (in Herdr: `agent-ops:session-watch`'s `watch.py read <name>`).
+   Report the first session that stops: waiting until all of them stop hides a question the user could already answer.
 4. If you wrote a layout, run `fanout.py clean monday`, so old prompts can't be started again by accident. Keep the
    prompt files.
 

@@ -380,3 +380,85 @@ def test_verify_refuses_a_file_that_is_not_a_plan(tmp_path, monkeypatch, capsys,
 def test_a_layout_name_cannot_leave_the_folder(data):
     with pytest.raises(SystemExit):
         fanout.main(["--data-dir", str(data), "clean", "../x"])
+
+
+class FakeHerdr:
+    def __init__(self, *spaces):
+        self.spaces, self.made, self.fail_at = list(spaces), [], None
+
+    def __call__(self, *args):
+        if args == ("ls",):
+            return {"spaces": self.spaces}
+        assert args[0] == "do"
+        if len(self.made) == self.fail_at:
+            raise fanout.HerdrError("no room")
+        self.made.append((args[1], json.loads(args[2])))
+        number = len(self.made)
+        return {"space": f"sp{number}", "tab": f"tb{number}", "terminal": f"t{number}"}
+
+
+def space(name, *tabs, machine=None):
+    return {"id": f"id-{name}", "name": name, "machine": machine, "tabs": [{"name": tab} for tab in tabs]}
+
+
+@pytest.fixture
+def herdr(monkeypatch):
+    def install(*spaces):
+        fake = FakeHerdr(*spaces)
+        monkeypatch.setattr(fanout, "herdr_app", fake)
+        return fake
+
+    return install
+
+
+def test_herdr_opens_one_space_per_group_without_taking_focus(plan, tmp_path, herdr, capsys):
+    fake = herdr()
+    for item in plan["sessions"]:
+        item["group"] = "Photo"
+    assert fanout.main(["herdr", save(tmp_path, plan), "--shell", "pwsh"]) == 0
+    (first, one), (second, two) = fake.made
+    assert (first, one["name"], one["tab"]) == ("space.new", "Photo", "gallery")
+    assert (second, two["space"], two["name"]) == ("tab.new", "sp1", "engine")
+    assert one["focus"] is False and two["focus"] is False
+    assert one["folder"] == plan["sessions"][0]["cwd"]
+    assert one["argv"][:3] == ["pwsh", "-NoExit", "-Command"] and one["argv"][3].startswith("claude -n gallery (Get-Content")
+    assert "engine | t2 | Photo" in capsys.readouterr().out
+
+
+def test_herdr_reuses_a_space_and_gives_an_ungrouped_session_its_own(plan, tmp_path, herdr):
+    fake = herdr(space("Photo", "old"), space("engine", machine="vps"))
+    plan["sessions"][0]["group"] = "Photo"
+    assert fanout.main(["herdr", save(tmp_path, plan), "--shell", "posix"]) == 0
+    assert [(c, a.get("space"), a["name"]) for c, a in fake.made] == [
+        ("tab.new", "id-Photo", "gallery"), ("space.new", None, "engine")]
+    assert fake.made[0][1]["argv"][:2] == ["sh", "-lc"]
+
+
+def test_herdr_refuses_a_tab_that_is_already_there_and_an_unclear_space(plan, tmp_path, herdr, capsys):
+    fake = herdr(space("Tools", "engine"))
+    assert fanout.main(["herdr", save(tmp_path, plan)]) == 1 and not fake.made
+    assert "engine" in capsys.readouterr().out
+    plan["sessions"][0]["group"] = "Photo"
+    fake = herdr(space("Photo"), space("Photo"))
+    assert fanout.main(["herdr", save(tmp_path, plan)]) == 1 and not fake.made
+    assert "two spaces" in capsys.readouterr().out
+
+
+def test_herdr_checks_the_plan_first_and_stops_at_the_first_error(plan, tmp_path, herdr, capsys):
+    fake = herdr()
+    fake.fail_at = 1
+    assert fanout.main(["herdr", save(tmp_path, plan)]) == 1 and len(fake.made) == 1
+    captured = capsys.readouterr()
+    assert "gallery | t1" in captured.out and "engine" in captured.err and "herdr-app ls" in captured.err
+    Path(plan["sessions"][0]["prompt_file"]).unlink()
+    fake = herdr()
+    assert fanout.main(["herdr", save(tmp_path, plan)]) == 1 and not fake.made
+
+
+def test_herdr_app_errors_are_raised(monkeypatch):
+    monkeypatch.setattr(fanout.shutil, "which", lambda name: "herdr-app")
+    for text, expected in (('{"error": "no space"}', "no space"), ("", "no JSON")):
+        done = subprocess.CompletedProcess([], 1, text, "")
+        monkeypatch.setattr(fanout.subprocess, "run", lambda *a, done=done, **k: done)
+        with pytest.raises(fanout.HerdrError, match=expected):
+            fanout.herdr_app("ls")

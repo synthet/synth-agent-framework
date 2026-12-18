@@ -4,14 +4,20 @@
   status [--json]   one row per live interactive session: name, state, what it waits for, age, folder
   wait [--timeout S] [--interval S]
                     block until a session newly starts waiting, then print its row as JSON
+  status --herdr    the same rows with the Herdr terminal (t4) and tab each session runs in, when that is certain
+  read WHO          the text on that session's Herdr screen as JSON, with the state it belongs to; changes nothing
+  show WHO [--seconds N]
+                    bring that session's Herdr tab forward, only when the user is idle, and confirm it
   user-idle [--seconds N]
                     exit 0 when nobody has used the keyboard or mouse for N seconds (default 10), else 5;
                     run it before any click so the orchestrator never takes the screen from the user
 
 Run state and identity come from Claude Code's own session files (~/.claude/sessions/<pid>.json), never from
 the screen. Only a "waiting" session is a candidate: a busy session whose output prints "1/2/3" or old "yes/no"
-text is not a question. This script reads files and never sends input to any session.
-Exit 0: done. Exit 2: wrong usage. Exit 3: wait timed out. Exit 5: the user is active, or that can't be told. Standard library only.
+text is not a question. WHO is a session id, or a name that only one live session has. In Herdr, this script can list
+and read terminals and focus one; it never sends input to any session.
+Exit 0: done. Exit 1: Herdr failed, or the session's tab can't be told. Exit 2: wrong usage. Exit 3: wait timed out.
+Exit 4: the session moved on during the read. Exit 5: the user is active, or that can't be told. Standard library only.
 """
 from __future__ import annotations
 
@@ -19,12 +25,24 @@ import argparse
 import ctypes
 import json
 import os
+import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Optional, Sequence
 
 WAITING = "waiting"
+# Everything this script may run in Herdr, with the folder each program is installed in on Windows. No entry types,
+# answers, closes or starts anything.
+HERDR = {
+    "hc": ("herdr-core", (("ls",), ("get",), ("read",))),
+    "herdr-app": ("herdr-app", (("status",), ("do", "agent.focus"))),
+}
+
+
+class HerdrError(RuntimeError):
+    """Herdr isn't there, refused the command, or can't say which terminal a session has."""
 
 
 def alive(pid: int, started: object = None) -> bool:
@@ -117,7 +135,118 @@ def describe(item: dict) -> str:
     state = item["status"] + (f" ({item['waiting_for']})" if item["waiting_for"] else "")
     age = "" if item["age_seconds"] is None else f" | {item['age_seconds'] // 60} min"
     mark = "* " if item["candidate"] else "  "
-    return f"{mark}{item['name']} | {state}{age} | {item['cwd']}"
+    tab = f" | {item['terminal']} {item['where'] or ''}".rstrip() if item.get("terminal") else ""
+    return f"{mark}{item['name']} | {state}{age} | {item['cwd']}{tab}"
+
+
+def program_path(name: str) -> Optional[str]:
+    found = shutil.which(name)
+    if not found and os.environ.get("LOCALAPPDATA"):  # the Windows installers don't add these to PATH
+        path = Path(os.environ["LOCALAPPDATA"], "Programs", HERDR[name][0], name + ".exe")
+        found = str(path) if path.is_file() else None
+    return found
+
+
+def herdr(program: str, *args: str) -> dict:
+    """Run one of the HERDR commands and return its JSON answer."""
+    if not any(args[: len(allowed)] == allowed for allowed in HERDR[program][1]):
+        raise ValueError(f"not a command this script may run: {program} {' '.join(args)}")
+    path = program_path(program)
+    if path is None:
+        raise HerdrError(f"{program} isn't installed, or isn't on PATH")
+    try:
+        done = subprocess.run([path, *args], capture_output=True, encoding="utf-8", errors="replace", timeout=30)
+        answer = json.loads(done.stdout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise HerdrError(f"{program} {args[0]}: {error}") from error
+    except ValueError as error:
+        raise HerdrError(f"{program} {args[0]}: no JSON answer (is Herdr open?)") from error
+    if done.returncode or not isinstance(answer, dict) or "error" in answer:
+        raise HerdrError(f"{program} {args[0]}: {answer}")
+    return answer
+
+
+def parents() -> dict:
+    """The parent process id of every process on this PC."""
+    if os.name != "nt":
+        out = subprocess.run(["ps", "-Ao", "pid=,ppid="], capture_output=True, text=True, check=True).stdout
+        return {int(pid): int(parent) for pid, parent in (line.split() for line in out.splitlines())}
+
+    class Entry(ctypes.Structure):  # PROCESSENTRY32W
+        _fields_ = [("size", ctypes.c_ulong), ("usage", ctypes.c_ulong), ("pid", ctypes.c_ulong),
+                    ("heap", ctypes.c_size_t), ("module", ctypes.c_ulong), ("threads", ctypes.c_ulong),
+                    ("parent", ctypes.c_ulong), ("priority", ctypes.c_long), ("flags", ctypes.c_ulong),
+                    ("exe", ctypes.c_wchar * 260)]
+
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+    snapshot = ctypes.c_void_p(kernel.CreateToolhelp32Snapshot(0x2, 0))  # TH32CS_SNAPPROCESS
+    entry = Entry()
+    entry.size = ctypes.sizeof(Entry)
+    table = {}
+    more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+    while more:
+        table[entry.pid] = entry.parent
+        more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+    kernel.CloseHandle(snapshot)
+    return table
+
+
+def add_terminals(found: list) -> list:
+    """Add each session's Herdr terminal: the one whose shell is a parent process of the session.
+
+    Titles and folders can be shared or stale, so they don't count. None: not in Herdr, or not certain.
+    """
+    addresses = [t["address"] for t in herdr("hc", "ls", "--json")["terminals"]]
+    terminals = [herdr("hc", "get", a, "--json") for a in addresses if "/" not in a]  # "vps/t4" is another machine's
+    table = parents()
+    for item in found:
+        item["terminal"] = item["where"] = item["tab"] = item["asks"] = None
+        chain, pid = set(), item["pid"]
+        while pid and pid not in chain:
+            chain.add(pid)
+            pid = table.get(pid)
+        mine = [t for t in terminals
+                if t.get("pid") in chain and (t.get("status") or {}).get("app") == "claude-code"]
+        if len(mine) == 1:
+            labels, status = mine[0].get("labels") or {}, mine[0]["status"]
+            item.update(terminal=mine[0]["address"], where=labels.get("where"), tab=labels.get("herdr.tab"))
+            if status.get("state") == "blocked":
+                item["asks"] = {k: status.get(k) for k in ("kind", "msg")}
+    used = [item["terminal"] for item in found]
+    for item in found:
+        if used.count(item["terminal"]) > 1:  # two sessions in one terminal: its screen may be the other one's
+            item["terminal"] = item["where"] = item["tab"] = item["asks"] = None
+    return found
+
+
+def find(who: str, folder: Optional[Path]) -> dict:
+    """The one live session with this id or name, with its Herdr terminal."""
+    everyone = rows(folder)
+    found = [r for r in everyone if who in (r["session_id"], r["name"])]
+    if len(found) != 1:
+        raise LookupError(f"{len(found)} live sessions are called {who!r}; use a session_id from status --json")
+    add_terminals(everyone)
+    item = found[0]
+    if item["terminal"] is None:
+        raise HerdrError(f"{item['name']}: can't tell which Herdr terminal it runs in, or it isn't in Herdr")
+    return item
+
+
+def focus(terminal: str, tab: Optional[str]) -> bool:
+    """Show a terminal's tab. True when the window then says that this tab is in front."""
+    herdr("herdr-app", "do", "agent.focus", json.dumps({"terminal": terminal}))
+    return tab is not None and herdr("herdr-app", "status").get("tab") == tab  # its "agent" field can lag behind
+
+
+def read(who: str, folder: Optional[Path]) -> Optional[dict]:
+    """A session's screen with the state it belongs to. None: the session moved on while it was read."""
+    item = find(who, folder)
+    screen = herdr("hc", "read", item["terminal"], "--json")
+    now = next((r for r in rows(folder) if r["session_id"] == item["session_id"]), None)
+    if now is None or (now["status"], now["status_updated_at"]) != (item["status"], item["status_updated_at"]):
+        return None
+    return {**item, "text": screen.get("text"), "complete": screen.get("complete"), "why": screen.get("why")}
 
 
 def wait(folder: Optional[Path], timeout: float, interval: float) -> Optional[dict]:
@@ -138,22 +267,56 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     status = sub.add_parser("status", help="list live sessions")
     status.add_argument("--json", action="store_true")
+    status.add_argument("--herdr", action="store_true", help="add the Herdr terminal and tab of each session")
+    sub.add_parser("read", help="print a session's Herdr screen").add_argument("who")
+    shower = sub.add_parser("show", help="bring a session's Herdr tab forward")
+    shower.add_argument("who")
+    shower.add_argument("--seconds", type=float, default=10.0)
     waiter = sub.add_parser("wait", help="wait until a session starts waiting")
     waiter.add_argument("--timeout", type=float, default=600.0)
     waiter.add_argument("--interval", type=float, default=5.0)
     idle = sub.add_parser("user-idle", help="exit 0 when the user hasn't touched keyboard or mouse for a while")
     idle.add_argument("--seconds", type=float, default=10.0)
     args = parser.parse_args(argv)
-    folder = sessions_dir(args.sessions_dir)
-    if args.command == "user-idle":
+    for stream in (sys.stdout, sys.stderr):  # a pipe on Windows can't print every session or tab name otherwise
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        return run(parser, args, sessions_dir(args.sessions_dir))
+    except HerdrError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    except LookupError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+
+
+def run(parser: argparse.ArgumentParser, args: argparse.Namespace, folder: Path) -> int:
+    if args.command in ("user-idle", "show"):
         seconds = idle_seconds()
         if seconds is None:
             print("can't tell whether the user is active: treat as active")
             return 5
         print(f"last input {seconds:.0f} s ago")
-        return 0 if seconds >= args.seconds else 5
+        if seconds < args.seconds:
+            return 5
+        if args.command == "user-idle":
+            return 0
+        item = find(args.who, folder)
+        if not focus(item["terminal"], item["tab"]):
+            print(f"not confirmed: {item['terminal']} may not be in front", file=sys.stderr)
+            return 1
+        print(f"in front: {describe(item)}")
+        return 0
+    if args.command == "read":
+        screen = read(args.who, folder)
+        if screen is None:
+            print("the session moved on while its screen was read; nothing to use", file=sys.stderr)
+            return 4
+        print(json.dumps(screen, indent=2))
+        return 0
     if args.command == "status":
-        found = rows(folder)
+        found = add_terminals(rows(folder)) if args.herdr else rows(folder)
         if args.json:
             print(json.dumps(found, indent=2))
         elif not found:

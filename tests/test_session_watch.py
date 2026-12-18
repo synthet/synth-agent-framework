@@ -123,5 +123,143 @@ def test_idle_seconds_reads_this_desktop():
 
 def test_script_never_sends_input():
     text = (ROOT / ".claude/skills/session-watch/scripts/watch.py").read_text(encoding="utf-8")
-    for word in ("SendInput", "keybd_event", "WriteConsoleInput", "type_text", "press_key", "subprocess"):
+    for word in ("SendInput", "keybd_event", "WriteConsoleInput", "type_text", "press_key", "Popen", "os.system"):
         assert word not in text
+    # It may start two things: ps, and Herdr's read and focus commands. Anything else needs a decision by the owner.
+    assert text.count("subprocess.") == text.count("subprocess.run(") + 1 == 3  # the extra one is TimeoutExpired
+    assert watch.HERDR == {
+        "hc": ("herdr-core", (("ls",), ("get",), ("read",))),
+        "herdr-app": ("herdr-app", (("status",), ("do", "agent.focus"))),
+    }
+
+
+class FakeHerdr:
+    """Herdr's two programs. Session s-2 (pid 2) runs in t4: its parent 20 has the terminal's shell 30 as parent."""
+
+    def __init__(self, app="claude-code", pid=30):
+        self.calls, self.focused, self.on_read = [], "t1", lambda: None
+        self.terminal = {"address": "t4", "pid": pid, "labels": {"where": "Tools / asks", "herdr.tab": "tab-t4"},
+                         "status": {"app": app, "state": "done"} if app else None}
+
+    def __call__(self, program, *args):
+        self.calls.append((program, *args))
+        if args[0] == "ls":
+            return {"terminals": [{"address": "t4"}, {"address": "vps/t4"}]}
+        if args[0] == "get":
+            assert args[1] == "t4"  # another machine's process ids mean nothing here
+            return self.terminal
+        if args[0] == "read":
+            self.on_read()
+            return {"text": "Which report?\n1. Short", "complete": False, "why": "blocked", "how": "screen"}
+        if args[0] == "do":
+            self.focused = json.loads(args[2])["terminal"]
+            return {"ok": True}
+        return {"agent": "t1", "tab": f"tab-{self.focused}"}  # "agent" lags in the real one too
+
+
+@pytest.fixture
+def herdr(tmp_path, live, monkeypatch):
+    session(tmp_path, 1, "elsewhere", "busy")
+    session(tmp_path, 2, "asks", "waiting", "input needed", updated=7)
+    fake = FakeHerdr()
+    monkeypatch.setattr(watch, "herdr", fake)
+    monkeypatch.setattr(watch, "parents", lambda: {1: 10, 10: 0, 2: 20, 20: 30, 30: 40, 40: 30})
+    monkeypatch.setattr(watch, "idle_seconds", lambda: 60.0)
+    return fake
+
+
+def call(tmp_path, *args):
+    return watch.main(["--sessions-dir", str(tmp_path), *args])
+
+
+def test_a_session_is_matched_to_its_herdr_terminal_by_process(tmp_path, herdr, capsys):
+    assert call(tmp_path, "status", "--herdr", "--json") == 0
+    rows = {r["name"]: r for r in json.loads(capsys.readouterr().out)}
+    assert rows["asks"]["terminal"] == "t4" and rows["asks"]["where"] == "Tools / asks"
+    assert rows["elsewhere"]["terminal"] is None and rows["asks"]["asks"] is None
+    herdr.terminal["status"].update(state="blocked", kind="permission", msg="approve Bash: ls")
+    assert call(tmp_path, "status", "--herdr", "--json") == 0
+    asks = {r["name"]: r["asks"] for r in json.loads(capsys.readouterr().out)}
+    assert asks == {"asks": {"kind": "permission", "msg": "approve Bash: ls"}, "elsewhere": None}
+    assert call(tmp_path, "status", "--herdr") == 0
+    assert "| t4 Tools / asks" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("change", [{"pid": 99}, {"status": None}, {"status": {"app": "codex", "state": "idle"}}])
+def test_a_terminal_that_is_not_surely_the_sessions_is_not_used(tmp_path, herdr, capsys, change):
+    herdr.terminal.update(change)
+    assert call(tmp_path, "read", "asks") == 1
+    assert "can't tell" in capsys.readouterr().err
+    assert not [c for c in herdr.calls if "read" in c]
+
+
+def test_two_sessions_in_one_terminal_are_not_told_apart(tmp_path, herdr, monkeypatch, capsys):
+    monkeypatch.setattr(watch, "parents", lambda: {1: 30, 2: 20, 20: 30})
+    assert call(tmp_path, "status", "--herdr", "--json") == 0
+    assert [r["terminal"] for r in json.loads(capsys.readouterr().out)] == [None, None]
+    assert call(tmp_path, "read", "asks") == 1 and "can't tell" in capsys.readouterr().err
+
+
+def test_show_needs_the_tab_id_to_confirm(tmp_path, herdr, capsys):
+    del herdr.terminal["labels"]["herdr.tab"]
+    assert call(tmp_path, "show", "asks") == 1 and "not confirmed" in capsys.readouterr().err
+
+
+def test_read_returns_the_screen_with_the_state_it_belongs_to(tmp_path, herdr, capsys):
+    assert call(tmp_path, "read", "s-2") == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["text"].startswith("Which report?") and out["why"] == "blocked" and out["complete"] is False
+    assert out["session_id"] == "s-2" and out["status_updated_at"] == 7 and out["waiting_for"] == "input needed"
+    assert not [c for c in herdr.calls if c[0] == "herdr-app"]  # reading never moves the user's view
+
+
+def test_read_refuses_a_screen_when_the_session_moved_on(tmp_path, herdr, capsys):
+    herdr.on_read = lambda: session(tmp_path, 2, "asks", "busy", updated=8)
+    assert call(tmp_path, "read", "asks") == 4
+    captured = capsys.readouterr()
+    assert "Which report?" not in captured.out and "moved on" in captured.err
+
+
+def test_show_needs_an_idle_user_and_confirms_the_tab(tmp_path, herdr, monkeypatch, capsys):
+    assert call(tmp_path, "show", "asks") == 0 and herdr.focused == "t4"
+    herdr.focused = "t1"
+    for seconds in (3.0, None):
+        monkeypatch.setattr(watch, "idle_seconds", lambda seconds=seconds: seconds)
+        assert call(tmp_path, "show", "asks") == 5 and herdr.focused == "t1"
+
+
+def test_show_reports_a_tab_that_did_not_come_forward(tmp_path, herdr, monkeypatch, capsys):
+    real = herdr.__call__
+    monkeypatch.setattr(watch, "herdr", lambda *a: {"ok": True} if a[1] == "do" else real(*a))
+    assert call(tmp_path, "show", "asks") == 1 and "not confirmed" in capsys.readouterr().err
+
+
+def test_a_shared_or_unknown_name_is_refused(tmp_path, herdr, capsys):
+    session(tmp_path, 3, "asks", "busy")
+    assert call(tmp_path, "read", "asks") == 2 and "2 live sessions" in capsys.readouterr().err
+    assert call(tmp_path, "read", "nobody") == 2
+    assert call(tmp_path, "read", "s-2") == 0
+
+
+@pytest.mark.parametrize("args", [
+    ("hc", "send", "t4", "yes"), ("hc", "keys", "t4", "enter"), ("hc", "kill", "t4"), ("hc", "interrupt", "t4"),
+    ("herdr-app", "ls"), ("herdr-app", "do", "terminal.send_key", "{}"), ("herdr-app", "do", "tab.close", "{}"), ("hc",), ("hc", "run", "x"),
+])
+def test_only_read_and_focus_commands_can_run(monkeypatch, args):
+    monkeypatch.setattr(watch.subprocess, "run", lambda *a, **k: pytest.fail("it ran"))
+    with pytest.raises(ValueError):
+        watch.herdr(*args)
+
+
+def test_herdr_errors_are_reported(tmp_path, live, monkeypatch, capsys):
+    monkeypatch.setattr(watch, "program_path", lambda name: None)
+    assert call(tmp_path, "status", "--herdr") == 1 and "isn't installed" in capsys.readouterr().err
+    monkeypatch.setattr(watch, "program_path", lambda name: name)
+    for text, expected in (('{"error": {"kind": "x", "message": "no terminal"}}', "no terminal"), ("oops", "no JSON")):
+        done = watch.subprocess.CompletedProcess([], 1, text, "")
+        monkeypatch.setattr(watch.subprocess, "run", lambda *a, done=done, **k: done)
+        assert call(tmp_path, "status", "--herdr") == 1 and expected in capsys.readouterr().err
+
+
+def test_parents_reads_this_process():
+    assert watch.parents()[os.getpid()] == os.getppid()

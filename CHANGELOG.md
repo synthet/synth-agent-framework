@@ -32,6 +32,10 @@ All notable changes to this framework are documented here. The format follows
   `session-option-reviewer` agent and Jev's pick, discards stale results and journals digests only. Neither skill
   has a write path: the user answers in the tab. `sync_assistant_trees.py` can now ship an agent in a family other
   than sdlc (`AGENT_FAMILIES`). agent-ops 0.7.0.
+- The session skills work in Herdr through its command line (scf-z3ry1). `session-fanout` opens a checked plan there with
+  `fanout.py herdr`, behind the user's current tab. `session-watch` finds a session's tab by process (`status --herdr`),
+  reads its screen as text (`read`) and brings it forward when the user is idle (`show`). `session-recommend` reads the
+  question that way, without a screenshot. They still never type an answer. agent-ops 0.8.0.
 - `fanout.py verify` refuses a JSON file that isn't a plan or lists no sessions, instead of a traceback or a pass
   (scf-ewyba). agent-ops 0.7.3.
 - `flow-tracks` reads a blocked ticket's newest notes before it lists the ticket as waiting on the user, so a decision
