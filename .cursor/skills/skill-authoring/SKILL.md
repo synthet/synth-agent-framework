@@ -55,6 +55,9 @@ Use this skill for tasks that mention any of these:
    `git checkout -- <path>`, and stage only the paths your change owns.
 5. **Validate.** Run frontmatter and sync checks. Add focused tests when changing sync behavior,
    frontmatter contracts, or deterministic helper scripts.
+   Also run `python scripts/run_agent_eval_fixtures.py` and `python -m pytest tests -q`: fixtures in
+   `evals/skill-scenarios/` pin exact sentences, so a harmless rewording can fail them. When the pinned sentence is a
+   safety rule, restore it and add your text beside it. Change the fixture only when the rule itself changed.
 6. **Review for safety.** Apply `.agent/SKILL_CHANGE_AST10_REVIEW.md`: honest metadata, no hidden
    risky behavior, no secrets, no surprising external export, and generated mirrors committed with
    the canonical source.
@@ -164,9 +167,13 @@ When improving an existing skill, compare against the previous version and look 
 - [ ] Generated mirrors updated with `python scripts/sync_assistant_trees.py`
 - [ ] `python scripts/sync_assistant_trees.py --check` passes
 - [ ] `python scripts/ci/check_agent_frontmatter.py` passes
+- [ ] `python scripts/run_agent_eval_fixtures.py` and `python -m pytest tests -q` pass
 - [ ] `.agent/SKILL_INVENTORY.md` updated for new or materially changed skills
 - [ ] AST10 review considerations documented in the PR summary for material changes
 - [ ] PR can't merge because `docs/agent-asset-inventory.md` conflicts with another skill PR: merge
       `origin/main` into the branch, take either side of that file, run
       `python scripts/generate_agent_asset_inventory.py` and its `--check`, then push without force. It's
       generated, so don't hand-merge it.
+- [ ] After merging `origin/main`, each plugin you changed has a `version` in `plugins/<family>/.claude-plugin/plugin.json`
+      above the one on `main`; then rerun the checks. Two open PRs often pick the same next number. Git merges equal
+      numbers without a conflict, and an installed plugin updates only when its version changes.

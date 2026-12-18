@@ -24,6 +24,10 @@ All notable changes to this framework are documented here. The format follows
   the `karpathy-guidelines` skill stays. fff and Graphify setup moved to `docs/guides/optional-search-mcp.md`.
   `agent_setup.py` no longer writes "commands were not detected", and `detect_commands.py` recognises a single .NET
   solution. sdlc 0.5.7.
+- Four skill lessons: `merge-pr`, `ship-pr` and `bg-status` check git-ignored files before a worktree is removed;
+  `skill-authoring` and `lesson-to-skill` run the eval fixtures and tests, and `skill-authoring` covers a plugin version
+  conflict between two PRs; `cross-pc-message` reads the thread before a reply. git 0.5.7, agent-ops 0.8.2, sdlc 0.5.8
+  (scf-iydu4).
 - The confirmation rule accepts the owner's standing instructions for side-effecting operations they name. Destructive
   operations still always need confirmation.
 

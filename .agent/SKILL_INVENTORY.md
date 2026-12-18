@@ -16,7 +16,7 @@ commands or edit code/config as part of its procedure.
 | agent-memory | Log sessions, dream consolidation, promote memory, load context (bootloader over `scripts/agent-memory/`) | L2 | 2026-07-19 |
 | app-icons | Design, render, verify and wire Synth-family (Zed/Warp-style) app icons and favicons | L1 | 2026-11-01 |
 | autonomous-run-contract | Metric, budget, revert rule, and stop conditions before an unattended or fanned-out run | L1 | 2026-07-25 |
-| bg-status | Read-only snapshot of background work (Claude tasks, detached workers, GPU, Docker, logs, worktrees, peer sessions), flags first; optional per-project probes in `.claude/bg-status.json`, `docker exec` probes only with `--exec-probes` | L1 | 2026-11-02 |
+| bg-status | Read-only snapshot of background work (Claude tasks, detached workers, GPU, Docker, logs, worktrees, peer sessions), flags first; optional per-project probes in `.claude/bg-status.json`, `docker exec` probes only with `--exec-probes` | L1 | 2026-12-18 |
 | backlog-queue | Provider-oriented backlog queue; local markdown, GitHub Issues, optional GitHub Projects | L2 | 2026-07-01 |
 | commit-conventions | Conventional Commits and PR title wording | L1 | 2026-07-01 |
 | cross-pc-sync | Messages between PCs through a shared synced folder (`<from>-to-<to>`): whoami, threads with whose turn it is, new package / reply with the standard header, `watch` (one-shot or streaming), and a secret check on outgoing text. The share's `AGENTS.md` stays the authority; the helper only adds files (writes sync to every PC) and refuses an empty or untitled draft | L2 | 2026-12-15 |
@@ -37,13 +37,13 @@ commands or edit code/config as part of its procedure.
 | eval | Capture task quality signals to agent memory (**compiled harness**) | L2 | 2026-07-21 |
 | export-chat | Export the Cursor agent transcript to Markdown or the clipboard, like Claude Code `/export` | L2 | 2026-10-01 |
 | karpathy-guidelines | Deliberate coding checklist: assumptions, simplicity, surgical diffs, verifiable goals | L2 | 2026-07-14 |
-| lesson-to-skill | Turn session corrections, mistakes, and repetitions into enriched or new agent assets | L2 | 2026-12-16 |
+| lesson-to-skill | Turn session corrections, mistakes, and repetitions into enriched or new agent assets | L2 | 2026-12-18 |
 | elaborate-spec | Ground an external spec or roadmap in the repo: prior-work search, area explorers, first-hand verification, per-item specs, tasks, checker (`scripts/spec_checks.py`) and a T-n agent-flow import table | L2 | 2026-12-16 |
 | mcp-server-design | Design MCP servers with safe transport, discoverable tools, pagination, and validation | L1 | 2026-07-14 |
 | synthet-repos | Map a task to the public synthet repository that owns it | L1 | 2026-11-07 |
 | release-bump | Semver bump, changelog promotion, release commit prep (**compiled harness**) | L2 | 2026-07-19 |
 | security-review | Lightweight pre-merge security sanity check | L1 | 2026-07-01 |
-| skill-authoring | Create and improve first-party skills with progressive disclosure and eval guidance | L2 | 2026-11-09 |
+| skill-authoring | Create and improve first-party skills with progressive disclosure and eval guidance | L2 | 2026-12-18 |
 | subagent-review | Review-only external CLI orchestration and structured lightweight decisions (`swarm_decide`) via MCP | L1 | 2026-10-25 |
 | systematic-debugging | Evidence-first root-cause debugging with reproduce/minimise/hypothesis/regression loop | L2 | 2026-07-14 |
 | test-driven-development | Red-green-refactor workflow for behavior changes with practical test seams, differential and property tests | L2 | 2026-12-16 |
@@ -59,8 +59,8 @@ commands or edit code/config as part of its procedure.
 | remote-build | Build on a paired build PC over SSH: resolve the host by hostname, pre-flight it (no other heavy build, RAM, disk, clean checkout fast-forwarded to the exact commit), start the build detached with a done-file, verify artifacts (commit, size, SHA-256, version), copy them into a same-commit checkout on each target with a hash read-back, and run each target's project install only after the user approves that PC. User-typed only | L2 | 2026-12-16 |
 | flow-fix | Fix the one problem the latest report named: diagnose read-only, back up before overwriting, smallest reversible fix, verify what the user sees, report with an undo path. Triggered by /flow-fix or "fix it" after a report | L2 | 2026-12-16 |
 | flow-check | Recover the ticket's goal, criteria and scope, review the diff against them in both directions, re-plan via flow-status | L2 | 2026-12-16 |
-| ship-pr | The full delivery cycle for one change: start from local work (commit the intended files, secrets gate, push, open the PR) or an open PR, fix CI failures at the root cause, wait for green on the exact head commit, respect review sign-off, merge, verify, fast-forward the local default branch. User-typed only; `--no-ci` gates locally when CI exists but can't run. Runs owner-gated steps itself after the user's yes; never hands the user a command | L2 | 2026-12-17 |
-| merge-pr | Merge one PR without fixing anything: CI already green on the exact head commit; Actions could not start (billing, spending limit, minutes), with the workflow steps replayed locally; a mix of the two; or no CI at all, with the declared checks run locally. Merge pinned to the head commit. User-typed only; runs owner-gated steps itself after the user's yes, never hands the user a command | L2 | 2026-12-17 |
+| ship-pr | The full delivery cycle for one change: start from local work (commit the intended files, secrets gate, push, open the PR) or an open PR, fix CI failures at the root cause, wait for green on the exact head commit, respect review sign-off, merge, verify, fast-forward the local default branch. User-typed only; `--no-ci` gates locally when CI exists but can't run. Runs owner-gated steps itself after the user's yes; never hands the user a command | L2 | 2026-12-18 |
+| merge-pr | Merge one PR without fixing anything: CI already green on the exact head commit; Actions could not start (billing, spending limit, minutes), with the workflow steps replayed locally; a mix of the two; or no CI at all, with the declared checks run locally. Merge pinned to the head commit. User-typed only; runs owner-gated steps itself after the user's yes, never hands the user a command | L2 | 2026-12-18 |
 | validate-implementation | Per-AC Verified/Failed/Unknown verdicts with evidence (**compiled harness**) | L2 | 2026-07-19 |
 | verification-before-completion | Evidence-backed completion claims with fresh command proof (**compiled harness**) | L1 | 2026-12-16 |
 
