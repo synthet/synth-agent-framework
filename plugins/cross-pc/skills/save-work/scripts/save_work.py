@@ -84,9 +84,17 @@ def slug(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "-", s).strip("-.") or "x"
 
 
-def scrub_url(url: str) -> str:
-    url = re.sub(r"^(\w+://)[^/@]+@", r"\1", url.strip())
-    return url.split("?", 1)[0]
+def remote_key(url: str) -> str:
+    """host/owner/repo, lowercased, without credentials or .git; "" for a local path or file:// remote, which
+    names a folder on this machine and must not travel."""
+    u = url.strip().split("?", 1)[0].rstrip("/")
+    m = re.match(r"^[a-z][a-z0-9+.-]*://(?:[^/@]+@)?([^/:]+)(?::\d+)?/(.+)$", u, re.I)
+    if not m:
+        m = re.match(r"^(?:[^/@:]+@)?([^/:\\]{2,}):(?!\\)(.+)$", u)  # scp-like git@host:owner/repo
+    if not m or u.lower().startswith("file:"):
+        return ""
+    path = re.sub(r"\.git$", "", m.group(2).strip("/"))
+    return f"{m.group(1)}/{path}".lower()
 
 
 def sha256(p: Path) -> str:
@@ -113,10 +121,12 @@ def excluded(path: str, globs: list[str]) -> bool:
 def repo_info(repo: Path) -> dict:
     top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
     remotes = git(top, "remote").split()
-    origin = ""
+    origin, local_name = "", ""
     if remotes:
         name = "origin" if "origin" in remotes else remotes[0]
-        origin = scrub_url(git(top, "remote", "get-url", name).strip())
+        url = git(top, "remote", "get-url", name).strip()
+        origin = remote_key(url)
+        local_name = re.sub(r"\.git$", "", re.split(r"[/\\:]", url.rstrip("/\\"))[-1])
     default = ""
     code, out = git_rc(top, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
     if code == 0 and out.strip():
@@ -129,7 +139,7 @@ def repo_info(repo: Path) -> dict:
     default_sha = git(top, "rev-parse", default + "^{commit}").strip() if default else ""
     code, head = git_rc(top, "symbolic-ref", "-q", "--short", "HEAD")
     main_tree = Path(git(top, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()).parent
-    name = re.sub(r"\.git$", "", re.split(r"[/\\:]", origin.rstrip("/\\"))[-1]) if origin else main_tree.name
+    name = origin.rsplit("/", 1)[-1] if origin else (local_name or main_tree.name)
     return {"top": top, "name": slug(name), "folder": top.name, "origin": origin, "has_remote": bool(remotes), "default": default,
             "default_sha": default_sha, "head_branch": head.strip() if code == 0 else "",
             "head_sha": git(top, "rev-parse", "HEAD").strip()}
@@ -227,6 +237,12 @@ def scan(repo: Path, fetch: bool = False) -> dict:
     for w in worktrees(top):
         wt = w["path"]
         label = "." if w["main"] else wt.name
+        if not w.get("branch"):
+            lost = int(git(top, "rev-list", "--count", w["head"], "--not", "--branches", "--remotes").strip())
+            if lost:
+                items.append({"id": f"detached:{label}", "kind": "detached", "worktree": label, "tip": w["head"],
+                              "commits": lost, "status": "needs-human: detached HEAD with commits on no branch; "
+                              "the user creates a branch, then run scan again"})
         op = in_progress(wt)
         changed, untracked, unmerged = dirty_paths(wt)
         changed = [p for p in changed if p != TRACKER]
@@ -288,6 +304,23 @@ def check_text(data: bytes) -> str:
         return ""
     line = data[: m.start()].count(b"\n") + 1
     return f"possible credential on patch line {line}"
+
+
+def local_only(top: Path, base: str, packed_tips: list[str], has_remote: bool) -> bool:
+    """True when base is on no remote and in no bundle of this run, so a fresh clone could not apply the patch."""
+    args = ["rev-list", "-1", base, "--not", *packed_tips] + (["--remotes"] if has_remote else [])
+    return bool(git(top, *args).strip())
+
+
+def branch_problem(top: Path, tip: str, has_remote: bool, globs: list[str]) -> str:
+    """Secret-looking or excluded names and credential text in any commit the bundle would carry."""
+    span = [tip, "--not", "--remotes"] if has_remote else [tip]
+    names = sorted({n for n in git(top, "log", "--format=", "--name-only", *span).splitlines() if n.strip()})
+    bad = [n for n in names if secret_name(n) or excluded(n, globs)]
+    if bad:
+        return "commits touch secret-looking or excluded files: " + ", ".join(bad[:5])
+    hit = check_text(git_bytes(top, "log", "-p", "--binary", "--format=", *span))
+    return hit.replace("patch line", "line of the branch's diffs") if hit else ""
 
 
 def worktree_patch(wt: Path, globs: list[str], max_bytes: int, tmp: Path) -> tuple[bytes, list[str], list[dict]]:
@@ -359,6 +392,7 @@ def pack(repo: Path, out: Path, wanted: list[str], globs: list[str], max_mb: flo
     missing = sorted(set(wanted) - {i["id"] for i in found["items"]})
     before = state(top)
     packed: list[dict] = []
+    packed_tips: list[str] = []
     refused: list[dict] = [{"id": m, "reason": "no such item"} for m in missing]
     dest.mkdir(parents=True)
     with tempfile.TemporaryDirectory(prefix="save-work-") as t:
@@ -369,16 +403,25 @@ def pack(repo: Path, out: Path, wanted: list[str], globs: list[str], max_mb: flo
                 continue
             rec = {k: v for k, v in item.items() if k not in ("status",)}
             if item["kind"] == "branch":
+                problem = branch_problem(top, item["tip"], info["has_remote"], globs)
+                if problem:
+                    refused.append({"id": item["id"], "reason": problem})
+                    continue
                 f = dest / f"branch-{slug(item['branch'])}.bundle"
                 args = ["bundle", "create", str(f), f"refs/heads/{item['branch']}"]
                 if info["has_remote"]:
                     args += ["--not", "--remotes"]
                 git(top, *args)
                 rec["prerequisites"], _ = bundle_header(f)
+                packed_tips.append(item["tip"])
             elif item["kind"] == "tickets":
                 f = dest / "tickets.jsonl"
                 f.write_text("\n".join(tracker_changes(top, info)) + "\n", encoding="utf-8", newline="\n")
             else:
+                if local_only(top, item["base"], packed_tips, info["has_remote"]):
+                    refused.append({"id": item["id"], "reason": f"base {item['base'][:12]} is on no remote and in no "
+                                    "bundle of this save; add the branch that holds it"})
+                    continue
                 if item["kind"] == "uncommitted":
                     wt = next(w["path"] for w in worktrees(top)
                               if ("." if w["main"] else w["path"].name) == item["worktree"])
@@ -461,6 +504,7 @@ def verify(out: Path, repo: Path) -> dict:
     manifests = sorted(out.glob("*/manifest.json")) or sorted(out.glob("manifest.json"))
     info = repo_info(repo)
     top = info["top"]
+    skipped = 0
     tmp = Path(tempfile.mkdtemp(prefix="save-work-verify-"))
     try:
         mirror = tmp / "mirror.git"
@@ -470,6 +514,7 @@ def verify(out: Path, repo: Path) -> dict:
             m = json.loads(mf.read_text(encoding="utf-8"))
             theirs = m.get("repo", {})
             if (theirs.get("origin") or theirs.get("name")) != (info["origin"] or info["name"]):
+                skipped += 1
                 results.append({"id": mf.parent.name, "ok": True, "skipped": True,
                                  "detail": "another repository; verify it with its own --repo"})
                 continue
@@ -501,6 +546,9 @@ def verify(out: Path, repo: Path) -> dict:
                 results.append(res)
     finally:
         rmtree(tmp)
+    if len(manifests) == skipped:
+        results.append({"id": info["name"], "ok": False,
+                        "detail": "no manifest here belongs to this repository, so nothing was verified"})
     return {"schema": SCHEMA, "dir": str(out), "ok": all(r["ok"] for r in results), "results": results}
 
 
@@ -514,7 +562,8 @@ def render_scan(r: dict) -> str:
         extra = {"branch": lambda: f"{i['commits']} commits, tip {i['tip'][:12]}",
                  "uncommitted": lambda: f"{i['changed']} changed, {i['untracked']} untracked, base {i['base'][:12]}",
                  "stash": lambda: f"{i['subject']}, base {i['base'][:12]}",
-                 "tickets": lambda: f"{i['lines']} tracker lines differ from origin"}[i["kind"]]()
+                 "tickets": lambda: f"{i['lines']} tracker lines differ from origin",
+                 "detached": lambda: f"{i['commits']} commits, tip {i['tip'][:12]}"}[i["kind"]]()
         lines.append(f"  {i['id']:<40} {i['status']:<22} {extra}")
     if not r["items"]:
         lines.append("  nothing unfinished")

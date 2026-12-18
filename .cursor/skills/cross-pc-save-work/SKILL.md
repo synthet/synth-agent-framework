@@ -28,7 +28,8 @@ python $S verify <scratch>/save --repo <checkout>  # SHA256SUMS, then each item 
 
 - **Backup** (no peer named): the set goes to `private/backups/git/unfinished-<host>-<YYYY-MM-DD>/` in the
   share. The share's `AGENTS.md` names `private/backups/git/` for git bundle backups; read it first, as
-  cross-pc-sync says. Nothing from `private/` ever goes into a repository.
+  cross-pc-sync says. This is the one place outside your outgoing folders that this skill writes, because the
+  owner's share rules put backups there. Nothing from `private/` ever goes into a repository.
 - **Peer package** (the user names a host): the set goes into this PC's outgoing folder as a cross-pc-sync
   package, `<me>-to-<peer>/unfinished-work-<YYYY-MM-DD>/`, with a README the peer can act on.
 - Repositories: the current checkout, or the ones the user names. For "everything in my projects folder", run
@@ -45,6 +46,7 @@ reached origin drops out. Items:
 | `uncommitted:<worktree>` | tracked changes and untracked files against HEAD, per worktree (`.` is the main one) | packed; `needs-human` (merge, rebase or conflicts in progress) is refused |
 | `stash:<n>` | one stash, its untracked part included | packed |
 | `tickets` | `.agent-flow/tickets.jsonl` lines that differ from origin's snapshot | packed |
+| `detached:<worktree>` | commits on a detached HEAD that no branch or remote holds | refused as `needs-human`: the user names a branch for them, then scan again |
 
 The agent decides, the script only proposes:
 
@@ -68,13 +70,19 @@ gets its own subfolder and `SHA256SUMS` covers them all. `pack`:
 - leaves out ignored files, secret-looking names (`.env`, keys, `settings.local.json` ...) and files over
   `--max-mb` (25 by default, the share's limit), listing each one, and refuses an item whose text looks like a
   credential;
+- scans every commit a bundle would carry, not just its tip, with the same rules. A file can't be left out of a
+  commit, so a branch with a secret-looking file or credential text anywhere in it is refused; rewriting that
+  history is the user's call;
+- refuses a patch whose base is on no remote and in no bundle of the same save, because a fresh clone could not
+  apply it. Pack the branch that holds the base in the same run (branches are packed first);
 - compares the refs, the stash list, the index and each worktree's status before and after, and fails if
   anything changed.
 
 Then run `verify`. It must print `ok` for every row: each bundle passes `git bundle verify` and fetches into a
 temporary mirror clone, each patch applies with `git apply --check` on its base there. A `FAIL` means the
-item would not restore: fix the cause (a missing base usually means the base commit exists only in a local
-branch, so pack that branch too) or report it as not saved.
+item would not restore: fix the cause or report it as not saved. Manifests of other repositories are skipped
+(matched by normalized remote: host/owner/repo), and `verify` fails when none matches `--repo`. The mirror holds
+this checkout's local commits too, so the base rule in `pack` is what makes a patch safe for a fresh clone.
 
 ## 4. Write it to the share
 

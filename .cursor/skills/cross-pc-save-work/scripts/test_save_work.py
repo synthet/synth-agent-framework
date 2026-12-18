@@ -87,6 +87,16 @@ class Repo(unittest.TestCase):
         return {i["id"]: i for i in result["items"]}
 
 
+class RemoteKey(unittest.TestCase):
+    def test_normalizes_and_drops_local_paths(self):
+        for url in ("https://github.com/Owner/Repo.git", "git@github.com:owner/repo.git",
+                    "ssh://git@github.com:22/owner/repo", "https://example:example-token@github.com/owner/repo/"):
+            self.assertEqual(sw.remote_key(url), "github.com/owner/repo", url)
+        for url in ("C:\\src\\origin.git", "C:/src/origin.git", "/srv/git/origin.git", "file:///srv/git/x.git",
+                    "..\\origin.git"):
+            self.assertEqual(sw.remote_key(url), "", url)
+
+
 class Scan(Repo):
     def test_lists_only_what_exists_here(self):
         found = self.items(sw.scan(self.work))
@@ -97,6 +107,18 @@ class Scan(Repo):
         self.assertEqual(found["uncommitted:."]["changed"], 1)  # a.txt; the tracker file is its own item
         self.assertEqual(found["stash:0"]["subject"], "On main: parked")
         self.assertEqual(found["tickets"]["lines"], 1)
+
+    def test_detached_head_with_lost_commits_needs_a_human(self):
+        run(self.work, "stash", "push", "-q", "-u", "-m", "park for the test")
+        run(self.work, "switch", "-q", "--detach", "feature")
+        (self.work / "e.txt").write_text("e\n", encoding="utf-8")
+        run(self.work, "add", "e.txt")
+        run(self.work, "commit", "-q", "-m", "on no branch")
+        found = self.items(sw.scan(self.work))
+        self.assertTrue(found["detached:."]["status"].startswith("needs-human"))
+        m = sw.pack(self.work, self.out, ["detached:."], [], 25)
+        self.assertEqual(m["items"], [])
+        self.assertTrue(m["refused"][0]["reason"].startswith("needs-human"))
 
     def test_in_progress_operation_needs_a_human(self):
         git_dir = Path(run(self.work, "rev-parse", "--absolute-git-dir").strip())
@@ -128,13 +150,51 @@ class Pack(Repo):
         sums = (self.out / "SHA256SUMS").read_text(encoding="utf-8")
         self.assertIn("origin/manifest.json", sums)
         self.assertIn(packed["branch:feature"]["sha256"], sums)
-        self.assertNotIn(str(self.tmp), json.dumps(m["repo"]))
+        self.assertEqual(m["repo"]["origin"], "")  # a local-path remote is a machine path: never recorded
+        self.assertNotIn(self.tmp.name, (dest / "manifest.json").read_text(encoding="utf-8"))
 
     def test_exclude_and_item_selection(self):
         m = sw.pack(self.work, self.out, ["uncommitted:."], ["img.bin"], 25)
         self.assertEqual([i["id"] for i in m["items"]], ["uncommitted:."])
         reasons = {s["path"]: s["reason"] for s in m["items"][0]["skipped"]}
         self.assertEqual(reasons["img.bin"], "excluded")
+
+    def test_size_limit(self):
+        m = sw.pack(self.work, self.out, ["uncommitted:."], [], 0.0002)  # about 210 bytes
+        self.assertEqual(m["items"], [])
+        self.assertIn("size limit", m["refused"][0]["reason"])
+        self.assertIn({"path": "img.bin", "reason": "over the size limit"}, m["refused"][0]["skipped"])
+
+    def test_patch_on_a_local_only_base_needs_its_branch(self):
+        run(self.work, "switch", "-q", "feature")  # carries the uncommitted work onto the unpushed branch
+        m = sw.pack(self.work, self.out, ["uncommitted:."], [], 25)
+        self.assertEqual(m["items"], [])
+        self.assertIn("on no remote and in no bundle", m["refused"][0]["reason"])
+        out2 = self.tmp / "share" / "second"
+        m = sw.pack(self.work, out2, ["branch:feature", "uncommitted:."], [], 25)
+        self.assertEqual(sorted(self.items(m)), ["branch:feature", "uncommitted:."])
+        fresh = self.tmp / "fresh"
+        run(self.tmp, "clone", "-q", str(self.origin), str(fresh))
+        result = sw.verify(out2, fresh)
+        self.assertTrue(result["ok"], result)
+
+    def test_branch_secrets_refuse_the_bundle(self):
+        run(self.work, "stash", "push", "-q", "-u", "-m", "park for the test")
+        run(self.work, "switch", "-q", "-c", "leaky")
+        (self.work / "id_ed25519").write_text("not really a key\n", encoding="utf-8")
+        run(self.work, "add", "id_ed25519")
+        run(self.work, "commit", "-q", "-m", "oops")
+        run(self.work, "switch", "-q", "-c", "token", "main")
+        (self.work / "cfg.txt").write_text("key = ghp_" + "b" * 36 + "\n", encoding="utf-8")
+        run(self.work, "add", "cfg.txt")
+        run(self.work, "commit", "-q", "-m", "add token")
+        (self.work / "cfg.txt").write_text("key = from env\n", encoding="utf-8")
+        run(self.work, "commit", "-q", "-am", "remove token")  # still in the history the bundle carries
+        m = sw.pack(self.work, self.out, ["branch:leaky", "branch:token"], [], 25)
+        self.assertEqual(m["items"], [])
+        reasons = {r["id"]: r["reason"] for r in m["refused"]}
+        self.assertIn("id_ed25519", reasons["branch:leaky"])
+        self.assertIn("possible credential", reasons["branch:token"])
 
     def test_refuses_credential_text(self):
         (self.work / "notes.md").write_text("token ghp_" + "a" * 36 + "\n", encoding="utf-8")
@@ -173,6 +233,17 @@ class Verify(Repo):
         self.assertTrue(result["ok"], result)
         self.assertTrue(any(r.get("skipped") and r["id"] == "solo" for r in result["results"]))
         self.assertTrue(sw.verify(self.out, other)["ok"])
+
+    def test_fails_when_no_manifest_matches(self):
+        sw.pack(self.work, self.out, ["tickets"], [], 25)
+        other = self.tmp / "solo2"
+        run(self.tmp, "init", "-q", str(other))
+        (other / "x.txt").write_text("x\n", encoding="utf-8")
+        run(other, "add", "x.txt")
+        run(other, "commit", "-q", "-m", "solo")
+        result = sw.verify(self.out, other)
+        self.assertFalse(result["ok"])
+        self.assertIn("nothing was verified", result["results"][-1]["detail"])
 
     def test_fails_on_a_changed_file(self):
         m = sw.pack(self.work, self.out, [], [], 25)
