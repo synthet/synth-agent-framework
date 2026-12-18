@@ -17,7 +17,7 @@ This copies the scaffold into `../my-app`, substitutes `${PLACEHOLDER}` tokens, 
 marked `TODO(...)` for things only you know (repo URL and optional backlog-provider IDs). Then:
 
 1. `cd ../my-app && git init`
-2. Fill in build/test/lint commands in `CLAUDE.md` + `AGENTS.md`.
+2. Fill in build/test/lint commands in `AGENTS.md`.
 3. Choose a backlog provider in `.agent/backlog/`; fill GitHub Projects `TODO(...)` markers only if you use that provider.
 4. Run `python scripts/sync_assistant_trees.py` whenever you edit `.claude/` assets.
 
@@ -53,7 +53,7 @@ Keep authoring skills under `.claude/skills/`. Install shared common-skills glob
 | Slash commands | `.claude/commands/` | `/spec /plan /implement /test-and-fix /pr-ready /release-notes`, wiki, memory, external-review, `/task-claim` |
 | Skills | `.claude/skills/` | agent-memory, commit-conventions, security-review, critical-commit-audit, systematic-debugging, test-driven-development, verification-before-completion, karpathy-guidelines, subagent-review, backlog-queue, mcp-server-design, threat-modeling-agentic-tools, validate-implementation, release-bump, plus CLI/tooling skills |
 | Subagents | `.claude/agents/` | pr-ready-hygiene, critical-commit-audit, external-cli/codex/gemini reviewers |
-| Rules | `.claude/rules/` | Always-on safety, SDLC core, and Karpathy coding guardrails |
+| Rules | `.claude/rules/` | Always-on safety and SDLC core |
 | Cursor mirror | `.cursor/` | **Generated** from `.claude/` by `scripts/sync_assistant_trees.py` |
 | Codex skills | `.agents/skills/` | **Generated** repository skills for Codex |
 | Codex setup | `.codex/` | Project config plus generated custom subagents |

@@ -168,3 +168,31 @@ def test_detect_rust_supported_signals(tmp_path: Path, signal: str, expected: di
         write(tmp_path / "script" / "clippy.ps1", "cargo clippy\n")
 
     assert detect_commands(tmp_path, "rust") == expected
+
+
+def test_detect_dotnet_solution(tmp_path: Path) -> None:
+    write(tmp_path / "Demo.sln")
+    assert detect_commands(tmp_path, "generic") == {"BUILD_CMD": "dotnet build Demo.sln", "TEST_CMD": "dotnet test Demo.sln"}
+
+
+def test_several_dotnet_solutions_are_not_guessed(tmp_path: Path) -> None:
+    write(tmp_path / "A.sln")
+    write(tmp_path / "B.sln")
+    assert detect_commands(tmp_path, "generic") == {}
+
+
+def test_makefile_wins_over_dotnet_solution(tmp_path: Path) -> None:
+    write(tmp_path / "Demo.sln")
+    write(tmp_path / "Makefile", "test:\n\techo ok\n")
+    assert detect_commands(tmp_path, "generic")["TEST_CMD"] == "make test"
+
+
+def test_solution_does_not_fill_gaps_of_another_stack(tmp_path: Path) -> None:
+    write(tmp_path / "A.sln")
+    write(tmp_path / "package.json", '{"name": "demo"}')
+    assert "dotnet" not in " ".join(detect_commands(tmp_path, "node").values())
+
+
+def test_solution_name_with_shell_characters_is_quoted(tmp_path: Path) -> None:
+    write(tmp_path / "R&D(x).SLN")
+    assert detect_commands(tmp_path, "generic")["BUILD_CMD"] == 'dotnet build "R&D(x).SLN"'

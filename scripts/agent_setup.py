@@ -683,9 +683,9 @@ def project_instructions(project: Path, info: dict, canonical: str = ".claude") 
                        "Preserve user edits, credentials, model settings, permissions and unrelated configuration.", ""])
     commands = info.get("commands", {})
     block += "\n".join(f"- {label}: `{commands[key]}`" for key, label in [("BUILD_CMD", "Build"), ("TEST_CMD", "Test"), ("LINT_CMD", "Lint")] if key in commands)
-    if not commands:
-        block += "Project build/test/lint commands were not detected; consult project documentation before executing checks."
-    block += "\n\nShared skills are installed at user level. This repository's skill trees hold project-owned skills and opted-in stack packs only. Synchronize explicitly; startup hooks never install updates.\n" + end
+    if block[-1] != "\n":
+        block += "\n\n"
+    block += "Shared skills are installed at user level. This repository's skill trees hold project-owned skills and opted-in stack packs only. Synchronize explicitly; startup hooks never install updates.\n" + end
     if start in text and end in text:
         text = re.sub(re.escape(start) + r".*?" + re.escape(end), lambda _: block, text, flags=re.S)
     else:

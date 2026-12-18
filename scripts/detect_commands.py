@@ -215,6 +215,15 @@ def detect_rust_commands(target: Path) -> dict[str, str]:
     return result
 
 
+def detect_dotnet_commands(target: Path) -> dict[str, str]:
+    """Build and test commands for a single solution file; several solutions are ambiguous."""
+    solutions = sorted(p.name for p in target.iterdir() if p.suffix.lower() in (".sln", ".slnx") and p.is_file())
+    if len(solutions) != 1:
+        return {}
+    name = solutions[0] if re.fullmatch(r"[\w.-]+", solutions[0]) else f'"{solutions[0]}"'
+    return {"BUILD_CMD": f"dotnet build {name}", "TEST_CMD": f"dotnet test {name}"}
+
+
 def detect_generic_commands(target: Path) -> dict[str, str]:
     result: dict[str, str] = {}
     _apply_runner(result, _makefile_targets(target), "make")
@@ -234,7 +243,10 @@ def detect_commands(target: Path, stack: str) -> dict[str, str]:
     }
     detector = detectors.get(stack, detect_generic_commands)
     result = detector(target)
-    if stack != "generic":
+    if stack == "generic":
+        # Only here: a solution beside a Node or Python project must not fill that stack's gaps.
+        result = {**detect_dotnet_commands(target), **result}
+    else:
         generic = detect_generic_commands(target)
         for key in COMMAND_KEYS:
             if key not in result and key in generic:
