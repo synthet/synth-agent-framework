@@ -16,7 +16,12 @@ Other users' profiles are never discovered automatically.
   - The last `TodoWrite` `input.todos[]`, with fields `content` and `status`.
   - `TaskCreate` / `TaskUpdate` calls. The task id is read from the "Task #N created" tool result.
   - `ExitPlanMode` `input.plan`.
-- **Exports:** `/export` writes a text transcript. User lines start with `> ` and assistant lines with `⏺`. Pass it with `--md`.
+- **Exports:** `/export` writes a text transcript. Pass it with `--md`.
+  - A three-line banner comes first: `Claude Code v<version>`, the model, then the folder the session ran in, which becomes the project.
+  - A prompt starts with `> ` (or `❯ `) at column 0. Assistant text and tool calls start with `●` on Windows and `⏺` on older macOS builds.
+  - Indented and `⎿` lines continue the turn. A line ending in `(ctrl+o to expand)` is a collapsed tool call, so it belongs to the assistant.
+  - `Referenced file` lines before the first prompt, `✻ … for 1m 2s` status lines and `※ recap` lines are dropped.
+  - Tool results are mostly collapsed out of the export, and a pasted earlier export stays inside the prompt that quotes it.
 
 ## OpenAI Codex CLI
 - **Path:** `$CODEX_HOME` or `~/.codex`, under `sessions/YYYY/MM/DD/rollout-<ts>-<uuid>.jsonl`. `archived_sessions/` is read too.
@@ -81,7 +86,7 @@ Other users' profiles are never discovered automatically.
   - headings: `## User`, `### Assistant`
   - bold labels: `**User:**`
   - plain prefixes: `Human:` and `Assistant:`
-  - Claude Code export: `>` and `⏺`
+  - Claude Code export: `>` and `●` or `⏺`, recognised by its `Claude Code v` banner (see above)
   - A file with no markers is treated as one document.
 - **Fenced code:** speaker markers inside ``` fences are content, not turn boundaries.
 - **export-chat files** (`# Chat export` header) are parsed by `parse_chat_export`:

@@ -264,6 +264,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `flow-resume` reads Claude Code `/export` text files again. Current exports mark assistant turns with `●`, not `⏺`,
+  so a whole export was read as one document with no prompts. Prompts, assistant turns and collapsed tool calls are
+  now split, status and recap lines dropped, and the project taken from the export's banner. flow 0.6.6.
 - `task-plan` states the framework importer's limits again (`T-n` ids, `T-n` dependencies, exact `AC-n` cells). The
   paragraph was lost when the skill was renamed from `flow-plan`.
 - `cross-pc-ssh`: parallel runs no longer crash in the location cache. Each process writes its own temp file,

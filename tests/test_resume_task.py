@@ -172,3 +172,62 @@ def test_claude_interruption_at_the_end_is_kept(tmp_path):
     s = _claude_jsonl(tmp_path, [('user', 'Fix it.'), ('assistant', 'Working.'),
                                  ('user', '[Request interrupted by user]')])
     assert s.interrupted
+
+
+CLAUDE_EXPORT = '\n'.join([
+    ' ▐▛███▛█   Claude Code v2.1.351',
+    '▝▜██████▀  Opus 5.5 · Claude Max',
+    ' ▝▝   ▝▝   D:\\src\\gallery',
+    '',
+    '  ⎿  Referenced file docs\\plan.md',
+    '',
+    '> fix the thumbnail cache and run the tests                                    ',
+    '  please, then tell me                                                         ',
+    '',
+    '● I\'ll read the cache module first.',
+    '',
+    '  Read 2 files, ran 1 shell command (ctrl+o to expand)',
+    '',
+    '● Bash(pytest tests/test_cache.py -q)',
+    '  ⎿  3 passed',
+    '',
+    '● The cache is fixed and 3 tests pass.',
+    '',
+    '✻ Brewed for 1m 2s · done 18:32',
+    '',
+    '※ recap: the cache is fixed and tested.',
+    '  Nothing else is left.',
+    '',
+    '> y                                                                             ',
+    '',
+    '  Created PR #12 (ctrl+o to expand)',
+    '',
+    '● PR #12 is open.',
+])
+
+
+@pytest.mark.parametrize('marker', ['●', '⏺'])
+def test_claude_export_splits_prompts_and_assistant_turns(tmp_path, marker):
+    path = tmp_path / '2026-12-17-120000-fix-the-thumbnail-cache.txt'
+    path.write_text(CLAUDE_EXPORT.replace('●', marker), encoding='utf-8')
+    s = harvest.parse_md(path, None)
+    assert s.tool == 'claude-code (export)'
+    assert s.project == 'D:\\src\\gallery'
+    users = [t.text for t in s.turns if t.role == 'user']
+    assert users == ['fix the thumbnail cache and run the tests\n  please, then tell me', 'y']
+    texts = [t.text for t in s.turns if t.role == 'assistant']
+    assert texts[-1] == 'PR #12 is open.'
+    assert 'Created PR #12 (ctrl+o to expand)' in texts
+    assert 'Read 2 files, ran 1 shell command (ctrl+o to expand)' in texts[0]
+    assert '3 passed' in texts[1]
+    joined = '\n'.join(t.text for t in s.turns)
+    assert 'Brewed' not in joined and 'recap' not in joined and 'Nothing else' not in joined
+    assert 'Referenced file' not in joined and 'Claude Code v' not in joined
+
+
+def test_a_document_with_bullets_is_not_read_as_a_claude_export(tmp_path):
+    path = tmp_path / 'notes.md'
+    path.write_text('# Notes\n\n● first point\n● second point\n', encoding='utf-8')
+    s = harvest.parse_md(path, None)
+    assert s.tool != 'claude-code (export)'
+    assert not [t for t in s.turns if t.role == 'user']

@@ -906,6 +906,14 @@ EXPORT_EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "StrReplace",
                      "apply_patch", "search_replace", "write_to_file", "replace_file_content"}
 
 
+CLAUDE_BANNER = re.compile(r"\A(?:[^\n]*\n){0,2}?[^\n]*\bClaude Code v\d[^\n]*\n[^\n]*\n[ \t▝▘]*(?P<cwd>[^\n]*?)\s*$", re.M)
+
+
+def is_claude_terminal_export(md: str) -> bool:
+    """A Claude Code /export text: its banner names the version, or (older macOS builds) it uses ⏺."""
+    return bool(CLAUDE_BANNER.match(md)) or "\n⏺" in md or md.startswith("⏺")
+
+
 def split_md_turns(md: str) -> list[Turn]:
     lines = md.splitlines()
     turns: list[Turn] = []
@@ -917,15 +925,21 @@ def split_md_turns(md: str) -> list[Turn]:
             if t:
                 turns.append(Turn(cur_role, t))
 
-    if "⏺" in md:  # Claude Code /export transcript
+    if is_claude_terminal_export(md):
+        # Each "> " or "❯ " line at column 0 starts a prompt; "⏺" (macOS) or "●" (Windows) starts assistant
+        # text or a tool call. Indented and "⎿" lines continue the turn. The banner and "Referenced file"
+        # lines come before the first turn and are dropped; "✻ … for 1m" status and "※ recap" lines too.
         for ln in lines:
-            if ln.startswith("> "):
-                if cur_role != "user":
-                    flush(); cur_role, buf = "user", []
-                buf.append(ln[2:])
-            elif ln.startswith("⏺"):
-                flush(); cur_role, buf = "assistant", [ln.lstrip("⏺ ")]
-            else:
+            ln = ln.rstrip()
+            if ln[:2] in ("> ", "❯ ") or ln in (">", "❯"):
+                flush(); cur_role, buf = "user", [ln[2:]]
+            elif ln[:1] in ("⏺", "●"):
+                flush(); cur_role, buf = "assistant", [ln[1:].lstrip()]
+            elif ln.endswith("(ctrl+o to expand)") and cur_role != "assistant":
+                flush(); cur_role, buf = "assistant", [ln.strip()]  # collapsed tool calls after a prompt
+            elif ln[:1] in ("✻", "※"):
+                flush(); cur_role, buf = None, []  # status line or recap, with its wrapped lines
+            elif cur_role:
                 buf.append(ln)
         flush()
         return turns
@@ -1037,7 +1051,10 @@ def parse_md(path: Path, project: str | None) -> Session | None:
     if not project:
         hints: list[str] = []
         m2 = re.search(r"(?im)^(?:cwd|workspace|project|directory)\s*[:=]\s*(\S+)", md)
-        if m2:
+        banner = CLAUDE_BANNER.match(md)
+        if banner and banner.group("cwd"):
+            s.project = banner.group("cwd")  # the folder the exported Claude Code session ran in
+        elif m2:
             s.project = file_uri_to_path(m2.group(1)) or m2.group(1)
         elif ".specstory" in path.parts:
             s.project = str(path.parents[2])
