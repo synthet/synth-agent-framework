@@ -128,7 +128,7 @@ def classify(prompt: dict) -> dict:
     reason = None
     if "permission" in waiting_for or "trust" in waiting_for:
         reason = "permission"
-    elif waiting_for and "input" not in waiting_for:
+    elif "input" not in waiting_for:  # empty or unknown: only a known question kind may reach a decider
         reason = "unsupported_wait"
     elif not question.strip() or not labels:
         reason = "free_form"
@@ -268,7 +268,7 @@ def journal_row(pack: dict, outcome: str, choice=None, provider=None, confidence
     stamp = (now or datetime.datetime.now(datetime.timezone.utc)).isoformat(timespec="seconds")
     return {
         "time": stamp,
-        "session": cap(pack.get("session", {}).get("name"), 80),
+        "session": digest(str(pack.get("session", {}).get("name") or "")),
         "prompt": digest(json.dumps(pack.get("identity", {}), sort_keys=True)),
         "question": digest(pack.get("question", "")),
         "mode": "recommend",
@@ -349,15 +349,17 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         print(json.dumps(verdict, indent=2))
         return 1 if verdict["escalate"] else 0
     if args.command == "packet":
-        prompt = read_json(args.prompt)
-        verdict = classify(prompt)  # type: ignore[arg-type]
+        prompt = dict(read_json(args.prompt))  # type: ignore[arg-type]
+        live = live_row(str(prompt.get("session_id")), sessions)
+        if not same_question(prompt, live):
+            print(json.dumps({"stale": True, "reason": "the session is no longer waiting on this question"}))
+            return 4
+        # What the session waits for comes from its own state file, never from the prompt file.
+        prompt["waiting_for"] = live.get("waiting_for")  # type: ignore[union-attr]
+        verdict = classify(prompt)
         if verdict["escalate"]:
             print(json.dumps(verdict, indent=2))
             return 1
-        live = live_row(str(prompt.get("session_id")), sessions)  # type: ignore[union-attr]
-        if not same_question(prompt, live):  # type: ignore[arg-type]
-            print(json.dumps({"stale": True, "reason": "the session is no longer waiting on this question"}))
-            return 4
         print(json.dumps(packet(prompt, live, projects), indent=2))  # type: ignore[arg-type]
         return 0
     if args.command == "report":

@@ -55,7 +55,9 @@ policy, protected git operations, deletes, releases and merges, uploads, opaque 
 eligible, nor are free-text entries. Report an escalation as "needs you: <reason>" and journal it. Don't argue with
 the gate or reword the question to get past it.
 
-`packet` exits 4 when the session no longer waits on this question (stale: say so and move on). Otherwise it prints
+`packet` exits 4 when the session no longer waits on this question (stale: say so and move on). It classifies again
+with what the session's own state file says it waits for, so a permission prompt can't pass as a question even if the
+prompt file says otherwise. Otherwise it prints
 a bounded packet: the session's goal (name and first request), the question, the eligible options as `o1`, `o2`, ...,
 the screen excerpt and `git status`, with secret-shaped text redacted. Nothing from another session goes in.
 

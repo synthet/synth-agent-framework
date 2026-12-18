@@ -68,6 +68,8 @@ def test_hard_risk_in_an_option_label_escalates_the_whole_question():
     ({"options": ["Only one", "Other"]}, "single_option"),
     ({"options": [str(n) for n in range(12)]}, "too_many_options"),
     ({"waiting_for": "something new"}, "unsupported_wait"),
+    ({"waiting_for": None}, "unsupported_wait"),
+    ({"waiting_for": ""}, "unsupported_wait"),
 ])
 def test_other_questions_escalate(over, reason):
     assert rec.classify(prompt(**over))["escalate"] == reason
@@ -141,10 +143,10 @@ def test_same_question_needs_the_same_waiting_state():
     assert not rec.same_question(prompt(), None)
 
 
-def write_session(folder, status="waiting", updated=77):
+def write_session(folder, status="waiting", updated=77, waiting="input needed"):
     folder.mkdir(exist_ok=True)
     item = {"pid": 11, "sessionId": "s-1", "cwd": str(folder), "name": "gallery", "status": status,
-            "statusUpdatedAt": updated, "waitingFor": "input needed" if status == "waiting" else None}
+            "statusUpdatedAt": updated, "waitingFor": waiting if status == "waiting" else None}
     (folder / "11.json").write_text(json.dumps(item), encoding="utf-8")
 
 
@@ -165,9 +167,29 @@ def test_cli_packet_then_fresh_then_stale(tmp_path, monkeypatch, capsys):
     assert rec.main(common + ["packet", "--prompt", str(tmp_path / "p.json")]) == 4
 
 
-def test_cli_packet_refuses_an_escalated_prompt(tmp_path, capsys):
+@pytest.mark.parametrize("claimed", [None, "input needed"])
+def test_cli_packet_uses_the_live_wait_kind_not_the_prompt_file(tmp_path, monkeypatch, capsys, claimed):
+    monkeypatch.setattr(watch, "alive", lambda pid, started=None: True)
+    monkeypatch.setattr(rec, "load_watch", lambda: watch)
+    sessions = tmp_path / "sessions"
+    write_session(sessions, waiting="permission prompt")
+    p = prompt(options=["Yes", "No"])
+    if claimed is None:
+        del p["waiting_for"]
+    else:
+        p["waiting_for"] = claimed
+    (tmp_path / "p.json").write_text(json.dumps(p), encoding="utf-8")
+    assert rec.main(["--sessions-dir", str(sessions), "packet", "--prompt", str(tmp_path / "p.json")]) == 1
+    assert '"permission"' in capsys.readouterr().out
+
+
+def test_cli_packet_refuses_an_escalated_prompt(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(watch, "alive", lambda pid, started=None: True)
+    monkeypatch.setattr(rec, "load_watch", lambda: watch)
+    sessions = tmp_path / "sessions"
+    write_session(sessions, waiting="permission prompt")
     (tmp_path / "p.json").write_text(json.dumps(prompt(waiting_for="permission prompt")), encoding="utf-8")
-    assert rec.main(["packet", "--prompt", str(tmp_path / "p.json")]) == 1
+    assert rec.main(["--sessions-dir", str(sessions), "packet", "--prompt", str(tmp_path / "p.json")]) == 1
     assert '"permission"' in capsys.readouterr().out
 
 
@@ -186,6 +208,7 @@ def test_journal_rows_hold_no_raw_text(tmp_path):
     assert path.name == "journal-20260102.jsonl"
     text = path.read_text(encoding="utf-8")
     assert secret_question not in text and "Short" not in text and '"choice": "o1"' in text
+    assert "gallery" not in text  # the session name is a digest too
     assert rec.journal_row(pack(), "escalated:hard_risk:release")["choice"] is None
     with pytest.raises(ValueError):
         rec.journal_row(pack(), "sent keys")
