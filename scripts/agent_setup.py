@@ -1569,14 +1569,15 @@ def drop_stale_skill_disables(text: str, projects_root: Path) -> str:
 
 
 def project_sync_contract(project: Path, files: dict, contract: dict, owned: dict, state: Path, prune: set[str] | frozenset[str] = frozenset(),
-                          held: set[str] | frozenset[str] = frozenset()):
+                          held: set[str] | frozenset[str] = frozenset(), kept: dict[str, str] | None = None):
     """Render a reviewed repo's own generator in an isolated temporary tree.
 
     Only hash-reviewed stdlib generators can run. No real destination is
     touched while planning, and MCP, permission, hook and Git files are absent.
     Native canonical direction and repository-specific rule conversions win.
     Held skills belong to a plugin now: the result neither mirrors nor deletes
-    the repository's copies.
+    the repository's copies. A file the generator doesn't render is deleted only
+    if the installer wrote it and nobody edited it; kept collects the others.
     """
     script_rel = "scripts/sync_assistant_trees.py"
     script = project / script_rel
@@ -1648,8 +1649,13 @@ def project_sync_contract(project: Path, files: dict, contract: dict, owned: dic
         # spelling that an older strict byte comparison rejects.
         exact = {rel for rel in rendered if rel.startswith(".codex/agents/")}
         deletions = []
-        for rel in set(existing) - set(rendered):
+        for rel in sorted(set(existing) - set(rendered)):
             path = project / rel
+            # prune_skills has already checked what it retires.
+            if rel not in prune and (rel not in owned or not _unmodified(path, owned[rel])):
+                if kept is not None:
+                    kept[rel] = ("edited" if rel in owned else "unowned") + " file that the project's generator doesn't produce"
+                continue
             deletions.append({"path": str(path.absolute()), "relative": rel, "action": "delete", "before_sha256": digest(existing[rel]), "after_sha256": None, "content": "", "before_content": None})
         for rel in list(files):
             if rel.startswith(prefixes):
@@ -1822,12 +1828,16 @@ def build_plan(framework: Path, projects_root: Path, user: Path, state: Path,
                     for skill in (project / tree).iterdir():
                         if skill.is_dir() and skill.name in global_names and not retired(skill):
                             kept.setdefault(skill.name, "project skill shares a global name")
-            diagnostics.extend(tier_diagnostics(info["name"], kept, global_names))
+            unrendered: dict[str, str] = {}
             contract = manifest.get("project_sync_contracts", {}).get(project.name)
             if contract:
                 generated_adopt, deletions, exact = project_sync_contract(project, files, contract, owned, state, {op["relative"] for op in pruned},
-                                                                           {entry["id"] for entry in manifest["skills"] if entry["id"] in opted_in and shipping_plugin(entry)})
+                                                                           {entry["id"] for entry in manifest["skills"] if entry["id"] in opted_in and shipping_plugin(entry)}, unrendered)
                 adopt |= generated_adopt
+            for rel, reason in unrendered.items():
+                parts = rel.split("/")
+                kept.setdefault(parts[2] if parts[1] == "skills" else rel, f"{reason}: {rel}")
+            diagnostics.extend(tier_diagnostics(info["name"], kept, global_names))
             handled = {op["relative"] for op in deletions}
             deletions += [op for op in pruned if op["relative"] not in handled]
             target_ops = plan_files(project, files, owned, adopt)

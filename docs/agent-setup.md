@@ -110,8 +110,9 @@ synchronizer. Review ownership before applying on another workstation.
 
 Existing project synchronizers retain their declared canonical direction.
 Reviewed generators render in an isolated staging tree during planning, including
-their native rule conversions and any required Cursor mirrors. Only generated
-stale files are removed, with individual backups; Python caches are excluded
+their native rule conversions and any required Cursor mirrors. Only stale files
+that the installer wrote and nobody edited are removed, with individual backups;
+others stay and are reported. Python caches are excluded
 without relaxing content comparisons. Project-specific generators are not
 replaced with the framework generator.
 

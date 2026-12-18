@@ -297,6 +297,31 @@ def test_a_repo_generator_neither_deletes_nor_mirrors_a_plugin_shipped_skill(spa
     assert "Hand written." in mine.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("canonical", [".claude", ".cursor"])
+@pytest.mark.parametrize("folder_exists", [True, False])
+def test_a_repo_generator_deletes_only_unedited_files_the_installer_wrote(space, canonical, folder_exists):
+    root = project(space)
+    script = write(root / "scripts/sync_assistant_trees.py", GENERATOR)
+    if folder_exists:
+        write(root / canonical / "skills/own/SKILL.md", skill_text("own"))
+    tree = ".agents/skills"
+    # The project opts in to none of the library names. The library doesn't know "mine".
+    paths = {name: write(root / tree / name / "SKILL.md", skill_text(name, "Hand written.")) for name in ("demo", "mine", "edited", "stale")}
+    ledger = {f"{tree}/{name}/SKILL.md": {"sha256": setup.digest(paths["stale"].read_bytes().replace(b"stale", name.encode())), "content": ""}
+              for name in ("edited", "stale")}
+    write(paths["edited"], skill_text("edited", "Changed by hand."))
+    setup.write_json(space.state / "targets" / (setup.digest(str(root.resolve()).encode())[:20] + ".json"), {"root": str(root), "files": ledger})
+    write(space.framework / ".agent/setup/library.json", json.dumps({
+        "skills": [entry("demo"), entry("edited"), entry("stale")],
+        "project_sync_contracts": {"app": {"sha256": setup.digest(script.read_bytes()), "canonical": canonical}}}))
+    plan = space.plan("projects")
+    assert relatives(plan, "delete") == {f"{tree}/stale/SKILL.md"}
+    reported = " ".join(d["skill"] + " " + d["reason"] for d in plan["diagnostics"] if d.get("kind", "").startswith("tier-"))
+    assert "demo unowned" in reported and "edited edited" in reported
+    space.apply(plan)
+    assert [name for name, path in paths.items() if path.is_file()] == ["demo", "mine", "edited"]
+
+
 def test_an_edit_merged_with_a_library_update_still_counts_as_an_edit(space):
     source = {".claude/commands/spec.md": space.framework / ".claude/commands/spec.md",
               ".claude/skills/demo/SKILL.md": space.framework / ".claude/skills/demo/SKILL.md"}
