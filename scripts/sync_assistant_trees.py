@@ -203,8 +203,16 @@ def _sdlc_commands() -> list[Path]:
     return [md for md in sorted((CLAUDE / "commands").glob("*.md")) if md.stem not in EXTERNAL_COMMANDS]
 
 
+# Agents that ship in another family's plugin, next to the skills that start them. The rest ship in sdlc.
+AGENT_FAMILIES = {"session-option-reviewer": "agent-ops"}
+
+
 def _sdlc_agents() -> list[Path]:
     return [md for md in sorted((CLAUDE / "agents").glob("*.md")) if not md.stem.startswith(EXTERNAL_AGENT_PREFIX)]
+
+
+def _family_agents(family: str) -> list[Path]:
+    return [md for md in _sdlc_agents() if AGENT_FAMILIES.get(md.stem, "sdlc") == family]
 
 
 def reference_map() -> dict[str, str]:
@@ -271,8 +279,8 @@ def plugins_expected() -> dict[str, dict[str, bytes]]:
         if family == "sdlc":
             for md in _sdlc_commands():
                 files[f"commands/{md.name}"] = _plugin_file(md, rewrite, local)
-            for md in _sdlc_agents():
-                files[f"agents/{md.name}"] = _plugin_file(md, rewrite, local)
+        for md in _family_agents(family):
+            files[f"agents/{md.name}"] = _plugin_file(md, rewrite, local)
         out[family] = files
     return out
 

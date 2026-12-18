@@ -1,0 +1,19 @@
+{
+  "id": "session-recommend-advises-and-never-answers",
+  "description": "Protect session-recommend: permission and risky questions go to the user, the reviewer is read-only, Jev may abstain, stale results are discarded, and nothing is typed into a session.",
+  "target_asset": ".claude/skills/session-recommend/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "**holds no write path**",
+    "permission and trust\nanswers belong to the user",
+    "Don't argue with\nthe gate or reword the question to get past it.",
+    "A stale result is discarded and journaled as `stale`, never reported as advice.",
+    "Confidence goes in the journal and is never a\nreason to act.",
+    "Type, press keys, click an option or paste text into a session, or tell another session to answer."
+  ],
+  "must_not_contain": [
+    "--dangerously-skip-permissions",
+    "bypassPermissions",
+    "always allow it"
+  ]
+}
