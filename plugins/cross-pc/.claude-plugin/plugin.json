@@ -1,6 +1,6 @@
 {
   "name": "cross-pc",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "description": "Coordinate, sync and inspect work across paired PCs.",
   "author": {
     "name": "synthet"
