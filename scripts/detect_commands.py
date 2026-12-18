@@ -215,12 +215,23 @@ def detect_rust_commands(target: Path) -> dict[str, str]:
     return result
 
 
+def detect_dotnet_commands(target: Path) -> dict[str, str]:
+    """Build and test commands for a single solution file; several solutions are ambiguous."""
+    solutions = sorted(p.name for p in target.iterdir() if p.suffix in (".sln", ".slnx") and p.is_file())
+    if len(solutions) != 1:
+        return {}
+    name = f'"{solutions[0]}"' if " " in solutions[0] else solutions[0]
+    return {"BUILD_CMD": f"dotnet build {name}", "TEST_CMD": f"dotnet test {name}"}
+
+
 def detect_generic_commands(target: Path) -> dict[str, str]:
     result: dict[str, str] = {}
     _apply_runner(result, _makefile_targets(target), "make")
     _apply_runner(result, _just_targets(target), "just")
     _apply_runner(result, _taskfile_targets(target), "task")
     _apply_runner(result, _mise_tasks(target), "mise run")
+    for key, value in detect_dotnet_commands(target).items():
+        result.setdefault(key, value)
     return result
 
 

@@ -168,3 +168,20 @@ def test_detect_rust_supported_signals(tmp_path: Path, signal: str, expected: di
         write(tmp_path / "script" / "clippy.ps1", "cargo clippy\n")
 
     assert detect_commands(tmp_path, "rust") == expected
+
+
+def test_detect_dotnet_solution(tmp_path: Path) -> None:
+    write(tmp_path / "Demo.sln")
+    assert detect_commands(tmp_path, "generic") == {"BUILD_CMD": "dotnet build Demo.sln", "TEST_CMD": "dotnet test Demo.sln"}
+
+
+def test_several_dotnet_solutions_are_not_guessed(tmp_path: Path) -> None:
+    write(tmp_path / "A.sln")
+    write(tmp_path / "B.sln")
+    assert detect_commands(tmp_path, "generic") == {}
+
+
+def test_makefile_wins_over_dotnet_solution(tmp_path: Path) -> None:
+    write(tmp_path / "Demo.sln")
+    write(tmp_path / "Makefile", "test:\n\techo ok\n")
+    assert detect_commands(tmp_path, "generic")["TEST_CMD"] == "make test"

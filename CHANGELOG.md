@@ -6,6 +6,14 @@ All notable changes to this framework are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Instruction files have one shared source: the template's `CLAUDE.md` imports `AGENTS.md`, which now holds the
+  backlog, architecture and permission text once. The always-on `karpathy-coding` rule is three lines in `sdlc-core`;
+  the `karpathy-guidelines` skill stays. fff and Graphify setup moved to `docs/guides/optional-search-mcp.md`.
+  `agent_setup.py` no longer writes "commands were not detected", and `detect_commands.py` recognises a single .NET
+  solution. sdlc 0.5.7.
+
 ### Added
 
 - `cross-pc-save-work` skill: save a checkout's unfinished work (unpushed branches, uncommitted and untracked

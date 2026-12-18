@@ -120,6 +120,7 @@ def test_seed_stack(tmp_path: Path, stack: str) -> None:
 
     claude_md = (target / "CLAUDE.md").read_text(encoding="utf-8")
     assert "Demo App" in claude_md
+    assert "\n@AGENTS.md\n" in claude_md
 
 
 def test_plugin_manifests_are_neither_seeded_nor_adopted() -> None:
@@ -521,7 +522,7 @@ def test_adopt_auto_detect_does_not_rewrite_existing_agents_guide(tmp_path: Path
     assert "- `cargo test` - crate tests" in agents
     assert "cargo nextest run" in agents
     claude = (target / "CLAUDE.md").read_text(encoding="utf-8")
-    assert "cargo nextest run" in claude
+    assert "\n@AGENTS.md\n" in claude
 
 
 def test_adopt_skips_rules_instruction_pointers(tmp_path: Path) -> None:

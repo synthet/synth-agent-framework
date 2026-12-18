@@ -293,10 +293,10 @@ def project_changelog(vals: dict[str, str]) -> str:
 def project_readme(vals: dict[str, str]) -> str:
     return (
         f"# {vals['PROJECT_NAME']}\n\n{vals['PROJECT_DESC']}\n\n"
-        "Seeded from **synthet-code-framework**. Agent scaffolding lives in `.claude/`, `.cursor/`,\n"
-        "`.agents/`, `.codex/`, `.agent/`, and `.agent-memory/`. Start with [`CLAUDE.md`](CLAUDE.md)\n"
-        "and [`AGENTS.md`](AGENTS.md); Codex setup is documented in [`.codex/README.md`](.codex/README.md).\n\n"
-        "Fill in build/test/lint commands in `CLAUDE.md` + `AGENTS.md`, choose a backlog provider,\n"
+        "Seeded from **synth-agent-framework**. Agent scaffolding lives in `.claude/`, `.cursor/`,\n"
+        "`.agents/`, `.codex/`, `.agent/`, and `.agent-memory/`. Start with [`AGENTS.md`](AGENTS.md),\n"
+        "which `CLAUDE.md` imports; Codex setup is documented in [`.codex/README.md`](.codex/README.md).\n\n"
+        "Fill in build/test/lint commands in `AGENTS.md`, choose a backlog provider,\n"
         "and fill optional provider IDs (for example, GitHub Projects IDs) only when that provider needs them\n"
         "(search for `TODO(` markers).\n"
     )
@@ -723,13 +723,13 @@ def main() -> int:
         print(f"  5. {backlog_line}")
     elif not args.auto_detect:
         print("  1. cd into the target and `git init` (or push to your remote).")
-        print("  2. Fill in build/test/lint commands in CLAUDE.md + AGENTS.md.")
+        print("  2. Fill in build/test/lint commands in AGENTS.md.")
         print(f"  3. {backlog_line}")
         print("  4. `python scripts/sync_assistant_trees.py` after editing .claude/ assets.")
         print("  5. Optional: rerun `python scripts/generate_project_boilerplate.py --stack <stack> --project-slug <slug> --project-desc '...'` for starter code.")
     else:
         print("  1. cd into the target and `git init` (or push to your remote).")
-        print("  2. Review auto-detected commands in CLAUDE.md + AGENTS.md (marked # auto-detected).")
+        print("  2. Review auto-detected commands in AGENTS.md (marked # auto-detected).")
         print(f"  3. {backlog_line}")
         print("  4. `python scripts/sync_assistant_trees.py` after editing .claude/ assets.")
     return 0
