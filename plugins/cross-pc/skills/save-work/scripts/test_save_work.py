@@ -257,8 +257,10 @@ class Pack(Repo):
                 self.assertIn("possible credential", reasons["uncommitted:."])
 
     def test_backslash_paths_are_not_credentials(self):
-        for text in (r"C:\temp\task-list-for-the-quarterly-review", r"D:\risk-assessment-for-the-quarterly-review"):
-            self.assertEqual(sw.check_text(text.encode()), "", text)
+        for path in (r"C:\temp\task-list-for-the-quarterly-review", r"D:\risk-assessment-for-the-quarterly-review",
+                     r"C:\repo\ask-the-user-for-confirmation-first.md"):
+            for text in (path, json.dumps(path)):
+                self.assertEqual(sw.check_text(text.encode()), "", text)
 
     def test_refuses_credential_text_in_a_tracker_line(self):
         token = "ghp_" + "a" * 36
