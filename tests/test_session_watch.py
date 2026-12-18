@@ -129,7 +129,7 @@ def test_script_never_sends_input():
     assert text.count("subprocess.") == text.count("subprocess.run(") + 1 == 3  # the extra one is TimeoutExpired
     assert watch.HERDR == {
         "hc": ("herdr-core", (("ls",), ("get",), ("read",))),
-        "herdr-app": ("herdr-app", (("ls",), ("status",), ("do", "agent.focus"))),
+        "herdr-app": ("herdr-app", (("status",), ("do", "agent.focus"))),
     }
 
 
@@ -138,14 +138,11 @@ class FakeHerdr:
 
     def __init__(self, app="claude-code", pid=30):
         self.calls, self.focused, self.on_read = [], "t1", lambda: None
-        self.terminal = {"address": "t4", "pid": pid, "labels": {"where": "Tools / asks"},
+        self.terminal = {"address": "t4", "pid": pid, "labels": {"where": "Tools / asks", "herdr.tab": "tab-t4"},
                          "status": {"app": app, "state": "done"} if app else None}
 
     def __call__(self, program, *args):
         self.calls.append((program, *args))
-        if (program, args[0]) == ("herdr-app", "ls"):
-            panes = [{"terminal": t, "pane": f"pane-{t}"} for t in ("t1", "t4")]
-            return {"spaces": [{"tabs": [{"terminals": panes}]}]}
         if args[0] == "ls":
             return {"terminals": [{"address": "t4"}, {"address": "vps/t4"}]}
         if args[0] == "get":
@@ -157,7 +154,7 @@ class FakeHerdr:
         if args[0] == "do":
             self.focused = json.loads(args[2])["terminal"]
             return {"ok": True}
-        return {"agent": "t1", "focused_pane": f"pane-{self.focused}"}  # "agent" lags in the real one too
+        return {"agent": "t1", "tab": f"tab-{self.focused}"}  # "agent" lags in the real one too
 
 
 @pytest.fixture
@@ -194,6 +191,18 @@ def test_a_terminal_that_is_not_surely_the_sessions_is_not_used(tmp_path, herdr,
     assert call(tmp_path, "read", "asks") == 1
     assert "can't tell" in capsys.readouterr().err
     assert not [c for c in herdr.calls if "read" in c]
+
+
+def test_two_sessions_in_one_terminal_are_not_told_apart(tmp_path, herdr, monkeypatch, capsys):
+    monkeypatch.setattr(watch, "parents", lambda: {1: 30, 2: 20, 20: 30})
+    assert call(tmp_path, "status", "--herdr", "--json") == 0
+    assert [r["terminal"] for r in json.loads(capsys.readouterr().out)] == [None, None]
+    assert call(tmp_path, "read", "asks") == 1 and "can't tell" in capsys.readouterr().err
+
+
+def test_show_needs_the_tab_id_to_confirm(tmp_path, herdr, capsys):
+    del herdr.terminal["labels"]["herdr.tab"]
+    assert call(tmp_path, "show", "asks") == 1 and "not confirmed" in capsys.readouterr().err
 
 
 def test_read_returns_the_screen_with_the_state_it_belongs_to(tmp_path, herdr, capsys):
@@ -234,7 +243,7 @@ def test_a_shared_or_unknown_name_is_refused(tmp_path, herdr, capsys):
 
 @pytest.mark.parametrize("args", [
     ("hc", "send", "t4", "yes"), ("hc", "keys", "t4", "enter"), ("hc", "kill", "t4"), ("hc", "interrupt", "t4"),
-    ("herdr-app", "do", "terminal.send_key", "{}"), ("herdr-app", "do", "tab.close", "{}"), ("hc",), ("hc", "run", "x"),
+    ("herdr-app", "ls"), ("herdr-app", "do", "terminal.send_key", "{}"), ("herdr-app", "do", "tab.close", "{}"), ("hc",), ("hc", "run", "x"),
 ])
 def test_only_read_and_focus_commands_can_run(monkeypatch, args):
     monkeypatch.setattr(watch.subprocess, "run", lambda *a, **k: pytest.fail("it ran"))

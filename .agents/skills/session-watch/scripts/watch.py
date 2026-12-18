@@ -37,7 +37,7 @@ WAITING = "waiting"
 # answers, closes or starts anything.
 HERDR = {
     "hc": ("herdr-core", (("ls",), ("get",), ("read",))),
-    "herdr-app": ("herdr-app", (("ls",), ("status",), ("do", "agent.focus"))),
+    "herdr-app": ("herdr-app", (("status",), ("do", "agent.focus"))),
 }
 
 
@@ -201,36 +201,42 @@ def add_terminals(found: list) -> list:
     terminals = [herdr("hc", "get", a, "--json") for a in addresses if "/" not in a]  # "vps/t4" is another machine's
     table = parents()
     for item in found:
+        item["terminal"] = item["where"] = item["tab"] = item["asks"] = None
         chain, pid = set(), item["pid"]
         while pid and pid not in chain:
             chain.add(pid)
             pid = table.get(pid)
         mine = [t for t in terminals
                 if t.get("pid") in chain and (t.get("status") or {}).get("app") == "claude-code"]
-        item["terminal"] = mine[0]["address"] if len(mine) == 1 else None
-        item["where"] = (mine[0].get("labels") or {}).get("where") if len(mine) == 1 else None
-        status = mine[0]["status"] if len(mine) == 1 else {}
-        item["asks"] = {k: status.get(k) for k in ("kind", "msg")} if status.get("state") == "blocked" else None
+        if len(mine) == 1:
+            labels, status = mine[0].get("labels") or {}, mine[0]["status"]
+            item.update(terminal=mine[0]["address"], where=labels.get("where"), tab=labels.get("herdr.tab"))
+            if status.get("state") == "blocked":
+                item["asks"] = {k: status.get(k) for k in ("kind", "msg")}
+    used = [item["terminal"] for item in found]
+    for item in found:
+        if used.count(item["terminal"]) > 1:  # two sessions in one terminal: its screen may be the other one's
+            item["terminal"] = item["where"] = item["tab"] = item["asks"] = None
     return found
 
 
 def find(who: str, folder: Optional[Path]) -> dict:
     """The one live session with this id or name, with its Herdr terminal."""
-    found = [r for r in rows(folder) if who in (r["session_id"], r["name"])]
+    everyone = rows(folder)
+    found = [r for r in everyone if who in (r["session_id"], r["name"])]
     if len(found) != 1:
         raise LookupError(f"{len(found)} live sessions are called {who!r}; use a session_id from status --json")
-    item = add_terminals(found)[0]
+    add_terminals(everyone)
+    item = found[0]
     if item["terminal"] is None:
         raise HerdrError(f"{item['name']}: can't tell which Herdr terminal it runs in, or it isn't in Herdr")
     return item
 
 
-def focus(terminal: str) -> bool:
-    """Show a terminal's tab. True when the window then has the keyboard focus on that terminal's pane."""
+def focus(terminal: str, tab: Optional[str]) -> bool:
+    """Show a terminal's tab. True when the window then says that this tab is in front."""
     herdr("herdr-app", "do", "agent.focus", json.dumps({"terminal": terminal}))
-    panes = [t["pane"] for space in herdr("herdr-app", "ls")["spaces"] for tab in space["tabs"]
-             for t in tab["terminals"] if t["terminal"] == terminal]
-    return herdr("herdr-app", "status").get("focused_pane") in panes  # its "agent" field can lag behind
+    return tab is not None and herdr("herdr-app", "status").get("tab") == tab  # its "agent" field can lag behind
 
 
 def read(who: str, folder: Optional[Path]) -> Optional[dict]:
@@ -297,8 +303,8 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace, folder: Path)
         if args.command == "user-idle":
             return 0
         item = find(args.who, folder)
-        if not focus(item["terminal"]):
-            print(f"not confirmed: {item['terminal']} isn't the focused tab", file=sys.stderr)
+        if not focus(item["terminal"], item["tab"]):
+            print(f"not confirmed: {item['terminal']} may not be in front", file=sys.stderr)
             return 1
         print(f"in front: {describe(item)}")
         return 0
