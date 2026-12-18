@@ -14,6 +14,14 @@ All notable changes to this framework are documented here. The format follows
   every item in a temporary clone; the set goes to `private/backups/git/` or, with a peer named, a cross-pc-sync
   package (scf-xu7o6).
 
+- `session-watch` and `session-recommend`, the Observe and Recommend modes of a session orchestrator for Claude Code
+  sessions in Synth Term. `watch.py` lists live sessions with their run state and what they wait for, from Claude
+  Code's session files, waits for the next question and checks that the user is idle before any click.
+  `recommend.py` classifies a waiting question (permission and trust prompts, persistent options, hard-risk words and
+  free text go to the user), builds a bounded, redacted evidence packet, checks the rows of the new read-only
+  `session-option-reviewer` agent and Jev's pick, discards stale results and journals digests only. Neither skill
+  has a write path: the user answers in the tab. `sync_assistant_trees.py` can now ship an agent in a family other
+  than sdlc (`AGENT_FAMILIES`). agent-ops 0.7.0.
 - `session-fanout`: starts several Claude Code sessions for unfinished work, one per repository. It drops work that a live
   session, a tracker claim or a paired PC already has, lets the user pick, writes a prompt per session and opens them as
   named, grouped tabs from one Synth Term layout file. `scripts/fanout.py` checks the plan, writes, opens and removes the

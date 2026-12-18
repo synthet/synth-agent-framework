@@ -1063,6 +1063,22 @@
       "global": false,
       "projects": [],
       "family": "agent-ops"
+    },
+    {
+      "id": "session-watch",
+      "source": ".claude/skills/session-watch",
+      "pack": "global",
+      "global": false,
+      "projects": [],
+      "family": "agent-ops"
+    },
+    {
+      "id": "session-recommend",
+      "source": ".claude/skills/session-recommend",
+      "pack": "global",
+      "global": false,
+      "projects": [],
+      "family": "agent-ops"
     }
   ],
   "reviewed_project_adoptions": [

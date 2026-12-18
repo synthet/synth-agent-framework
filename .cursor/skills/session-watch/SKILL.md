@@ -1,0 +1,78 @@
+---
+name: session-watch
+description: "Use when the user wants to know which of the Claude Code sessions running on this PC is waiting, and on what: 'which tab needs me', 'watch my sessions', 'tell me when a session asks something', 'what is each session waiting for', 'bring the waiting session forward', 'monitor the Synth Term tabs'. Reads Claude Code's own session files for run state, can wait for the next question, and finds a session's tab in Synth Term (the Warp fork) through win-gui-mcp without typing into it. Not for starting sessions (session-fanout), messaging a session (session-messages), recommending an answer (session-recommend), or background shell tasks (bg-status)."
+capability: "Lists live Claude Code sessions with their run state, what they wait for and since when (watch.py status/wait), checks that the user is idle before any click (watch.py user-idle), and locates or brings forward a session's Synth Term tab with read-only win-gui-mcp calls plus one tab click. Never sends keystrokes to a session."
+side_effect_level: read_only
+approval_required: false
+requires_tools: "Python 3.9+ (scripts/watch.py). Optional: win-gui-mcp (list_windows, screenshot, focus_window, click, inspect_at) to find or show a tab in Synth Term on Windows."
+output_schema: "One row per session: name, state, what it waits for, how long, folder; waiting sessions first. For a located tab: the window, the tab, and how its identity was confirmed."
+risk_class: low
+---
+
+# Watch Claude Code sessions
+
+The orchestrator's first mode is Observe: it knows which session waits on what, and it holds **no way to answer**.
+Answering stays with the user, in the tab. That is why this skill never sends keys to a session: a win-gui keystroke
+lands in whichever tab is active, and the user may be typing there at the same moment.
+
+## 1. Read the run state
+
+```bash
+python <skill-dir>/scripts/watch.py status            # waiting sessions first, marked *
+python <skill-dir>/scripts/watch.py status --json     # adds session_id and status_updated_at
+python <skill-dir>/scripts/watch.py wait --timeout 900   # returns when a session newly starts waiting
+```
+
+- The state comes from Claude Code's session files, not from the screen. `waiting (input needed)` is a question
+  from the agent. `waiting (permission prompt)` is a tool permission, which only the user answers.
+- Only a `waiting` session has a question. A busy session whose output shows "1/2/3", or old "yes/no" text in its
+  history, has none, so never treat screen text alone as a question.
+- `status_updated_at` changes whenever the state does. Keep it with anything you derive from a waiting session:
+  when it changes, the question you looked at is gone.
+- `wait` ignores questions already open when it starts. Run it in the background and act when it returns, instead
+  of calling `status` in a loop.
+
+## 2. Find the session's tab (only when needed)
+
+Do this only when the user wants to see the question, or for `session-recommend`. Follow `win-gui-mcp-usage`: pass
+`handle` on every call, keep screenshots at scale 0.3-0.5, map image pixels with `origin + px / scale`.
+
+1. `list_windows` with a filter for Synth Term. All its windows share one process. Each window's title is the title of
+   its active tab.
+2. Take a screenshot of each window. The active tab's session name (`claude -n <name>`) is on the right end of the
+   line above the input box, and in the window title. A tab label in the sidebar often shows what the agent is doing
+   ("Wants to run AskUserQuestion...") rather than its name, so the sidebar alone can't identify a session. Its folder and
+   branch are hints, not identity.
+3. A matching name is only a candidate. Two sessions can share a name, and a tab can be renamed.
+
+## 3. Bring it forward (only on request)
+
+Show a tab only when the user asked for it, or approved it for this session.
+
+1. Run `watch.py user-idle` right before the click. If it exits 5, the user is working: don't click, just report
+   the session and where its tab is.
+2. Click the tab once. Use `inspect_at` first where it works. On Synth Term it can fail with `InternalError`, because
+   its UI exposes little to UI Automation. Then click by screenshot coordinates and rely on step 3.
+3. Confirm the identity. The window title must now equal the session's name, and `watch.py status --json` must still
+   show that session waiting with the same `status_updated_at`. If either check fails, say so and stop.
+
+Never identify a session by tab position or working folder alone. Never use `type_text`, `press_key`, `hotkey` or
+`set_value` on a Synth Term window: the user answers. Don't close, move, rename or regroup the user's tabs.
+
+## Report
+
+```text
+* <name> | waiting (input needed) | 4 min | <folder>
+  <name> | busy | 1 min | <folder>
+<n> sessions, <k> waiting
+```
+
+For a located tab, add the window and how it was confirmed (title match plus unchanged state). For a permission prompt,
+say that it waits for the user and leave it.
+
+## Limits
+
+- This PC only. For another PC's sessions use `cross-pc-ssh` to read its state, never to answer.
+- Scripted (`-p`, SDK) and background sessions are left out: they have no tab to answer in.
+- `user-idle` reads the last keyboard or mouse input on Windows. Elsewhere it reports "can't tell" (exit 5), which
+  counts as active.
