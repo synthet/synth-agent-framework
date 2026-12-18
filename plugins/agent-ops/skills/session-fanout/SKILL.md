@@ -24,6 +24,17 @@ Transcripts, tickets and trackers go stale. Check each candidate against its cur
 merged, is the ticket closed, is the branch already on the default branch? Name the repository in every `gh` call
 (`-R <owner>/<name>`): in a fork's checkout, `gh` reads the parent repository.
 
+Check every ticket you would propose, "ready" ones too: a local tracker can miss work that another PC merged. Search the
+pull requests of the ticket's repository, in any state, for its id:
+
+```bash
+gh pr list -R <owner>/<repo> --state all --limit 300 --json number,state,headRefName,title \
+  --jq '.[] | select((.headRefName + " " + .title) | contains("<ticket-id>")) | "#\(.number) \(.state) \(.headRefName)"'
+```
+
+Drop a ticket whose work is merged, and report it as needing closure. For an open match, find out who has that branch
+before you propose the ticket. No match isn't proof: the branch may not name the ticket, so look at the code as well.
+
 ## 2. Drop what is taken
 
 Leave out, and say why:
