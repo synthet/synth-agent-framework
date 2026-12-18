@@ -178,6 +178,37 @@ class Pack(Repo):
         result = sw.verify(out2, fresh)
         self.assertTrue(result["ok"], result)
 
+    def test_refused_bundle_does_not_carry_a_patch_base(self):
+        run(self.work, "stash", "push", "-q", "-u", "-m", "park for the test")
+        run(self.work, "switch", "-q", "-c", "big")
+        (self.work / "big.bin").write_bytes(os.urandom(300_000))
+        run(self.work, "add", "big.bin")
+        run(self.work, "commit", "-q", "-m", "big file")
+        (self.work / "a.txt").write_text("edited on big\n", encoding="utf-8")
+        m = sw.pack(self.work, self.out, ["branch:big", "uncommitted:."], [], 0.1)
+        self.assertEqual(m["items"], [])
+        reasons = {r["id"]: r["reason"] for r in m["refused"]}
+        self.assertIn("size limit", reasons["branch:big"])
+        self.assertIn("on no remote and in no bundle", reasons["uncommitted:."])
+
+    def test_linked_worktree(self):
+        wt = self.tmp / "wt1"
+        run(self.work, "worktree", "add", "-q", "-b", "wtb", str(wt), "main")
+        (wt / "a.txt").write_text("changed in the worktree\n", encoding="utf-8")
+        (wt / "z.txt").write_text("new in the worktree\n", encoding="utf-8")
+        found = self.items(sw.scan(self.work))
+        self.assertEqual((found["uncommitted:wt1"]["changed"], found["uncommitted:wt1"]["untracked"]), (1, 1))
+        self.assertNotIn("branch:wtb", found)  # its commits are all on origin
+        before = sw.state(self.work)
+        m = sw.pack(self.work, self.out, ["uncommitted:wt1"], [], 25)
+        self.assertEqual(before, sw.state(self.work))
+        self.assertEqual(m["items"][0]["file"], "uncommitted-wt1.patch")
+        self.assertEqual(sorted(m["items"][0]["files"]), ["a.txt", "z.txt"])
+        fresh = self.tmp / "fresh-wt"
+        run(self.tmp, "clone", "-q", str(self.origin), str(fresh))
+        result = sw.verify(self.out, fresh)
+        self.assertTrue(result["ok"], result)
+
     def test_branch_secrets_refuse_the_bundle(self):
         run(self.work, "stash", "push", "-q", "-u", "-m", "park for the test")
         run(self.work, "switch", "-q", "-c", "leaky")

@@ -413,7 +413,6 @@ def pack(repo: Path, out: Path, wanted: list[str], globs: list[str], max_mb: flo
                     args += ["--not", "--remotes"]
                 git(top, *args)
                 rec["prerequisites"], _ = bundle_header(f)
-                packed_tips.append(item["tip"])
             elif item["kind"] == "tickets":
                 f = dest / "tickets.jsonl"
                 f.write_text("\n".join(tracker_changes(top, info)) + "\n", encoding="utf-8", newline="\n")
@@ -453,6 +452,8 @@ def pack(repo: Path, out: Path, wanted: list[str], globs: list[str], max_mb: flo
                 continue
             rec.update(file=f.name, bytes=f.stat().st_size, sha256=sha256(f), restore=restore_hint(item, f.name))
             packed.append(rec)
+            if item["kind"] == "branch":  # only a bundle that was kept can carry a later patch's base
+                packed_tips.append(item["tip"])
     after = state(top)
     changed = [k for k in before if before[k] != after[k]]
     repo_pub = {k: v for k, v in info.items() if k != "top"}
