@@ -31,7 +31,7 @@ Examples:
 
 1. Apply skill **`subagent-review`** end-to-end.
 2. Parse agent choice from user text (see table above).
-3. For **panel/both**: run `run_subagent` twice (codex then gemini, or reverse if one is unavailable); compare agreements and disagreements in the final summary.
+3. For **panel/both**: run `run_subagent` twice (`codex` then `antigravity`, or reverse if one is unavailable); compare agreements and disagreements in the final summary.
 4. For a single agent: one `run_subagent` call with `mode: "review"`, `allowWrites: false`.
 5. Use `dryRun: true` when user says "dry run".
 6. Summarize all `.agent-runs/` outputs; do not auto-apply patches.

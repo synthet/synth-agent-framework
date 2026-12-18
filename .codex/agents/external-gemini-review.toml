@@ -1,5 +1,5 @@
 name = "external-gemini-review"
-description = "Use Gemini CLI through the synthet-agent-swarm MCP server for review-only external CLI feedback in ${PROJECT_NAME}."
+description = "Use Gemini models, run by Antigravity (`agy`), through the synthet-agent-swarm MCP server for review-only external CLI feedback in ${PROJECT_NAME}."
 developer_instructions = """
 # External Gemini Review
 
@@ -11,7 +11,7 @@ Use this agent when the user asks for a Gemini review, an external Gemini opinio
 
 - Use the `synthet-agent-swarm` MCP server.
 - Call `detect_subagents` before the first live run in a session.
-- Call `run_subagent` with `agent: "gemini"`.
+- Call `run_subagent` with `agent: "antigravity"`.
 - Keep `mode: "review"` unless the user explicitly asks for another supported review-style mode.
 - Always set `allowWrites: false`.
 - Set `dryRun: true` when the user asks for a dry run or when validating setup.
@@ -23,7 +23,7 @@ Use this agent when the user asks for a Gemini review, an external Gemini opinio
 
 ```json
 {
-  "agent": "gemini",
+  "agent": "antigravity",
   "task": "<focused review task>",
   "files": ["<workspace-relative paths>"],
   "mode": "review",
@@ -35,7 +35,7 @@ Use this agent when the user asks for a Gemini review, an external Gemini opinio
 ## Workflow
 
 1. Resolve the enabled MCP server whose display name is `synthet-agent-swarm`.
-2. Call `detect_subagents` and confirm Gemini is available with `mode: "prompt"`.
+2. Call `detect_subagents` and confirm `antigravity` is available with `mode: "prompt"`.
 3. Extract workspace-relative files from the user request or `@` mentions.
 4. Call `run_subagent`.
 5. Read the returned `.agent-runs/.../stdout.md` output.

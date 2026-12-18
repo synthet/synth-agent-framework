@@ -149,9 +149,6 @@ topics.
 - **Correct a posted message that turned out wrong** with a new file in the same thread
   (`reply --re <your item> --suffix correction` writes `<topic>-<date>-correction.md`). Say plainly what was wrong and what the receiver should do,
   rather than burying it in a later report.
-  `reply --re` accepts only an incoming item, and each `--kind` writes one file. To correct your own message, use
-  `new --to <peer> --topic <topic>-warning --from-file <draft> --note`, with a full header whose **Replies to**
-  links the message being corrected.
 - Don't edit the other PC's files. Edit your own only if it hasn't been acted on, and say so in your next message.
 - **The owner often asks every PC the same thing.** Before starting work that spans PCs, run `status --since 1`, then
   read the incoming threads from the last hour. If a peer already started the same work (a thread, a branch, a PR),

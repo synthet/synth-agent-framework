@@ -14,7 +14,7 @@ Detect which external coding CLIs are available on PATH via the **synthet-agent-
 
 ## Goal
 
-Report availability of **codex**, **gemini**, and **claude** before delegating a review.
+Report availability of **codex**, **antigravity** (Gemini models), and **claude** before delegating a review.
 
 ## Steps
 
@@ -31,10 +31,10 @@ Report availability of **codex**, **gemini**, and **claude** before delegating a
 | Agent | Available | Mode | Version | Notes |
 |-------|-----------|------|---------|-------|
 | codex | … | … | … | … |
-| gemini | … | … | … | … |
+| antigravity | … | … | … | … |
 | claude | … | … | … | … |
 
-**Ready for review:** codex, gemini (example)
+**Ready for review:** codex, antigravity (example)
 **Not runnable in v0.1:** claude (detection only)
 ```
 
