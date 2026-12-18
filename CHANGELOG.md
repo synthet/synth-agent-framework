@@ -8,6 +8,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `agent_setup.py` leaves plugin-shipped skills, commands and agents to the Claude Code plugins: no copy under
+  `~/.claude`, and deletes for unedited copies it wrote. Other harnesses keep flat copies, taken from the owning
+  repository's checkout for `external` skills. Projects get no new copy of a plugin-shipped skill. `apply` refuses to
+  delete a copy its plugin can't replace yet. An edit merged with a library update is kept by later updates and never
+  planned as a delete (scf-cq2oq).
 - The flow skills look for an earlier answer in a ticket's newest notes before they ask the user to approve or decide
   something on it. `cross-pc-coordination` has a tested way to update installed plugins on paired PCs
   (`references/plugin-update.md`). `cross-pc-message` describes the mail hook and the same-PC session tools as they are

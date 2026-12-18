@@ -14,12 +14,14 @@ Each skill has one home. Shared skills live at user level, and a repository hold
 
 | Tier | Location | Contains | Manifest entry |
 |---|---|---|---|
-| User/global | `~/.claude/skills`, `~/.agents/skills`, `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills` | Stack-neutral workflow and machine skills | `global: true`, `projects: []` |
-| Stack pack | Repository `.claude/skills` and `.agents/skills` | Skills tied to a stack, for repositories that opt in | `global: false`, `projects: [...]` |
+| User/global | `~/.claude/skills` (only what no plugin ships), `~/.agents/skills`, `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills` | Stack-neutral workflow and machine skills | `global: true`, `projects: []` |
+| Stack pack | Repository `.claude/skills` and `.agents/skills` | Skills tied to a stack, for repositories that opt in. One that a plugin ships is no longer copied | `global: false`, `projects: [...]` |
 | Project-owned | Repository `.claude/skills` and `.agents/skills` | Skills about that repository | None |
 | Provider-managed | `~/.claude/skills/synced`, `.codex/.system`, `.cursor/skills-cursor`, Gemini bundles, plugin caches | Owned by the provider, never edited | None |
 
 [`library.json`](../.agent/setup/library.json) is the only source of tier assignments. A `pack: core` entry still installs into every repository, but the library no longer uses it.
+
+Claude Code plugins ship every entry with a `family` or `plugin`. See [what plugins ship](agent-setup.md#what-plugins-ship).
 
 Skills that can't be public stay out of the library. `agent_setup.py plan --overlay <manifest>` installs them at user level from a private location.
 
