@@ -101,8 +101,16 @@ def test_sdlc_ships_the_framework_commands_and_review_agents_but_not_swarm_ones(
     shipped_commands = {p.stem for p in (PLUGINS / "sdlc" / "commands").glob("*.md")}
     shipped_agents = {p.stem for p in (PLUGINS / "sdlc" / "agents").glob("*.md")}
     assert shipped_commands == commands - sync_assistant_trees.EXTERNAL_COMMANDS
-    assert shipped_agents == {a for a in agents if not a.startswith("external-")}
+    moved = set(sync_assistant_trees.AGENT_FAMILIES)
+    assert shipped_agents == {a for a in agents if not a.startswith("external-")} - moved
     assert {"critical-commit-audit", "pr-ready-hygiene"} <= shipped_agents
+
+
+def test_an_agent_ships_with_the_family_that_uses_it() -> None:
+    for agent, family in sync_assistant_trees.AGENT_FAMILIES.items():
+        assert (REPO_ROOT / ".claude" / "agents" / f"{agent}.md").is_file()
+        assert (PLUGINS / family / "agents" / f"{agent}.md").is_file()
+        assert not (PLUGINS / "sdlc" / "agents" / f"{agent}.md").exists()
 
 
 def test_plugin_references_resolve() -> None:

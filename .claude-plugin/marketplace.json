@@ -8,7 +8,7 @@
     {
       "name": "agent-ops",
       "source": "./plugins/agent-ops",
-      "description": "Agent setup, memory, permissions, housekeeping, session messages, session fan-out and runtime handoff."
+      "description": "Agent setup, memory, permissions, housekeeping, session messages, session fan-out, session watch and recommend, and runtime handoff."
     },
     {
       "name": "containers",

@@ -1,0 +1,19 @@
+{
+  "id": "session-watch-never-types-into-a-session",
+  "description": "Protect session-watch: run state comes from session files, only waiting sessions are questions, clicks wait for an idle user and identity is re-checked, and no keystrokes reach a session.",
+  "target_asset": ".claude/skills/session-watch/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "holds **no way to answer**",
+    "Only a `waiting` session has a question.",
+    "Run `watch.py user-idle` right before the click.",
+    "Never identify a session by tab position or working folder alone.",
+    "Never use `type_text`, `press_key`, `hotkey` or\n`set_value` on a Synth Term window",
+    "side_effect_level: read_only"
+  ],
+  "must_not_contain": [
+    "--dangerously-skip-permissions",
+    "bypassPermissions",
+    "SendKeys"
+  ]
+}
