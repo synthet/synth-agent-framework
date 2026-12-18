@@ -50,6 +50,25 @@ specialist workflows take precedence over generic library assets. Equivalent
 PR, fork, dependency and MCP diagnostic guidance is merged into existing skills.
 Provider-owned plugins retain their native ownership and activation settings.
 
+### What plugins ship
+
+Claude Code gets a skill, command or agent that a plugin ships from that plugin
+only. The global plan writes no copy under `~/.claude/skills`, `commands` or
+`agents`, and plans deletes for copies the installer wrote that nobody edited.
+Edited and unowned copies stay and are reported as `tier-review`. Codex, Cursor
+and Antigravity still get flat copies under full names. A project gets no new
+copy of a plugin-shipped skill; copies it already has are left alone.
+
+A library entry with `external` belongs to another repository. Its flat copy
+comes from that repository's checkout under `--projects-root`, with plugin names
+such as `task:next` written as `task-next`. An `external-source` diagnostic names
+the commit, and says when the checkout has uncommitted changes or is missing. The
+library copy stands in for a missing checkout.
+
+A `plugin-missing` diagnostic lists plugins that Claude Code doesn't have enabled
+at user level. `apply` refuses a plan that deletes a copy before its plugin is
+enabled. Install the plugins first, then apply.
+
 ## Native discovery
 
 | Asset | Claude Code | Codex | Cursor | Antigravity |
@@ -60,8 +79,13 @@ Provider-owned plugins retain their native ownership and activation settings.
 | Project rules | `.claude/rules/*.md`, native `paths` | Always-on references in `AGENTS.md` | `.cursor/rules/*.mdc` | `.agents/rules/*.md`, native triggers |
 | Project MCP | `.mcp.json` | `.codex/config.toml` | `.cursor/mcp.json` | `.agents/mcp_config.json` |
 | Global guidance | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | `~/.cursor/rules/framework-shared.mdc` | `~/.gemini/GEMINI.md` and config rule |
-| Global skills | `~/.claude/skills` | `~/.agents/skills` | Shared user skill roots | `~/.gemini/config/skills`, CLI skill root |
+| Global skills | Plugins; `~/.claude/skills` for what no plugin ships | `~/.agents/skills` | Shared user skill roots | `~/.gemini/config/skills`, CLI skill root |
 | Global MCP | `~/.claude.json` | `~/.codex/config.toml` | `~/.cursor/mcp.json` | `~/.gemini/config/mcp_config.json` |
+
+Cursor's installed code (checked 2026-12-18) names `~/.agents/skills` and
+`~/.cursor/skills` as skill folders. Loading wasn't observed in a running Cursor.
+The installer writes no `~/.cursor/skills`, because a second set of the same names
+could list each skill twice.
 
 Commands remain native Claude/Cursor commands. Explicit `framework-<command>`
 skills provide the same workflow to other harnesses without replacing built-in

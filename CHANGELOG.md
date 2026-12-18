@@ -8,6 +8,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `agent_setup.py` leaves plugin-shipped skills, commands and agents to the Claude Code plugins: no copy under
+  `~/.claude`, and deletes for unedited copies it wrote. Other harnesses keep flat copies, taken from the owning
+  repository's checkout for `external` skills. Projects get no new copy of a plugin-shipped skill. `apply` refuses to
+  delete a copy before its plugin is enabled (scf-cq2oq).
 - Instruction files have one shared source: the template's `CLAUDE.md` imports `AGENTS.md`, which now holds the
   backlog, architecture and permission text once. The always-on `karpathy-coding` rule is three lines in `sdlc-core`;
   the `karpathy-guidelines` skill stays. fff and Graphify setup moved to `docs/guides/optional-search-mcp.md`.
