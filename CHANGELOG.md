@@ -272,6 +272,8 @@ All notable changes to this framework are documented here. The format follows
   `## Reasoning` sections. It was labelled a Codex export with no id or workspace. `flow-tracks` lists these exports
   too and names the tool that wrote each one. `archive-session-transcripts` records the export names and repeats seen
   across three PCs. flow 0.6.7, knowledge 0.5.3.
+- `cross-pc-save-work`: `pack` runs the credential check on changed tracker lines too, on the raw line and on its decoded
+  text, and refuses the `tickets` item on a hit. Those lines were packed unchecked. cross-pc 0.5.7 (scf-4oo3p).
 - `task-plan` states the framework importer's limits again (`T-n` ids, `T-n` dependencies, exact `AC-n` cells). The
   paragraph was lost when the skill was renamed from `flow-plan`.
 - `cross-pc-ssh`: parallel runs no longer crash in the location cache. Each process writes its own temp file,

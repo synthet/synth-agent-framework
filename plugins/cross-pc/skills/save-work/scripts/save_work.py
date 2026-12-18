@@ -306,6 +306,29 @@ def check_text(data: bytes) -> str:
     return f"possible credential on patch line {line}"
 
 
+def texts(value):
+    """Every string in a decoded JSON value, keys included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield k
+            yield from texts(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from texts(v)
+
+
+def tracker_problem(lines: list[str]) -> str:
+    """Credential text in a tracker line, raw or decoded: in raw JSON an escape such as \\n hides a token's start."""
+    for line in lines:
+        rec = json.loads(line)
+        if any(check_text(s.encode("utf-8", "replace")) for s in (line, *texts(rec))):
+            reason = f"possible credential in ticket {rec['id']}"
+            return "possible credential in a ticket id" if check_text(reason.encode("utf-8", "replace")) else reason
+    return ""
+
+
 def local_only(top: Path, base: str, packed_tips: list[str], has_remote: bool) -> bool:
     """True when base is on no remote and in no bundle of this run, so a fresh clone could not apply the patch."""
     args = ["rev-list", "-1", base, "--not", *packed_tips] + (["--remotes"] if has_remote else [])
@@ -414,8 +437,13 @@ def pack(repo: Path, out: Path, wanted: list[str], globs: list[str], max_mb: flo
                 git(top, *args)
                 rec["prerequisites"], _ = bundle_header(f)
             elif item["kind"] == "tickets":
+                lines = tracker_changes(top, info)
+                problem = tracker_problem(lines)
+                if problem:
+                    refused.append({"id": item["id"], "reason": problem})
+                    continue
                 f = dest / "tickets.jsonl"
-                f.write_text("\n".join(tracker_changes(top, info)) + "\n", encoding="utf-8", newline="\n")
+                f.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
             else:
                 if local_only(top, item["base"], packed_tips, info["has_remote"]):
                     refused.append({"id": item["id"], "reason": f"base {item['base'][:12]} is on no remote and in no "
