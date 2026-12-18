@@ -25,6 +25,8 @@ All notable changes to this framework are documented here. The format follows
 - `session-fanout` can open its sessions in Herdr, one space per group (`references/herdr.md`), and `fanout.py verify`
   accepts the plan file, so it needs no Synth Term layout. It now searches shared notes of any age for each ticket id,
   names only files that exist in a prompt, and reports the first session that stops (scf-hkbj6). agent-ops 0.7.1.
+- `session-fanout` says how to check that a "ready" ticket is still open: search the repository's pull requests, in any
+  state, for the ticket id (scf-les67). agent-ops 0.7.2.
 - `session-fanout`: starts several Claude Code sessions for unfinished work, one per repository. It drops work that a live
   session, a tracker claim or a paired PC already has, lets the user pick, writes a prompt per session and opens them as
   named, grouped tabs from one Synth Term layout file. `scripts/fanout.py` checks the plan, writes, opens and removes the
