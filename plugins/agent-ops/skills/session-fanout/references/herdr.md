@@ -18,7 +18,7 @@ herdr-app do space.new '{"name":"Photo","tab":"gallery","folder":"C:/src/gallery
 - `"focus": false` keeps the user's current tab in front. Without it, the new tab takes over while they may be typing.
 - Start one session, see it in `fanout.py status`, then start the rest. A quoting mistake then costs one tab, not six.
 - In PowerShell, pipe every `herdr-app` call, for example to `Out-String`. It is a window app, so without a pipe
-  PowerShell doesn't wait: you get no output and no exit code, even when the command failed. Bash needs no pipe.
+  PowerShell doesn't wait: the exit code is lost, and the output comes late or not at all. Bash needs no pipe.
 - The answer is JSON: the new ids (*manual*, not seen here), or an `error` with exit code 1. If the user asks for
   win-gui-mcp, its `launch_app` can run the same command, but it returns no ids and reports `Timeout`, because the command
   opens no window of its own. The first run here used that route.

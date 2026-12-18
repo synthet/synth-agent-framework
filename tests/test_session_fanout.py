@@ -369,6 +369,14 @@ def test_verify_reads_a_plan_file_without_synth_term(plan, tmp_path, monkeypatch
     assert fanout.main([*args, str(tmp_path / "missing.json")]) == 2
 
 
+@pytest.mark.parametrize("text", ["{}", "[]", "nope", '{"sessions": []}', '{"sessions": [{}]}'])
+def test_verify_refuses_a_file_that_is_not_a_plan(tmp_path, monkeypatch, capsys, text):
+    monkeypatch.setattr(fanout, "running", lambda: [])
+    (tmp_path / "plan.json").write_text(text, encoding="utf-8")
+    assert fanout.main(["verify", str(tmp_path / "plan.json")]) == 2
+    assert "can't read the plan" in capsys.readouterr().err
+
+
 def test_a_layout_name_cannot_leave_the_folder(data):
     with pytest.raises(SystemExit):
         fanout.main(["--data-dir", str(data), "clean", "../x"])
