@@ -174,6 +174,6 @@ When improving an existing skill, compare against the previous version and look 
       `origin/main` into the branch, take either side of that file, run
       `python scripts/generate_agent_asset_inventory.py` and its `--check`, then push without force. It's
       generated, so don't hand-merge it.
-- [ ] The same for a `version` conflict in `plugins/<family>/.claude-plugin/plugin.json`: after merging `origin/main`, set
-      a version above the one on `main`, even when yours was higher than the old one, then rerun the checks. Two open PRs
-      often pick the same next number, and an installed plugin updates only when its version changes.
+- [ ] After merging `origin/main`, each plugin you changed has a `version` in `plugins/<family>/.claude-plugin/plugin.json`
+      above the one on `main`; then rerun the checks. Two open PRs often pick the same next number. Git merges equal
+      numbers without a conflict, and an installed plugin updates only when its version changes.
