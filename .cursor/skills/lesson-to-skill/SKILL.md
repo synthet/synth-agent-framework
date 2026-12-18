@@ -90,7 +90,12 @@ python scripts/sync_assistant_trees.py
 python scripts/sync_assistant_trees.py --check
 python scripts/ci/check_agent_frontmatter.py
 python scripts/generate_agent_asset_inventory.py
+python scripts/run_agent_eval_fixtures.py
+python -m pytest tests -q
 ```
+
+Fixtures pin exact sentences. When your rewording breaks one that guards a safety rule, restore the sentence and add
+yours beside it; don't loosen the fixture.
 
 Update `.agent/SKILL_INVENTORY.md` (row and **Last reviewed**) for any new or materially changed
 skill and apply [`.agent/SKILL_CHANGE_AST10_REVIEW.md`](../../../.agent/SKILL_CHANGE_AST10_REVIEW.md).

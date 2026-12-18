@@ -300,9 +300,11 @@ Always pass `--repo`. Without it, `gh` also switches this checkout and force-del
   link itself, never recursing through it (`rm <link>`; on Windows `cmd /c rmdir "<junction>"` from PowerShell with
   a backslash path, or `cmd //c rmdir` from Git Bash, which otherwise rewrites `/c`), confirm none are left
   (`find <wt> -type l`; on Windows also `Get-ChildItem <wt> -Recurse -Force -Attributes ReparsePoint`, where
-  `-Force` includes hidden entries),
-  then `git worktree remove <wt>`. If you can't show that no links are left, leave the worktree and report
-  its path and why. Don't hand the user cleanup steps.
+  `-Force` includes hidden entries). Removal also deletes git-ignored files without a warning, so list them with
+  `git -C <wt> status --short --ignored` and compare local settings and notes (`.claude/settings.local.json`,
+  `.agent/local/`) with the main checkout, without printing their values. Then run
+  `git worktree remove <wt>`. If you can't show that no links are left, or a setting or note exists only there,
+  leave the worktree and report its path and why. Caches and build output don't count. Don't hand the user cleanup steps.
 
 ## Needs the user's yes, then you run it
 

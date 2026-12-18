@@ -83,6 +83,7 @@ Acknowledge a direct request after you have read it: `acknowledge_message` with 
 
 Answer a message from another PC with `reply_to_message`, not `send_message`. Give it the `sender` and `message_id` of the message you answer. It takes the recipient, the conversation, `in_reply_to`, `hop` and the sender's session from the stored message, so the reply lands in the right thread and session. `reply_id` must be a UUID, like `message_id`; reuse it on a retry.
 
+- Read the thread with `get_thread` before you draft a reply or ask the owner to approve one, and look at both directions. The mail tray may already have answered (`auto_reply`), and then the approval is for nothing. Write again only when that answer was wrong or incomplete, and say what it corrects.
 - Set `automatic: true` when no human wrote or approved the reply. The reply then carries `auto_reply`.
 - An automatic reply is refused when the message was itself automatic, when the exchange reached hop 6, when the message already has an automatic reply, or when the peer does not accept agent-mail/1.1. Do not work around a refusal with `send_message`.
 - When an automatic reply is refused because the peer doesn't accept agent-mail/1.1, ask the owner before sending the text as a normal reply (`automatic: false`). With the owner's yes, a human has approved it; without it, leave the reply unsent and say so.

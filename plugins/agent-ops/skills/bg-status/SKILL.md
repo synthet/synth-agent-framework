@@ -119,7 +119,7 @@ a command **for the user to run**:
 | Situation | Command for the user |
 |---|---|
 | Stop a detached worker | `! taskkill /PID <pid> /T` (its runner `cmd.exe` PID ends the chain) |
-| Remove a merged, clean worktree | `! git -C <repo> worktree remove <path>` |
+| Remove a merged, clean worktree | `! git -C <path> status --short --ignored` first: removal deletes ignored files, such as local settings, without a warning. Then `! git -C <repo> worktree remove <path>` |
 | Stop a Claude background task | "ask me to stop task `<id>`" (the agent's TaskStop, only on request) |
 | Docker container | `! docker stop <name>` (only if the user wants it; services may be shared) |
 
