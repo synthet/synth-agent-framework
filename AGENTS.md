@@ -74,7 +74,8 @@ Optional search servers (fff, Graphify): [setup guide](docs/guides/optional-sear
 ## Tool permissions
 
 - `.claude/settings.json` holds the tool allowlist; read it instead of assuming what is allowed. To let an
-  agent commit, merge the needed entries from `.claude/settings.write.example.json`.
+  agent commit, merge only the needed entries from `.claude/settings.write.example.json`. Don't broaden
+  permissions by default.
 - **Remote writes** (`gh pr`, `gh issue`, `gh project`) reach other people. Use them only for an explicit
   task, and check the target repository first.
 - **Sending source, prompts, logs or artifacts to an external service** needs explicit approval and a
@@ -109,12 +110,13 @@ knows exactly which suite "E2E" means:
 - **Boundaries:** touch one module/package per task. Crossing one (UI ↔ data layer ↔ transport) needs an
   explicit contract change. Keep API paths, config keys, shared types and DB column names stable.
 - **No hardcoded paths** (use a config module), and no `print()` in library code (use the logger).
-- **Side-effecting or destructive operations** need confirmation, unless the owner's standing instructions
-  already authorize them.
+- **Destructive operations** always need confirmation. Other side-effecting operations need it unless the
+  owner's standing instructions already authorize them.
+- **Never** commit secrets; they belong in the environment or a git-ignored `secrets.json`. Validate external
+  inputs. Never modify `.git/config`.
 - **Never** weaken tests to go green, or reformat code you aren't changing.
 
-Minimal diffs, canonical sources, secrets and `.git/config` are covered by
-[`.claude/rules/`](.claude/rules/). More detail: [`docs/security.md`](docs/security.md) and
+[`.claude/rules/`](.claude/rules/) covers minimal diffs and canonical sources. More detail: [`docs/security.md`](docs/security.md) and
 [`.agent/SAFETY.md`](.agent/SAFETY.md).
 
 ## RCA / Failure Log

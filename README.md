@@ -17,7 +17,7 @@ This copies the scaffold into `../my-app`, substitutes `${PLACEHOLDER}` tokens, 
 marked `TODO(...)` for things only you know (repo URL and optional backlog-provider IDs). Then:
 
 1. `cd ../my-app && git init`
-2. Fill in build/test/lint commands in `CLAUDE.md` + `AGENTS.md`.
+2. Fill in build/test/lint commands in `AGENTS.md`.
 3. Choose a backlog provider in `.agent/backlog/`; fill GitHub Projects `TODO(...)` markers only if you use that provider.
 4. Run `python scripts/sync_assistant_trees.py` whenever you edit `.claude/` assets.
 

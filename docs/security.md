@@ -29,7 +29,8 @@ okf_version: 0.1
 ## Hard rules
 
 - Validate every external input against a schema; reject malformed payloads (fail-closed).
-- Write/side-effecting operations require explicit confirmation and an allowlist.
+- Write/side-effecting operations require an allowlist and explicit confirmation. The owner's standing
+  instructions count as confirmation for what they name, except for destructive operations.
 - No raw shell / arbitrary-code tools without an approval policy.
 - Never modify `.git/config` (see [`../.agent/SAFETY.md`](../.agent/SAFETY.md)).
 

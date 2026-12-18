@@ -185,3 +185,14 @@ def test_makefile_wins_over_dotnet_solution(tmp_path: Path) -> None:
     write(tmp_path / "Demo.sln")
     write(tmp_path / "Makefile", "test:\n\techo ok\n")
     assert detect_commands(tmp_path, "generic")["TEST_CMD"] == "make test"
+
+
+def test_solution_does_not_fill_gaps_of_another_stack(tmp_path: Path) -> None:
+    write(tmp_path / "A.sln")
+    write(tmp_path / "package.json", '{"name": "demo"}')
+    assert "dotnet" not in " ".join(detect_commands(tmp_path, "node").values())
+
+
+def test_solution_name_with_shell_characters_is_quoted(tmp_path: Path) -> None:
+    write(tmp_path / "R&D(x).SLN")
+    assert detect_commands(tmp_path, "generic")["BUILD_CMD"] == 'dotnet build "R&D(x).SLN"'

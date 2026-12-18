@@ -627,6 +627,7 @@ def main() -> int:
     count = 0
     skill_snapshot_names: list[str] = []
     if args.adopt:
+        had_claude_md = (target / "CLAUDE.md").exists()
         with tempfile.TemporaryDirectory() as tmp:
             snapshot_root = Path(tmp)
             skill_snapshot_names = _snapshot_project_skills(target, snapshot_root)
@@ -646,6 +647,10 @@ def main() -> int:
             if src.is_file():
                 _copy_file(src, claude_md, vals)
                 count += 1
+        # An AGENTS.md that was left as it is (such as a pointer file) may not name the commands.
+        if not had_claude_md and vals["TEST_CMD"] not in (target / "AGENTS.md").read_text(encoding="utf-8"):
+            with claude_md.open("a", encoding="utf-8") as handle:
+                handle.write("\n" + agent_scaffold_section(vals))
     else:
         for src in iter_sources():
             rel = src.relative_to(FRAMEWORK_ROOT)

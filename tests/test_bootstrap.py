@@ -568,6 +568,25 @@ def test_adopt_skips_rules_instruction_pointers(tmp_path: Path) -> None:
     assert (target / ".claude" / "skills" / "validate-implementation" / "SKILL.md").is_file()
 
 
+def test_adopt_names_commands_in_claude_md_when_agents_is_a_pointer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / "existing"
+    (target / ".config").mkdir(parents=True)
+    (target / "README.md").write_text("# Keep me\n", encoding="utf-8")
+    (target / ".rules").write_text("# Rust coding guidelines\n", encoding="utf-8")
+    (target / "AGENTS.md").write_text(".rules\n", encoding="utf-8")
+    (target / "Cargo.toml").write_text('[package]\nname = "demo"\nversion = "0.1.0"\n', encoding="utf-8")
+    (target / ".config" / "nextest.toml").write_text("[profile.default]\n", encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["bootstrap.py", "--target", str(target), "--name", "Demo App", "--stack", "rust", "--adopt", "--auto-detect"],
+    )
+    assert bootstrap.main() == 0
+    assert (target / "AGENTS.md").read_text(encoding="utf-8") == ".rules\n"
+    claude = (target / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "@AGENTS.md" in claude and "cargo nextest run" in claude
+
+
 def test_adopt_imports_git_symlink_skills(tmp_path: Path) -> None:
     target = tmp_path / "existing"
     target.mkdir()

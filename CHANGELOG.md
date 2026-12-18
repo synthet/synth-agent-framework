@@ -13,6 +13,8 @@ All notable changes to this framework are documented here. The format follows
   the `karpathy-guidelines` skill stays. fff and Graphify setup moved to `docs/guides/optional-search-mcp.md`.
   `agent_setup.py` no longer writes "commands were not detected", and `detect_commands.py` recognises a single .NET
   solution. sdlc 0.5.7.
+- The confirmation rule accepts the owner's standing instructions for side-effecting operations they name. Destructive
+  operations still always need confirmation.
 
 ### Added
 
