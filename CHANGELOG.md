@@ -22,6 +22,8 @@ All notable changes to this framework are documented here. The format follows
   `session-option-reviewer` agent and Jev's pick, discards stale results and journals digests only. Neither skill
   has a write path: the user answers in the tab. `sync_assistant_trees.py` can now ship an agent in a family other
   than sdlc (`AGENT_FAMILIES`). agent-ops 0.7.0.
+- `fanout.py verify` refuses a JSON file that isn't a plan or lists no sessions, instead of a traceback or a pass
+  (scf-ewyba). agent-ops 0.7.3.
 - `flow-tracks` reads a blocked ticket's newest notes before it lists the ticket as waiting on the user, so a decision
   recorded after the block isn't asked for again. `session-fanout` says how to check a paired PC
   (`find_peer_session.py`, and `fetch_inbox` with a limit above the unread count) and to name the repository in `gh` calls (scf-8o1bm).

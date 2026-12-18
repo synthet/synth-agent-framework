@@ -403,8 +403,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.action == "verify" and args.name.endswith(".json"):  # tabs opened without a layout, as in Herdr
         try:
             plan = json.loads(Path(args.name).read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError) as exc:
-            print(f"error: can't read the plan: {exc}", file=sys.stderr)
+            if not [(item["name"], item["prompt_file"]) for item in plan["sessions"]]:
+                raise ValueError("it lists no sessions")
+        except (OSError, ValueError, LookupError, TypeError) as exc:
+            print(f"error: can't read the plan: {exc!r}", file=sys.stderr)
             return 2
         return 0 if verify(plan, running()) else 1
     folder = layout_dir(args.data_dir)
