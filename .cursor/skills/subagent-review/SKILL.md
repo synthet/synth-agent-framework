@@ -53,6 +53,4 @@ Old names `detect_subagents`, `run_subagent`, and `run_judge_swarm` still work a
 
 ## Related
 
-- Command: `/swarm`
-- Subagent: `external-swarm`
 - Reference: [references/mcp-tools.md](references/mcp-tools.md)

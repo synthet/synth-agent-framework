@@ -103,7 +103,7 @@ def test_aliases_point_at_installed_siblings_instead_of_command_paths(tmp_path):
 
 
 def test_aliases_drop_links_that_only_exist_in_the_source_repository(tmp_path):
-    text = alias_text(tmp_path, "mine", {"mine": "See [rules](../rules/karpathy-coding.md), [list](../skills/) and [inv](../../.agent/SKILL_INVENTORY.md)."})
+    text = alias_text(tmp_path, "mine", {"mine": "See [rules](../rules/sdlc-core.md), [list](../skills/) and [inv](../../.agent/SKILL_INVENTORY.md)."})
     assert "See rules, list and inv." in text
 
 

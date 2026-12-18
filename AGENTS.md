@@ -17,6 +17,27 @@ file is the **source of truth** for how agents build/test/run and which tools th
 - When you change a skill/command/agent, run the sync and commit all generated mirrors in the **same PR**
   (see [`.agent/SKILL_CHANGE_AST10_REVIEW.md`](.agent/SKILL_CHANGE_AST10_REVIEW.md)).
 
+## Backlog
+
+Work comes from the configured **backlog provider**, not from `TODO.md` notes. Projects with
+`.agent-flow/config.json` use agent-flow (`agent-flow ready`, `agent-flow claim`).
+
+1. Pick from the ready queue by priority. If it is empty, ask the maintainer instead of inventing work.
+2. Claim the item (`/task-claim <item-ref>`), and move it to in progress on your first commit.
+3. If blocked, mark it blocked and record what would unblock it.
+4. Reference the item in the PR the way the provider expects (`Refs <ID>` or `Closes #<N>`).
+
+Full contract: [`docs/project/00-backlog-workflow.md`](docs/project/00-backlog-workflow.md);
+providers: [`.agent/backlog/`](.agent/backlog/README.md).
+
+## Architecture
+
+<!-- Major modules, data flow and runtime. Delete this section rather than leave it empty. -->
+
+| Module / component | Role |
+|--------------------|------|
+| … | … |
+
 ## Commands
 
 ```bash
@@ -37,26 +58,7 @@ ${LINT_CMD}      # lint / typecheck / format
 - **Secrets via env only**, never CLI args. Reload the MCP client after changing keys.
 - User-level `~/.cursor/mcp.json` holds cross-repo tools; project keys live in this repo.
 
-### Optional: fff file-search MCP
-
-[fff](https://github.com/dmtrKovalenko/fff) provides fast indexed repo search via MCP (`ffgrep`, `fffind`, `fff-multi-grep`). **Opt-in** — clones work without it.
-
-1. Install `fff-mcp` from fff releases (Windows: `%LOCALAPPDATA%\fff-mcp\bin\fff-mcp.exe`; add to PATH).
-2. Copy the `fff-mcp` entry from [`.cursor/mcp.example.json`](.cursor/mcp.example.json) `_examples` into gitignored `.cursor/mcp.json`, or register at user level as `fff`.
-3. Rename server key to `${MCP_PREFIX}-fff` in bootstrapped projects if desired.
-4. Reload MCP in Cursor (Settings → MCP, or restart IDE).
-5. Agents: prefer fff for repeated repo-wide search when connected; one-off probes may still use `rg`/`fd` (see `search-tool-selection` skill).
-
-### Optional: Graphify knowledge-graph MCP
-
-[Graphify](https://github.com/Graphify-Labs/graphify) turns a repo into a queryable local knowledge graph (`graphify-out/`). **Opt-in** — clones work without it. PyPI package is `graphifyy`; CLI is `graphify`.
-
-1. `uv tool install graphifyy` (for MCP: `uv tool install "graphifyy[mcp]"`).
-2. Build a graph in the project: `graphify .` (writes `graphify-out/`, gitignored in this scaffold).
-3. Copy `_examples.proj-ro-graphify` from [`.cursor/mcp.example.json`](.cursor/mcp.example.json) / [`.mcp.json`](.mcp.json) into gitignored `.cursor/mcp.json` (or Claude `.mcp.json` `mcpServers`).
-4. Reload MCP in Cursor (Settings → MCP, or restart IDE).
-5. Agents: prefer Graphify for architecture / path / community questions when connected; keep text search on rg/fff (see `graphify-knowledge-graph` skill).
-6. **Do not** run bare `graphify cursor install` or `graphify install --project` here — those fight `.claude/` → sync SoT. Prefer this docs + MCP path, or a user-global install outside the repo.
+Optional search servers (fff, Graphify): [setup guide](docs/guides/optional-search-mcp.md).
 
 ## Available tools
 
@@ -69,13 +71,15 @@ ${LINT_CMD}      # lint / typecheck / format
 <!-- END MCP TOOL INVENTORY -->
 
 
-## Default tool permissions
+## Tool permissions
 
-- **Default mode is read-only.** The active Claude Code allowlist in [`.claude/settings.json`](.claude/settings.json) permits only read-oriented operations: `git status`, `git diff:*`, `git log:*`, and `WebSearch`.
-- **Opt into local writes intentionally.** When a maintainer wants an agent to stage or commit local repository changes, copy [`.claude/settings.write.example.json`](.claude/settings.write.example.json) to a local/user settings file or otherwise merge only the needed entries (`Bash(git add:*)`, `Bash(git commit:*)`) into the active allowlist. Do not broaden permissions by default.
-- **Remote writes are higher risk than local writes.** `gh pr:*`, `gh issue:*`, and `gh project:*` can mutate GitHub state and notify collaborators. Enable them only for a specific task and verify the target repo/project before use.
-- **External export requires explicit approval.** Sending source, prompts, logs, artifacts, or review bundles to external services/providers is not covered by local-write approval; get explicit approval for the export and exclude secrets.
-- **Seeded projects inherit this safer default.** Because `.claude/settings.json` is part of the scaffold, newly bootstrapped projects start in read-only mode unless a maintainer deliberately opts into write permissions.
+- `.claude/settings.json` holds the tool allowlist; read it instead of assuming what is allowed. To let an
+  agent commit, merge only the needed entries from `.claude/settings.write.example.json`. Don't broaden
+  permissions by default.
+- **Remote writes** (`gh pr`, `gh issue`, `gh project`) reach other people. Use them only for an explicit
+  task, and check the target repository first.
+- **Sending source, prompts, logs or artifacts to an external service** needs explicit approval and a
+  secrets check.
 - **Centralized auto-approval gate.** Complete architecture, command tiers (T0-T4), cross-harness hook contracts, and setup/reconfigure/restore workflows across Claude Code, Codex, Cursor, Antigravity, and Grok are documented in [`docs/centralized-permissions.md`](docs/centralized-permissions.md). Manage with `python -m scripts.manage_permissions {plan|apply|rollback|audit|verify}`.
 
 ## Common workflows
@@ -103,15 +107,17 @@ knows exactly which suite "E2E" means:
 ## Coding-agent contract
 
 - **Code style:** match the surrounding code; follow the repo's formatter/linter.
-- **Package boundaries:** touch one module/package per task; use shared types. Do not reach across
-  boundaries (UI ↔ data layer ↔ transport) without an explicit contract change.
-- **Security (hard rules):** secrets via env/`secrets.json` only; validate external inputs;
-  side-effecting/destructive ops require confirmation; never modify `.git/config`. See
-  [`docs/security.md`](docs/security.md) and [`.agent/SAFETY.md`](.agent/SAFETY.md).
-- **Change control:** minimal diffs, tests for behavior changes, no unrelated refactors.
-- **Prohibited:** committing secrets, disabling/weakening tests to go green, drive-by reformatting,
-  inventing API paths / config keys / schema names (check
-  [`docs/CANONICAL_SOURCES.md`](docs/CANONICAL_SOURCES.md)).
+- **Boundaries:** touch one module/package per task. Crossing one (UI ↔ data layer ↔ transport) needs an
+  explicit contract change. Keep API paths, config keys, shared types and DB column names stable.
+- **No hardcoded paths** (use a config module), and no `print()` in library code (use the logger).
+- **Destructive operations** always need confirmation. Other side-effecting operations need it unless the
+  owner's standing instructions already authorize them.
+- **Never** commit secrets; they belong in the environment or a git-ignored `secrets.json`. Validate external
+  inputs. Never modify `.git/config`.
+- **Never** weaken tests to go green, or reformat code you aren't changing.
+
+[`.claude/rules/`](.claude/rules/) covers minimal diffs and canonical sources. More detail: [`docs/security.md`](docs/security.md) and
+[`.agent/SAFETY.md`](.agent/SAFETY.md).
 
 ## RCA / Failure Log
 

@@ -696,6 +696,7 @@ def test_project_instructions_describe_the_tiers(tmp_path):
     repo.mkdir()
     text = setup.project_instructions(repo, {'name': 'demo', 'commands': {}})['AGENTS.md'].decode()
     assert 'user level' in text and 'Installed library' not in text
+    assert 'not detected' not in text and '\n\n\n' not in text
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='NTFS junctions')

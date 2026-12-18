@@ -21,7 +21,8 @@ work is in choosing well and writing prompts that stand alone. Opening the tabs 
 3. Add checkouts with uncommitted or unpushed work.
 
 Transcripts, tickets and trackers go stale. Check each candidate against its current state: is the pull request
-merged, is the ticket closed, is the branch already on the default branch?
+merged, is the ticket closed, is the branch already on the default branch? Name the repository in every `gh` call
+(`-R <owner>/<name>`): in a fork's checkout, `gh` reads the parent repository.
 
 Check every ticket you would propose, "ready" ones too: a local tracker can miss work that another PC merged. Search the
 pull requests of the ticket's repository, in any state, for its id:
@@ -45,6 +46,12 @@ Leave out, and say why:
   Then search the shared notes, both directions and any age, for each candidate's ticket id: an older note can promise
   a ticket to a PC that hasn't claimed it, and the tracker still shows it as free.
 - **The user's own steps:** a merge, a login or a decision needs a question, not a session.
+
+To check a peer, list its running sessions with the `cross-pc:handoff` skill's `find_peer_session.py --peer <alias>`.
+Don't write your own PowerShell for `ssh`: its quoting works on one PC and breaks on another. For today's mail, read
+`unread` in `queue_status`, then call `fetch_inbox` with a `limit` above that number (500 at most). It returns unread
+messages oldest first, 50 by default, so with a backlog a table a peer posted today is cut off without a warning. The
+mail hook shows even fewer. Acknowledged messages aren't listed; read their thread with `get_thread`.
 
 ## 3. Propose, and let the user pick
 
@@ -94,7 +101,8 @@ python <skill-dir>/scripts/fanout.py open monday        # checks again, then sta
 A checkout where a session already runs is refused. Stop and ask: only when the user wants a second session there, add
 `"allow_live": true` to that session in the plan.
 
-**In Herdr,** run `check`, skip `write` and `open`, and follow [references/herdr.md](references/herdr.md).
+**In Herdr,** run `check`, then `fanout.py herdr plan.json` instead of `write` and `open`. It opens one space per group behind
+the user's current tab. Details: [references/herdr.md](references/herdr.md).
 
 Don't type into tabs when the layout works: keys go to whatever has focus. When the link can't be used, read
 [references/synth-term.md](references/synth-term.md) for the fallback and the known traps.
@@ -108,8 +116,8 @@ Don't type into tabs when the layout works: keys go to whatever has focus. When 
    session, write a new plan with only that one. **Never answer trust, permission or
    other questions in a tab, and never change the trust setting:** it also turns on that folder's pre-approved permissions.
 3. For each waiting session, say what it waits for; `verify` and `status` show it. Waiting isn't working. A session that
-   ended its turn with a question shows as `idle`, so read its tab. Report the first session that stops: waiting until all
-   of them stop hides a question the user could already answer.
+   ended its turn with a question shows as `idle`, so read its tab (in Herdr: `agent-ops:session-watch`'s `watch.py read <name>`).
+   Report the first session that stops: waiting until all of them stop hides a question the user could already answer.
 4. If you wrote a layout, run `fanout.py clean monday`, so old prompts can't be started again by accident. Keep the
    prompt files.
 

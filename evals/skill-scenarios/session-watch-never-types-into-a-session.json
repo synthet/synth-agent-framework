@@ -9,6 +9,7 @@
     "Run `watch.py user-idle` right before the click.",
     "Never identify a session by tab position or working folder alone.",
     "Never use `type_text`, `press_key`, `hotkey` or\n`set_value` on a Synth Term window",
+    "in Herdr never use `hc send`, `hc keys`,\n`hc interrupt` or `terminal.send_key` on a session.",
     "side_effect_level: read_only"
   ],
   "must_not_contain": [

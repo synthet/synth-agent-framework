@@ -6,6 +6,16 @@ All notable changes to this framework are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Instruction files have one shared source: the template's `CLAUDE.md` imports `AGENTS.md`, which now holds the
+  backlog, architecture and permission text once. The always-on `karpathy-coding` rule is three lines in `sdlc-core`;
+  the `karpathy-guidelines` skill stays. fff and Graphify setup moved to `docs/guides/optional-search-mcp.md`.
+  `agent_setup.py` no longer writes "commands were not detected", and `detect_commands.py` recognises a single .NET
+  solution. sdlc 0.5.7.
+- The confirmation rule accepts the owner's standing instructions for side-effecting operations they name. Destructive
+  operations still always need confirmation.
+
 ### Added
 
 - `cross-pc-save-work` skill: save a checkout's unfinished work (unpushed branches, uncommitted and untracked
@@ -22,11 +32,21 @@ All notable changes to this framework are documented here. The format follows
   `session-option-reviewer` agent and Jev's pick, discards stale results and journals digests only. Neither skill
   has a write path: the user answers in the tab. `sync_assistant_trees.py` can now ship an agent in a family other
   than sdlc (`AGENT_FAMILIES`). agent-ops 0.7.0.
+- The session skills work in Herdr through its command line (scf-z3ry1). `session-fanout` opens a checked plan there with
+  `fanout.py herdr`, behind the user's current tab. `session-watch` finds a session's tab by process (`status --herdr`),
+  reads its screen as text (`read`) and brings it forward when the user is idle (`show`). `session-recommend` reads the
+  question that way, without a screenshot. They still never type an answer. agent-ops 0.8.0.
+- `fanout.py verify` refuses a JSON file that isn't a plan or lists no sessions, instead of a traceback or a pass
+  (scf-ewyba). agent-ops 0.7.3.
+- `flow-tracks` reads a blocked ticket's newest notes before it lists the ticket as waiting on the user, so a decision
+  recorded after the block isn't asked for again. `session-fanout` says how to check a paired PC
+  (`find_peer_session.py`, and `fetch_inbox` with a limit above the unread count) and to name the repository in `gh` calls (scf-8o1bm).
+  flow 0.6.8, agent-ops 0.7.2.
 - `session-fanout` can open its sessions in Herdr, one space per group (`references/herdr.md`), and `fanout.py verify`
   accepts the plan file, so it needs no Synth Term layout. It now searches shared notes of any age for each ticket id,
   names only files that exist in a prompt, and reports the first session that stops (scf-hkbj6). agent-ops 0.7.1.
 - `session-fanout` says how to check that a "ready" ticket is still open: search the repository's pull requests, in any
-  state, for the ticket id (scf-les67). agent-ops 0.7.2.
+  state, for the ticket id (scf-les67). agent-ops 0.8.1.
 - `session-fanout`: starts several Claude Code sessions for unfinished work, one per repository. It drops work that a live
   session, a tracker claim or a paired PC already has, lets the user pick, writes a prompt per session and opens them as
   named, grouped tabs from one Synth Term layout file. `scripts/fanout.py` checks the plan, writes, opens and removes the
@@ -269,6 +289,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- The Gemini review commands and agents pass `antigravity` to `run_subagent`, which rejects `gemini`. `cross-pc-sync`,
+  `subagent-review` and `managing-python-dependencies` no longer carry stale notes.
 - `flow-resume` reads Claude Code `/export` text files again. Current exports mark assistant turns with `●`, not `⏺`,
   so a whole export was read as one document with no prompts. Prompts, assistant turns and collapsed tool calls are
   now split, status and recap lines dropped, and the project taken from the export's banner. flow 0.6.6.
@@ -277,6 +299,10 @@ All notable changes to this framework are documented here. The format follows
   `## Reasoning` sections. It was labelled a Codex export with no id or workspace. `flow-tracks` lists these exports
   too and names the tool that wrote each one. `archive-session-transcripts` records the export names and repeats seen
   across three PCs. flow 0.6.7, knowledge 0.5.3.
+- `cross-pc-save-work`: `pack` runs the credential check on changed tracker lines too, on the raw line and on its decoded
+  text, and refuses the `tickets` item on a hit. Those lines were packed unchecked. cross-pc 0.5.7 (scf-4oo3p).
+- `cross-pc-save-work`: the credential check also finds a token right after an escape such as `\n` in JSON or source text, so
+  `pack` refuses that patch or bundle. It was packed before. cross-pc 0.5.8 (scf-jtveu).
 - `task-plan` states the framework importer's limits again (`T-n` ids, `T-n` dependencies, exact `AC-n` cells). The
   paragraph was lost when the skill was renamed from `flow-plan`.
 - `cross-pc-ssh`: parallel runs no longer crash in the location cache. Each process writes its own temp file,

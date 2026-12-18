@@ -233,6 +233,60 @@ class Pack(Repo):
         self.assertEqual(m["items"], [])
         self.assertIn("possible credential", m["refused"][0]["reason"])
 
+    def test_refuses_a_token_after_an_escape_in_patches_and_bundles(self):
+        run(self.work, "stash", "push", "-q", "-u", "-m", "park for the test")
+        token = "ghp_" + "a" * 36
+        for n, esc in enumerate((r"\n", r"\t", r"\r\n", r"\\n", r"\u000a", r"\x0a")):
+            with self.subTest(esc):
+                text = '{"note": "key:' + esc + token + '"}\n'
+                run(self.work, "switch", "-q", "-c", f"esc{n}", "main")
+                (self.work / "cfg.json").write_text(text, encoding="utf-8")
+                run(self.work, "add", "cfg.json")
+                run(self.work, "commit", "-q", "-m", "add cfg")
+                run(self.work, "switch", "-q", "main")
+                (self.work / "wip.json").write_text(text, encoding="utf-8")
+                out = self.tmp / "share" / f"esc-{n}"
+                with mock.patch("builtins.print"):
+                    code = sw.main(["pack", "--repo", str(self.work), "--out", str(out),
+                                    "--item", f"branch:esc{n}", "--item", "uncommitted:."])
+                self.assertEqual(code, 1)
+                m = json.loads((out / "origin" / "manifest.json").read_text(encoding="utf-8"))
+                self.assertEqual(m["items"], [])
+                reasons = {r["id"]: r["reason"] for r in m["refused"]}
+                self.assertIn("possible credential", reasons[f"branch:esc{n}"])
+                self.assertIn("possible credential", reasons["uncommitted:."])
+
+    def test_backslash_paths_are_not_credentials(self):
+        for path in (r"C:\temp\task-list-for-the-quarterly-review", r"D:\risk-assessment-for-the-quarterly-review",
+                     r"C:\repo\ask-the-user-for-confirmation-first.md"):
+            for text in (path, json.dumps(path)):
+                self.assertEqual(sw.check_text(text.encode()), "", text)
+
+    def test_refuses_credential_text_in_a_tracker_line(self):
+        token = "ghp_" + "a" * 36
+        cases = {"plain": {"body": f"token {token}"},
+                 "after an escaped newline": {"body": f"token:\n{token}"},
+                 "nested": {"comments": [{"text": f"see\t{token}"}]},
+                 "in the id": {"id": token}}
+        for n, (name, fields) in enumerate(cases.items()):
+            with self.subTest(name):
+                line = json.dumps({"id": "t3", **fields})
+                (self.work / ".agent-flow" / "tickets.jsonl").write_text(
+                    '{"id":"t1","status":"ready"}\n' + line + "\n", encoding="utf-8")
+                out = self.tmp / "share" / f"tracker-{n}"
+                with mock.patch("builtins.print") as printed:
+                    code = sw.main(["pack", "--repo", str(self.work), "--out", str(out), "--item", "tickets"])
+                self.assertEqual(code, 1)
+                self.assertFalse((out / "origin" / "tickets.jsonl").exists())
+                self.assertNotIn("tickets.jsonl", (out / "SHA256SUMS").read_text(encoding="utf-8"))
+                text = (out / "origin" / "manifest.json").read_text(encoding="utf-8")
+                self.assertNotIn(token, text + str(printed.mock_calls))
+                manifest = json.loads(text)
+                self.assertEqual(manifest["items"], [])
+                self.assertEqual(manifest["refused"][0]["id"], "tickets")
+                self.assertIn("possible credential in " + ("a ticket id" if "id" in fields else "ticket t3"),
+                              manifest["refused"][0]["reason"])
+
     def test_refuses_output_inside_the_checkout_and_overwrites(self):
         with self.assertRaises(sw.GitError):
             sw.pack(self.work, self.work / "out", [], [], 25)
