@@ -1,0 +1,212 @@
+"""Tests for save_work.py on throwaway repositories. Needs git; no network."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+_spec = importlib.util.spec_from_file_location("save_work", Path(__file__).with_name("save_work.py"))
+assert _spec is not None and _spec.loader is not None
+sw = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(sw)
+
+
+def run(cwd, *args, data=None):
+    r = subprocess.run(["git", "-C", str(cwd), *args], input=data, capture_output=True, check=False)
+    if r.returncode:
+        raise AssertionError(f"git {args}: {r.stderr.decode()}")
+    return r.stdout.decode()
+
+
+class Repo(unittest.TestCase):
+    """origin (bare) and a clone with an unpushed branch, a branch origin already has in other commits, uncommitted
+    and untracked files (one secret-looking, one ignored), a stash with an untracked file, and changed tracker lines."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="save-work-test-"))
+        cfg = self.tmp / "gitconfig"
+        cfg.write_text("[user]\n\tname = Test\n\temail = test@example.invalid\n[core]\n\tautocrlf = false\n"
+                       "[init]\n\tdefaultBranch = main\n", encoding="utf-8")
+        env = {"GIT_CONFIG_GLOBAL": str(cfg), "GIT_CONFIG_NOSYSTEM": "1"}
+        self._env = mock.patch.dict(os.environ, env)
+        self._env.start()
+        self.origin = self.tmp / "origin.git"
+        run(self.tmp, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        self.work = self.tmp / "work"
+        run(self.tmp, "clone", "-q", str(self.origin), str(self.work))
+        w = self.work
+        (w / "a.txt").write_text("one\n", encoding="utf-8")
+        (w / ".gitignore").write_text("*.log\n", encoding="utf-8")
+        (w / ".agent-flow").mkdir()
+        (w / ".agent-flow" / "tickets.jsonl").write_text('{"id":"t1","status":"ready"}\n', encoding="utf-8")
+        run(w, "add", "-A")
+        run(w, "commit", "-q", "-m", "base")
+        run(w, "push", "-q", "origin", "main")
+        run(w, "remote", "set-head", "origin", "-a")
+        # dup: the same change origin got on main
+        run(w, "switch", "-q", "-c", "dup")
+        (w / "b.txt").write_text("b\n", encoding="utf-8")
+        run(w, "add", "b.txt")
+        run(w, "commit", "-q", "-m", "add b")
+        run(w, "switch", "-q", "main")
+        (w / "d.txt").write_text("d\n", encoding="utf-8")
+        run(w, "add", "d.txt")
+        run(w, "commit", "-q", "-m", "other work on main")
+        run(w, "cherry-pick", "dup")
+        run(w, "push", "-q", "origin", "main")
+        # feature: one commit nowhere else
+        run(w, "switch", "-q", "-c", "feature")
+        (w / "c.txt").write_text("feature\n", encoding="utf-8")
+        run(w, "add", "c.txt")
+        run(w, "commit", "-q", "-m", "feature work")
+        run(w, "switch", "-q", "main")
+        # a stash with a tracked change and an untracked file
+        (w / "a.txt").write_text("stashed\n", encoding="utf-8")
+        (w / "s.txt").write_text("stashed new\n", encoding="utf-8")
+        run(w, "stash", "push", "-q", "-u", "-m", "parked")
+        # uncommitted work
+        (w / "a.txt").write_text("one\ntwo\n", encoding="utf-8")
+        (w / "new.txt").write_text("new\n", encoding="utf-8")
+        (w / "img.bin").write_bytes(bytes(range(256)))
+        (w / ".env").write_text("TOKEN=x\n", encoding="utf-8")
+        (w / "debug.log").write_text("ignored\n", encoding="utf-8")
+        (w / ".agent-flow" / "tickets.jsonl").write_text(
+            '{"id":"t1","status":"ready"}\n{"id":"t2","status":"backlog"}\n', encoding="utf-8")
+        self.out = self.tmp / "share" / "unfinished"
+
+    def tearDown(self):
+        self._env.stop()
+        sw.rmtree(self.tmp)
+
+    def items(self, result):
+        return {i["id"]: i for i in result["items"]}
+
+
+class Scan(Repo):
+    def test_lists_only_what_exists_here(self):
+        found = self.items(sw.scan(self.work))
+        self.assertEqual(found["branch:feature"]["status"], "ok")
+        self.assertEqual(found["branch:dup"]["status"], "equivalent-on-origin")
+        self.assertNotIn("branch:main", found)
+        self.assertEqual(found["uncommitted:."]["untracked"], 3)  # new.txt, img.bin, .env; debug.log is ignored
+        self.assertEqual(found["uncommitted:."]["changed"], 1)  # a.txt; the tracker file is its own item
+        self.assertEqual(found["stash:0"]["subject"], "On main: parked")
+        self.assertEqual(found["tickets"]["lines"], 1)
+
+    def test_in_progress_operation_needs_a_human(self):
+        git_dir = Path(run(self.work, "rev-parse", "--absolute-git-dir").strip())
+        (git_dir / "MERGE_HEAD").write_text(run(self.work, "rev-parse", "feature"), encoding="utf-8")
+        found = self.items(sw.scan(self.work))
+        self.assertTrue(found["uncommitted:."]["status"].startswith("needs-human"))
+
+
+class Pack(Repo):
+    def test_packs_copies_and_leaves_the_checkout_alone(self):
+        before = sw.state(self.work)
+        m = sw.pack(self.work, self.out, [], [], 25)
+        self.assertEqual(before, sw.state(self.work))
+        self.assertTrue(m["source_unchanged"])
+        packed = self.items(m)
+        self.assertEqual(sorted(packed), ["branch:feature", "stash:0", "tickets", "uncommitted:."])
+        self.assertEqual(m["refused"], [])
+        self.assertEqual(m["repo"]["name"], "origin")  # named after the origin repository, not the folder
+        dest = self.out / "origin"
+        patch = (dest / packed["uncommitted:."]["file"]).read_bytes()
+        self.assertIn(b"new.txt", patch)
+        self.assertIn(b"GIT binary patch", patch)
+        self.assertNotIn(b".env", patch)
+        self.assertNotIn(b"debug.log", patch)
+        self.assertNotIn(b"tickets.jsonl", patch)
+        self.assertEqual(packed["uncommitted:."]["skipped"], [{"path": ".env", "reason": "secret-looking name"}])
+        self.assertEqual((dest / "tickets.jsonl").read_text(encoding="utf-8").strip(), '{"id":"t2","status":"backlog"}')
+        self.assertEqual(len(packed["branch:feature"]["prerequisites"]), 1)
+        sums = (self.out / "SHA256SUMS").read_text(encoding="utf-8")
+        self.assertIn("origin/manifest.json", sums)
+        self.assertIn(packed["branch:feature"]["sha256"], sums)
+        self.assertNotIn(str(self.tmp), json.dumps(m["repo"]))
+
+    def test_exclude_and_item_selection(self):
+        m = sw.pack(self.work, self.out, ["uncommitted:."], ["img.bin"], 25)
+        self.assertEqual([i["id"] for i in m["items"]], ["uncommitted:."])
+        reasons = {s["path"]: s["reason"] for s in m["items"][0]["skipped"]}
+        self.assertEqual(reasons["img.bin"], "excluded")
+
+    def test_refuses_credential_text(self):
+        (self.work / "notes.md").write_text("token ghp_" + "a" * 36 + "\n", encoding="utf-8")
+        m = sw.pack(self.work, self.out, ["uncommitted:."], [], 25)
+        self.assertEqual(m["items"], [])
+        self.assertIn("possible credential", m["refused"][0]["reason"])
+
+    def test_refuses_output_inside_the_checkout_and_overwrites(self):
+        with self.assertRaises(sw.GitError):
+            sw.pack(self.work, self.work / "out", [], [], 25)
+        sw.pack(self.work, self.out, ["tickets"], [], 25)
+        with self.assertRaises(sw.GitError):
+            sw.pack(self.work, self.out, ["tickets"], [], 25)
+
+
+class Verify(Repo):
+    def test_verifies_here_and_on_a_fresh_clone(self):
+        sw.pack(self.work, self.out, [], [], 25)
+        self.assertTrue(sw.verify(self.out, self.work)["ok"])
+        other = self.tmp / "other"
+        run(self.tmp, "clone", "-q", str(self.origin), str(other))
+        result = sw.verify(self.out, other)
+        self.assertTrue(result["ok"], result)
+
+    def test_skips_another_repository(self):
+        sw.pack(self.work, self.out, ["tickets"], [], 25)
+        other = self.tmp / "solo"
+        run(self.tmp, "init", "-q", str(other))
+        (other / "x.txt").write_text("x\n", encoding="utf-8")
+        run(other, "add", "x.txt")
+        run(other, "commit", "-q", "-m", "solo")
+        m = sw.pack(other, self.out, [], [], 25)
+        self.assertEqual([i["id"] for i in m["items"]], ["branch:main"])
+        self.assertEqual(m["items"][0]["prerequisites"], [])  # no remote: the bundle holds the whole history
+        result = sw.verify(self.out, self.work)
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(any(r.get("skipped") and r["id"] == "solo" for r in result["results"]))
+        self.assertTrue(sw.verify(self.out, other)["ok"])
+
+    def test_fails_on_a_changed_file(self):
+        m = sw.pack(self.work, self.out, [], [], 25)
+        f = self.out / "origin" / self.items(m)["uncommitted:."]["file"]
+        f.write_bytes(f.read_bytes().replace(b"two", b"TWO"))
+        result = sw.verify(self.out, self.work)
+        self.assertFalse(result["ok"])
+        self.assertIn("hash differs", result["results"][0]["detail"])
+
+    def test_fails_when_the_base_is_missing(self):
+        m = sw.pack(self.work, self.out, ["uncommitted:."], [], 25)
+        mf = self.out / "origin" / "manifest.json"
+        data = json.loads(mf.read_text(encoding="utf-8"))
+        data["items"][0]["base"] = "0" * 40
+        mf.write_text(json.dumps(data), encoding="utf-8")
+        result = sw.verify(self.out, self.work)
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("is not in this repository" in r["detail"] for r in result["results"]))
+        self.assertTrue(m["items"])
+
+
+class Cli(Repo):
+    def test_exit_codes(self):
+        with mock.patch("builtins.print"):
+            self.assertEqual(sw.main(["scan", "--repo", str(self.work)]), 0)
+            self.assertEqual(sw.main(["pack", "--repo", str(self.work), "--out", str(self.out)]), 0)
+            self.assertEqual(sw.main(["verify", str(self.out), "--repo", str(self.work)]), 0)
+            self.assertEqual(sw.main(["pack", "--repo", str(self.work), "--out", str(self.work / "x")]), 2)
+
+    def test_never_runs_commands_that_change_a_checkout(self):
+        src = Path(__file__).with_name("save_work.py").read_text(encoding="utf-8")
+        for bad in ('"stash", "push"', '"reset"', '"checkout"', '"clean"', '"restore"', '"switch"', "--force"):
+            self.assertNotIn(bad, src)
+
+
+if __name__ == "__main__":
+    unittest.main()

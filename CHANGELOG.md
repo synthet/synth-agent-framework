@@ -8,6 +8,12 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-save-work` skill: save a checkout's unfinished work (unpushed branches, uncommitted and untracked
+  files, stashes, unpublished tracker lines) to the shared folder as git bundles and binary patches with
+  `SHA256SUMS` and a manifest. `scripts/save_work.py` scans, packs without changing the checkout, and verifies
+  every item in a temporary clone; the set goes to `private/backups/git/` or, with a peer named, a cross-pc-sync
+  package (scf-xu7o6).
+
 - `session-fanout`: starts several Claude Code sessions for unfinished work, one per repository. It drops work that a live
   session, a tracker claim or a paired PC already has, lets the user pick, writes a prompt per session and opens them as
   named, grouped tabs from one Synth Term layout file. `scripts/fanout.py` checks the plan, writes, opens and removes the
