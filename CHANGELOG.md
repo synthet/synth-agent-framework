@@ -287,6 +287,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- The Gemini review commands and agents pass `antigravity` to `run_subagent`, which rejects `gemini`. `cross-pc-sync`,
+  `subagent-review` and `managing-python-dependencies` no longer carry stale notes.
 - `flow-resume` reads Claude Code `/export` text files again. Current exports mark assistant turns with `●`, not `⏺`,
   so a whole export was read as one document with no prompts. Prompts, assistant turns and collapsed tool calls are
   now split, status and recap lines dropped, and the project taken from the export's banner. flow 0.6.6.

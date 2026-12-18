@@ -10,7 +10,7 @@ risk_class: high
 
 # /run-gemini-review — Run Gemini review (MCP)
 
-Delegate a **review-only** task to **Gemini CLI** through the **synthet-agent-swarm** MCP server. Do **not** run `gemini -p` directly in the terminal unless the user explicitly asks to bypass the orchestrator.
+Delegate a **review-only** task to **Gemini** (run by Antigravity, `agy`) through the **synthet-agent-swarm** MCP server. Do **not** run `gemini -p` directly in the terminal unless the user explicitly asks to bypass the orchestrator.
 
 ## Inputs
 
@@ -24,13 +24,13 @@ Examples:
 ## Steps
 
 1. Apply skill **`subagent-review`**.
-2. Optionally call **`detect_subagents`**; confirm gemini `mode: prompt`.
+2. Optionally call **`detect_subagents`**; confirm the `antigravity` row has `mode: prompt`.
 3. Collect workspace-relative **files** from `@` paths.
 4. Call **`run_subagent`**:
 
 ```json
 {
-  "agent": "gemini",
+  "agent": "antigravity",
   "task": "<user task>",
   "files": ["..."],
   "mode": "review",
@@ -48,7 +48,7 @@ Set `"dryRun": true` when the user said "dry run".
 
 - Never `allowWrites: true` (v0.1).
 - No secrets in prompts.
-- If gemini unavailable, report detection notes and stop.
+- If antigravity unavailable, report detection notes and stop.
 
 ## Related
 

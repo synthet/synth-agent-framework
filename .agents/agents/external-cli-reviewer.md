@@ -32,7 +32,7 @@ Use this agent when the user asks for an external CLI review, a subagent review,
 | User intent | Behavior |
 | --- | --- |
 | Codex review | Run `run_subagent` once with `agent: "codex"` |
-| Gemini review | Run `run_subagent` once with `agent: "gemini"` |
+| Gemini review | Run `run_subagent` once with `agent: "antigravity"` |
 | Best available review | Detect, then prefer Codex, then Gemini |
 | Panel, both, compare, tie-breaker | Run Codex and Gemini sequentially if available |
 | Claude review | Report that Claude execution is not supported in v0.1 |

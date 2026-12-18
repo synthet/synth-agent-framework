@@ -25,10 +25,8 @@ metadata:
 
 > [!NOTE]
 >
-> **Pre-Flight Environment Check Bundling**: You MUST NOT run multiple
-> sequential 1-line shell check commands (e.g. separate commands for python
-> version, pyspark version, auth check, pip list). Combine all pre-flight
-> environment and package availability probes into a single composite python
+> **Pre-flight environment checks**: combine environment and package availability
+> probes (Python version, package versions, auth) into a single composite python
 > one-liner or shell check step.
 >
 > Example composite probe:
