@@ -21,7 +21,8 @@ work is in choosing well and writing prompts that stand alone. Opening the tabs 
 3. Add checkouts with uncommitted or unpushed work.
 
 Transcripts, tickets and trackers go stale. Check each candidate against its current state: is the pull request
-merged, is the ticket closed, is the branch already on the default branch?
+merged, is the ticket closed, is the branch already on the default branch? Name the repository in every `gh` call
+(`-R <owner>/<name>`): in a fork's checkout, `gh` reads the parent repository.
 
 ## 2. Drop what is taken
 
@@ -34,6 +35,10 @@ Leave out, and say why:
   Then search the shared notes, both directions and any age, for each candidate's ticket id: an older note can promise
   a ticket to a PC that hasn't claimed it, and the tracker still shows it as free.
 - **The user's own steps:** a merge, a login or a decision needs a question, not a session.
+
+To check a peer, list its running sessions with the `cross-pc:handoff` skill's `find_peer_session.py --peer <alias>`.
+Don't write your own PowerShell for `ssh`: its quoting works on one PC and breaks on another. Read the newest mail with
+`fetch_inbox`. The mail hook shows only a few messages per prompt, so a table a peer posted today can be missing there.
 
 ## 3. Propose, and let the user pick
 

@@ -22,6 +22,10 @@ All notable changes to this framework are documented here. The format follows
   `session-option-reviewer` agent and Jev's pick, discards stale results and journals digests only. Neither skill
   has a write path: the user answers in the tab. `sync_assistant_trees.py` can now ship an agent in a family other
   than sdlc (`AGENT_FAMILIES`). agent-ops 0.7.0.
+- `flow-tracks` reads a blocked ticket's newest notes before it lists the ticket as waiting on the user, so a decision
+  recorded after the block isn't asked for again. `session-fanout` says how to check a paired PC
+  (`find_peer_session.py`, newest mail through `fetch_inbox`) and to name the repository in `gh` calls (scf-8o1bm).
+  flow 0.6.8, agent-ops 0.7.2.
 - `session-fanout` can open its sessions in Herdr, one space per group (`references/herdr.md`), and `fanout.py verify`
   accepts the plan file, so it needs no Synth Term layout. It now searches shared notes of any age for each ticket id,
   names only files that exist in a prompt, and reports the first session that stops (scf-hkbj6). agent-ops 0.7.1.
