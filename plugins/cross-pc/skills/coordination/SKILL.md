@@ -86,6 +86,7 @@ routes below.
   another branch with uncommitted work, so the package says to use a separate worktree at the merged commit
   rather than switching or pulling that checkout. Name the merged commit, the skill's files and their SHA-256,
   and ask in `Reply in:` for the `check` output and the receipt path.
+- **Claude Code plugins:** when the owner asks for an update on the peers, follow [`references/plugin-update.md`](references/plugin-update.md): one command for all peers, so one permission prompt, and only plugins that are already installed there.
 - **Builds:** `/dev-tools:remote-build`, only when the owner types it. **Repos that are behind:** a repo-inventory plan
   the peer runs. If the owner asks you to fast-forward them over SSH instead, send **one** encoded PowerShell
   script per peer, built like [`references/ssh-install.md`](references/ssh-install.md), not a git command per

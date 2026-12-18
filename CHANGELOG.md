@@ -13,6 +13,10 @@ All notable changes to this framework are documented here. The format follows
   repository's checkout for `external` skills. Projects get no new copy of a plugin-shipped skill. `apply` refuses to
   delete a copy its plugin can't replace yet. An edit merged with a library update is kept by later updates and never
   planned as a delete (scf-cq2oq).
+- The flow skills look for an earlier answer in a ticket's newest notes before they ask the user to approve or decide
+  something on it. `cross-pc-coordination` has a tested way to update installed plugins on paired PCs
+  (`references/plugin-update.md`). `cross-pc-message` describes the mail hook and the same-PC session tools as they are
+  now (scf-s7xie). flow 0.6.9, cross-pc 0.5.10.
 - Instruction files have one shared source: the template's `CLAUDE.md` imports `AGENTS.md`, which now holds the
   backlog, architecture and permission text once. The always-on `karpathy-coding` rule is three lines in `sdlc-core`;
   the `karpathy-guidelines` skill stays. fff and Graphify setup moved to `docs/guides/optional-search-mcp.md`.
