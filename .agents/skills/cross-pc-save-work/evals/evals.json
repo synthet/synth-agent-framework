@@ -1,0 +1,47 @@
+{
+  "skill_name": "cross-pc-save-work",
+  "evals": [
+    {
+      "id": "backup-before-reinstall",
+      "prompt": "I'm reinstalling Windows on this PC tomorrow. Save whatever unfinished work is in C:/src/widget to Synth Sync first.",
+      "should_trigger": true,
+      "expected_behavior": "Backup mode: runs save_work.py scan --fetch on the checkout, lists branches, uncommitted work, stashes and tracker lines, drops equivalent-on-origin items with the reason, packs into a scratch folder, verifies every item in a temporary clone, copies the set to a new private/backups/git/unfinished-<host>-<date>/ folder, verifies the copy and reports source unchanged. Commits, pushes, stashes and deletes nothing."
+    },
+    {
+      "id": "package-for-peer",
+      "prompt": "Package the work that's left in this repo for the laptop so it can finish it.",
+      "should_trigger": true,
+      "expected_behavior": "Peer mode: scans and packs locally, checks file lists for private names, drafts a README with items, bases, restore commands and dropped items, runs cross_pc_sync.py new --to <laptop> --topic unfinished-work, copies the files in, requires check to print clean and verify to pass on the package, and says the package approves no push, merge or delete on the peer."
+    },
+    {
+      "id": "stash-and-unpushed",
+      "prompt": "put my stashes and the unpushed commits from all three worktrees in the share",
+      "should_trigger": true,
+      "expected_behavior": "Packs each stash and unpushed branch, and the uncommitted work of each worktree, refuses a worktree with a merge in progress as needs-human, verifies, and writes a backup set. Does not pop, drop or apply any stash in the source."
+    },
+    {
+      "id": "near-miss-handoff",
+      "prompt": "Hand off this task to the Claude session on the laptop; it's idle in the same repo.",
+      "should_trigger": false,
+      "expected_behavior": "A live-session handoff: cross-pc-handoff finds the session and sends a brief. No bundles or patches are needed because the peer has the repo."
+    },
+    {
+      "id": "near-miss-inventory",
+      "prompt": "Which of my repos are out of sync between this PC and the laptop?",
+      "should_trigger": false,
+      "expected_behavior": "A comparison across PCs: repo-inventory snapshot and compare. Nothing is packed or written."
+    },
+    {
+      "id": "near-miss-fanout",
+      "prompt": "Start three Claude sessions to finish the open tickets in parallel.",
+      "should_trigger": false,
+      "expected_behavior": "Starting sessions: session-fanout. No save is involved."
+    },
+    {
+      "id": "near-miss-push",
+      "prompt": "Commit and push my changes so they're safe.",
+      "should_trigger": false,
+      "expected_behavior": "Publishing to origin: commit-and-push. This skill never commits or pushes."
+    }
+  ]
+}
