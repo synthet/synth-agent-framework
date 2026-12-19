@@ -12,6 +12,10 @@ All notable changes to this framework are documented here. The format follows
   and keeps its open items in a local index. A hash of the conversation prevents a second review until the session
   changes. It files only what the user picks. It shares `flow-resume`'s reader, whose output is unchanged (scf-p27e4).
   flow 0.7.0.
+- `cross-pc-save-work` has a `restore` command. It verifies a saved set, prints every step, and with `--apply` rebuilds it
+  in new branches and worktrees. An existing branch name or path refuses the restore before anything is written, and tracker
+  lines are listed, not imported. Saved manifests name this command instead of git commands. `verify` also checks the
+  manifest's file names, branch names, commit ids and hashes before git uses them (scf-1ke3e). cross-pc 0.6.0.
 - `repo-inventory` reads a peer that doesn't have the skill: an `ssh_python` entry in the config names that peer's
   Python, and the script goes over ssh stdin, so nothing is written there. A link or folder that can't be read is now
   skipped and reported, and no longer stops the snapshot (scf-nk8be). cross-pc 0.5.15.

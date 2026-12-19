@@ -1,7 +1,7 @@
 ---
 name: save-work
-description: "Use when the user wants unfinished work in a checkout saved to the shared synced folder (Synth Sync, Resilio, Syncthing): 'save my unfinished work to the share', 'back up the local branches and uncommitted changes before I wipe this PC', 'package what's left here for <host>', 'put the WIP in Synth Sync', 'save the stash and the unpushed commits'. Finds what exists only in this checkout (unpushed branches, uncommitted and untracked files, stashes, unpublished tracker lines), packs copies as git bundles and patches with SHA256SUMS and a manifest, verifies them in a temporary clone, and writes them to the share: a backup under private/backups/git/, or with a peer named, a package in this PC's outgoing folder. Never changes the checkout. Not for handing a task to a live session (cross-pc:handoff), comparing checkouts across PCs (repo-inventory), a plain message (cross-pc:sync), or pushing, committing or stashing."
-capability: "Lists a checkout's unsaved work with read-only git, packs the chosen items as bundles and binary patches (untracked files included, secret-looking and ignored files left out), proves each one restores in a temporary clone, and writes the verified set to the shared folder as a private backup or a peer package."
+description: "Use when the user wants unfinished work in a checkout saved to the shared synced folder (Synth Sync, Resilio, Syncthing): 'save my unfinished work to the share', 'back up the local branches and uncommitted changes before I wipe this PC', 'package what's left here for <host>', 'put the WIP in Synth Sync', 'save the stash and the unpushed commits', 'restore what <host> saved'. Finds what exists only in this checkout (unpushed branches, uncommitted and untracked files, stashes, unpublished tracker lines), packs copies as git bundles and patches with SHA256SUMS and a manifest, verifies them in a temporary clone, and writes them to the share: a backup under private/backups/git/, or with a peer named, a package in this PC's outgoing folder. Saving never changes the checkout; restore adds only new branches and worktrees. Not for handing a task to a live session (cross-pc:handoff), comparing checkouts across PCs (repo-inventory), a plain message (cross-pc:sync), or pushing, committing or stashing."
+capability: "Lists a checkout's unsaved work with read-only git, packs the chosen items as bundles and binary patches (untracked files included, secret-looking and ignored files left out), proves each one restores in a temporary clone, and writes the verified set to the shared folder as a private backup or a peer package. Its restore command rebuilds a verified set in new branches and worktrees of another checkout."
 side_effect_level: remote_write
 approval_required: false
 requires_tools: "git 2.32+, python 3.9+ (scripts/save_work.py, stdlib only), the cross-pc:sync helper for the share root, the peer package and its check; repo-inventory when the user names many repositories."
@@ -22,6 +22,7 @@ M="<cross-pc:sync skill directory>/scripts/cross_pc_sync.py"
 python $S scan --repo <checkout> --fetch          # what exists only here (exit 1: nothing)
 python $S pack --repo <checkout> --out <scratch>/save [--item ID]... [--exclude PATH]...
 python $S verify <scratch>/save --repo <checkout>  # SHA256SUMS, then each item in a temporary clone
+python $S restore <set> --repo <checkout>          # on the receiving PC: print the steps (--apply runs them)
 ```
 
 ## 1. Pick the mode and the repositories
@@ -92,7 +93,8 @@ The share syncs every file at once, so copy only a verified set, and never overw
   exists). Run `verify <that folder> --repo <checkout>` on the copy.
 - **Peer package:** draft the README in scratch first (cross-pc:sync's header: From, For, Purpose, Reply in,
   Don't). It holds a table (repo, item, file, base or tip, what is left to do), the restore command per item
-  from `manifest.json`, the items left out with reasons, and the line "This package approves no push, merge or
+  from `manifest.json` (section 5; the peer needs cross-pc 0.6.0 or later), the items left out with reasons,
+  and the line "This package approves no push, merge or
   delete; each needs the owner's OK on <peer>." Then:
   1. `python $M new --to <peer> --topic unfinished-work --from-file README.md` creates the package folder.
   2. Copy the repository subfolders and `SHA256SUMS` into it.
@@ -103,15 +105,32 @@ The share syncs every file at once, so copy only a verified set, and never overw
 
 ## 5. Restore (on any PC)
 
-From a checkout of the same repository, after `verify <folder> --repo .` passes:
+From a checkout of the same repository, after a `git fetch`. `restore` is a dry run until `--apply`:
 
 ```bash
-git fetch <folder>/<repo>/branch-<name>.bundle refs/heads/<name>:refs/heads/<name>
-git switch -c restore/<item> <base> && git apply --3way --binary <folder>/<repo>/uncommitted-<wt>.patch
-agent-flow import <folder>/<repo>/tickets.jsonl          # only in a project with .agent-flow/
+python $S restore <folder> --repo . [--item ID]...            # verify, then print every step
+python $S restore <folder> --repo . [--item ID]... --apply    # the same checks again, then run the steps
 ```
 
-Restoring is the receiving side's job, with the owner's OK there; this skill only describes it.
+- It runs all of `verify` first and stops on any `FAIL`, also in items you didn't select.
+- A bundle becomes a new branch under its saved name. A patch becomes a new worktree on its base, on a new
+  `restore/<item>` branch, in `<main checkout>.worktrees/`; its changes stay uncommitted there.
+- An existing branch name (compared without case) or path refuses the whole restore, and nothing is written. A saved
+  `main` always meets this: `--prefix <text>/` goes before every new branch name, and `--worktrees <dir>` picks
+  another parent folder.
+- A patch whose base is in a bundle of the same set needs that bundle's `--item` too; the refusal names it.
+- Tracker lines are listed with their `agent-flow import` command, never imported. Import them only in a project with
+  `.agent-flow/`.
+- A patch that changes a submodule is refused, because `git apply` skips that part in a worktree. Restore the other
+  items with `--item`, and that one by hand.
+- It must end with `existing work unchanged: True`: the branches, tags, stashes, changed and untracked files, index and
+  git config that were there before are compared, also in the other worktrees. Ignored files are not. Another session at
+  work in the same repository can cause a `False`; the line names what changed.
+- A failed step stops the run and deletes nothing; report what it created.
+- The checkout's own git hooks run, as with any `git worktree add`. On Windows, a patch that only sets a file's
+  executable bit has no effect in the worktree.
+
+Show the owner the dry run, and use `--apply` only with their OK on the receiving PC.
 
 ## Report
 
@@ -122,7 +141,9 @@ Per repository: items packed (file, size, verify result), items left out and why
 
 - Copies only. No commit, push, stash, reset, checkout, restore, clean or delete in the source checkout, and no
   `--force` anywhere. Removing the originals after a save is the user's call, asked separately.
-- Write only to a new folder under `private/backups/git/` or your own `<me>-to-<peer>/` folder. Never write into
+- `restore --apply` writes only new branches and worktrees in the receiving checkout, with the owner's OK there.
+  Committing, pushing, merging or removing them is a separate decision.
+- A save writes only to a new folder under `private/backups/git/` or your own `<me>-to-<peer>/` folder. Never write into
   an incoming folder or overwrite an earlier save.
 - Credentials never travel: secret-looking files stay out, and a credential hit refuses the item. Point to
   where a secret lives instead.

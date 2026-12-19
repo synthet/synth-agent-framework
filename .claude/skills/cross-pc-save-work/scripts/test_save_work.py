@@ -27,10 +27,13 @@ class Repo(unittest.TestCase):
     """origin (bare) and a clone with an unpushed branch, a branch origin already has in other commits, uncommitted
     and untracked files (one secret-looking, one ignored), a stash with an untracked file, and changed tracker lines."""
 
+    AUTOCRLF = "false"
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="save-work-test-"))
         cfg = self.tmp / "gitconfig"
-        cfg.write_text("[user]\n\tname = Test\n\temail = test@example.invalid\n[core]\n\tautocrlf = false\n"
+        cfg.write_text("[user]\n\tname = Test\n\temail = test@example.invalid\n[core]\n"
+                       f"\tautocrlf = {self.AUTOCRLF}\n"
                        "[init]\n\tdefaultBranch = main\n", encoding="utf-8")
         env = {"GIT_CONFIG_GLOBAL": str(cfg), "GIT_CONFIG_NOSYSTEM": "1"}
         self._env = mock.patch.dict(os.environ, env)
@@ -152,6 +155,8 @@ class Pack(Repo):
         self.assertIn(packed["branch:feature"]["sha256"], sums)
         self.assertEqual(m["repo"]["origin"], "")  # a local-path remote is a machine path: never recorded
         self.assertNotIn(self.tmp.name, (dest / "manifest.json").read_text(encoding="utf-8"))
+        for item_id, item in packed.items():  # the helper's own command, not git commands that could move a branch
+            self.assertEqual(item["restore"], f'save_work.py restore <set> --repo <checkout> --item "{item_id}"')
 
     def test_exclude_and_item_selection(self):
         m = sw.pack(self.work, self.out, ["uncommitted:."], ["img.bin"], 25)
@@ -350,6 +355,435 @@ class Verify(Repo):
         self.assertTrue(m["items"])
 
 
+class RestoreBase(Repo):
+    """A second clone of origin that has work of its own: staged, unstaged and untracked files and a stash."""
+
+    def setUp(self):
+        super().setUp()
+        tickets = [{"id": "t1", "status": "ready"},
+                   {"id": "t2", "status": "backlog", "title": "Second" + chr(27) + "[31m ticket"}]
+        (self.work / ".agent-flow" / "tickets.jsonl").write_text(
+            '{"id":"t1","status":"ready"}\n' + json.dumps(tickets[1]) + "\n", encoding="utf-8")
+        self.fresh = self.tmp / "fresh"
+        self.trees = self.tmp / "fresh.worktrees"
+
+    def pack(self, *ids):
+        m = sw.pack(self.work, self.out, list(ids), [], 25)
+        self.assertEqual(m["refused"], [])
+        return self.items(m)
+
+    def clone(self):
+        run(self.tmp, "clone", "-q", str(self.origin), str(self.fresh))
+        f = self.fresh
+        (f / "d.txt").write_text("parked here\n", encoding="utf-8")
+        run(f, "stash", "push", "-q", "-m", "mine")
+        (f / "b.txt").write_text("staged here\n", encoding="utf-8")
+        run(f, "add", "b.txt")
+        (f / "a.txt").write_text("edited here\n", encoding="utf-8")
+        (f / "mine.txt").write_text("untracked here\n", encoding="utf-8")
+        return f
+
+    def cli(self, *args):
+        with mock.patch("builtins.print") as printed:
+            code = sw.main(["restore", str(self.out), "--repo", str(self.fresh), *args])
+        return code, "\n".join(str(c.args[0]) for c in printed.call_args_list)
+
+    def seen(self):
+        """The receiving checkout as git and the disk show it, read without the helper's own functions."""
+        f = self.fresh
+        files = {p.relative_to(f).as_posix(): p.read_bytes() for p in sorted(f.rglob("*"))
+                 if p.is_file() and ".git" not in p.relative_to(f).parts}
+        return {"refs": run(f, "for-each-ref", "--format=%(refname) %(objectname)"), "head": run(f, "symbolic-ref", "HEAD"),
+                "stash": run(f, "stash", "list", "--format=%H"), "staged": run(f, "diff", "--cached"),
+                "status": run(f, "status", "--porcelain=v1", "--untracked-files=all"), "files": files,
+                "config": (f / ".git" / "config").read_bytes(), "worktrees": run(f, "worktree", "list")}
+
+    def assert_untouched(self, before):
+        self.assertEqual(before, self.seen())
+        self.assertFalse(self.trees.exists())
+
+    def blobs(self, repo, *trees):
+        """path -> blob over one or more trees."""
+        out = {}
+        for tree in trees:
+            for line in run(repo, "ls-tree", "-r", tree).splitlines():
+                meta, path = line.split("\t")
+                out[path] = meta.split()[2]
+        return out
+
+    def tree(self, wt, *paths):
+        """The tree of HEAD plus the given paths (every change when none is given), built in a separate index."""
+        index = self.tmp / f"check-index-{wt.name}"
+        with mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(index)}):
+            run(wt, "read-tree", "HEAD")
+            run(wt, "add", *(["--", *paths] if paths else ["-A"]))
+            return run(wt, "write-tree").strip()
+
+    def check_round_trip(self):
+        work, fresh = self.work, self.fresh
+        # the branch: the same commit, so the same diff
+        tip = run(work, "rev-parse", "feature").strip()
+        self.assertEqual(run(fresh, "rev-parse", "refs/heads/feature").strip(), tip)
+        self.assertEqual(run(fresh, "diff", "origin/main", "feature"), run(work, "diff", "origin/main", "feature"))
+        # uncommitted work: compared with the source checkout's own files
+        wt = self.trees / "restore-uncommitted-main"
+        theirs, ours = self.tree(work, "a.txt", "new.txt", "img.bin"), self.tree(wt)
+        self.assertEqual(self.blobs(fresh, ours), self.blobs(work, theirs))
+        self.assertEqual(run(fresh, "diff", "--binary", "origin/main", ours), run(work, "diff", "--binary", "main", theirs))
+        self.assertEqual((wt / "img.bin").read_bytes(), bytes(range(256)))
+        self.assertEqual(run(wt, "status", "--porcelain=v1").splitlines(), [" M a.txt", "?? img.bin", "?? new.txt"])
+        self.assertEqual(run(wt, "branch", "--show-current").strip(), "restore/uncommitted-main")
+        # the stash: its tracked tree plus its untracked commit
+        st = self.trees / "restore-stash-0"
+        self.assertEqual(self.blobs(fresh, self.tree(st)), self.blobs(work, "stash@{0}", "stash@{0}^3"))
+
+
+class Restore(RestoreBase):
+    def test_round_trip_on_a_fresh_clone(self):
+        self.pack()
+        self.clone()
+        before = self.seen()
+        code, text = self.cli("--apply")
+        self.assertEqual(code, 0, text)
+        self.assertIn("existing work unchanged: True", text)
+        self.check_round_trip()
+        after = self.seen()
+        for key in ("head", "stash", "staged", "status", "files", "config"):
+            self.assertEqual(before[key], after[key], key)
+        new = sorted(set(after["refs"].splitlines()) - set(before["refs"].splitlines()))
+        self.assertEqual([line.split()[0] for line in new],
+                         ["refs/heads/feature", "refs/heads/restore/stash-0", "refs/heads/restore/uncommitted-main"])
+        self.assertLessEqual(set(before["refs"].splitlines()), set(after["refs"].splitlines()))
+        self.assertFalse((self.fresh / ".git" / "FETCH_HEAD").exists())
+
+    def test_dry_run_prints_each_step_and_changes_nothing(self):
+        self.pack()
+        self.clone()
+        before = self.seen()
+        code, text = self.cli()
+        self.assertEqual(code, 0, text)
+        self.assert_untouched(before)
+        tip = run(self.work, "rev-parse", "feature").strip()
+        for part in ("ok       SHA256SUMS", "new branch feature at " + tip[:12], "refs/heads/feature " + tip + " " + "0" * 40,
+                     "worktree add --quiet --no-track -b restore/uncommitted-main", "restore-stash-0", "apply --binary",
+                     "left out when saved: .env (secret-looking name)", "dry run: nothing changed"):
+            self.assertIn(part, text)
+
+    def test_tracker_lines_are_printed_not_imported(self):
+        self.pack("tickets")
+        self.clone()
+        before = self.seen()
+        code, text = self.cli("--apply")
+        self.assertEqual(code, 0, text)
+        self.assert_untouched(before)
+        self.assertIn("t2  backlog  Second", text)
+        self.assertNotIn(chr(27), text)  # a title from another PC can't drive this terminal
+        self.assertIn("agent-flow import " + (self.out / "origin" / "tickets.jsonl").resolve().as_posix(), text)
+
+    def test_refuses_an_existing_branch_and_writes_nothing(self):
+        self.pack()
+        for name in ("feature", "Feature", "feature/x", "restore"):
+            with self.subTest(name):
+                self.clone()
+                run(self.fresh, "branch", name, "origin/main")  # a fetch into it would be a fast-forward
+                run(self.fresh, "pack-refs", "--all")  # packed: on Windows git would let Feature hide feature
+                before = self.seen()
+                code, text = self.cli("--apply")
+                self.assertEqual(code, 1, text)
+                self.assertIn("refused", text)
+                self.assertIn(f"branch {name} ", text)
+                self.assert_untouched(before)
+                sw.rmtree(self.fresh)
+
+    def test_prefix_restores_beside_existing_branches(self):
+        self.pack()
+        self.clone()
+        run(self.fresh, "branch", "feature", "origin/main")
+        code, text = self.cli("--apply", "--prefix", "peer/")
+        self.assertEqual(code, 0, text)
+        tip = run(self.work, "rev-parse", "feature").strip()
+        self.assertEqual(run(self.fresh, "rev-parse", "peer/feature").strip(), tip)
+        self.assertEqual(run(self.fresh, "rev-parse", "feature"), run(self.fresh, "rev-parse", "origin/main"))
+        self.assertEqual(sorted(p.name for p in self.trees.iterdir()), ["peer-stash-0", "peer-uncommitted-main"])
+
+    def test_refuses_a_prefix_git_would_reject(self):
+        self.pack("branch:feature")
+        self.clone()
+        before = self.seen()
+        for prefix in ("-x", "a..b/", "a b/"):
+            code, text = self.cli("--apply", "--prefix=" + prefix)
+            self.assertEqual(code, 1, text)
+            self.assertIn("not a valid branch name", text)
+        self.assert_untouched(before)
+
+    def test_refuses_an_existing_path_and_writes_nothing(self):
+        self.pack()
+        self.clone()
+        path = self.trees / "restore-stash-0"
+        path.mkdir(parents=True)
+        before = self.seen()
+        code, text = self.cli("--apply")
+        self.assertEqual(code, 1, text)
+        self.assertIn("already exists", text)
+        self.assertEqual(before, self.seen())
+        self.assertEqual([p.name for p in self.trees.iterdir()], ["restore-stash-0"])
+        self.assertEqual(list(path.iterdir()), [])
+
+    def test_refuses_a_registered_path_whose_folder_is_gone(self):
+        self.pack("stash:0")
+        self.clone()
+        path = self.trees / "restore-stash-0"
+        run(self.fresh, "worktree", "add", "-q", "--detach", str(path), "origin/main")
+        sw.rmtree(path)
+        code, text = self.cli("--apply")
+        self.assertEqual(code, 1, text)
+        self.assertIn("registered", text)
+        self.assertFalse(path.exists())
+
+    def test_worktrees_folder_must_be_outside_every_checkout_and_the_set(self):
+        self.pack("stash:0")
+        self.clone()
+        before = self.seen()
+        for parent in (self.fresh, self.fresh / "sub", self.out):
+            code, text = self.cli("--apply", "--worktrees", str(parent))
+            self.assertEqual(code, 1, text)
+            self.assertIn("inside", text)
+        self.assert_untouched(before)
+        elsewhere = self.tmp / "elsewhere"
+        self.assertEqual(self.cli("--apply", "--worktrees", str(elsewhere))[0], 0)
+        self.assertTrue((elsewhere / "restore-stash-0" / "s.txt").is_file())
+
+    def test_stops_when_verify_fails(self):
+        packed = self.pack()
+        self.clone()
+        before = self.seen()
+        f = self.out / "origin" / packed["uncommitted:."]["file"]
+        f.write_bytes(f.read_bytes().replace(b"two", b"TWO"))
+        code, text = self.cli("--apply", "--item", "branch:feature")
+        self.assertEqual(code, 1, text)
+        self.assertIn("hash differs", text)
+        self.assertNotIn("new branch", text)
+        self.assert_untouched(before)
+
+    def test_item_selection(self):
+        self.pack()
+        self.clone()
+        before = self.seen()
+        code, text = self.cli("--apply", "--item", "branch:feature", "--item", "stash:9")
+        self.assertEqual(code, 1, text)
+        self.assertIn("no such item", text)
+        self.assert_untouched(before)
+        self.assertEqual(self.cli("--apply", "--item", "branch:feature")[0], 0)
+        self.assertFalse(self.trees.exists())
+
+    def test_a_patch_needs_the_bundle_that_holds_its_base(self):
+        run(self.work, "switch", "-q", "feature")
+        self.pack("branch:feature", "uncommitted:.")
+        self.clone()
+        before = self.seen()
+        code, text = self.cli("--apply", "--item", "uncommitted:.")
+        self.assertEqual(code, 1, text)
+        self.assertIn("add --item branch:feature", text)
+        self.assert_untouched(before)
+        code, text = self.cli("--apply")
+        self.assertEqual(code, 0, text)
+        wt = self.trees / "restore-uncommitted-main"
+        self.assertEqual(run(wt, "rev-parse", "HEAD"), run(self.work, "rev-parse", "feature"))
+
+    def test_names_are_checked_again_before_each_write(self):
+        self.pack("branch:feature", "uncommitted:.", "stash:0")
+        self.clone()
+        plan = sw.restore_plan(self.out, self.fresh, [], "", None)
+        self.assertTrue(plan["ok"], plan)
+        run(self.fresh, "branch", "restore/uncommitted-main", "origin/main")  # another session was faster
+        done = sw.restore_apply(plan)
+        self.assertFalse(done["ok"])
+        self.assertEqual({s["id"]: s["result"] for s in done["steps"]},
+                         {"branch:feature": "done", "uncommitted:.": "FAILED", "stash:0": "not run"})
+        self.assertFalse(self.trees.exists())
+
+    def test_a_failed_step_keeps_and_reports_what_was_created(self):
+        self.pack("uncommitted:.", "stash:0")
+        self.clone()
+        with mock.patch.object(sw, "worktree_problem", return_value="files differ"):
+            code, text = self.cli("--apply")
+        self.assertEqual(code, 1, text)
+        wt = self.trees / "restore-uncommitted-main"
+        self.assertTrue((wt / "new.txt").is_file())
+        for part in ("FAILED", "files differ", "not run", "created and kept: branch restore/uncommitted-main", wt.name):
+            self.assertIn(part, text)
+
+    def test_notices_when_the_restored_files_differ(self):
+        self.pack("uncommitted:.")
+        self.clone()
+        self.assertEqual(self.cli("--apply")[0], 0)
+        wt = self.trees / "restore-uncommitted-main"
+        patch = self.out / "origin" / "uncommitted-main.patch"
+        base = run(wt, "rev-parse", "HEAD").strip()
+        self.assertEqual(sw.worktree_problem(wt, base, patch, self.tmp / "i1"), "")
+        (wt / "img.bin").write_bytes(b"other")
+        (wt / "extra.txt").write_text("extra\n", encoding="utf-8")
+        problem = sw.worktree_problem(wt, base, patch, self.tmp / "i2")
+        self.assertIn("extra.txt", problem)
+        self.assertIn("img.bin", problem)
+
+    def test_still_reports_what_was_created_when_the_last_comparison_fails(self):
+        self.pack("stash:0")
+        self.clone()
+        real, calls = sw.protected, []
+
+        def once(top):
+            calls.append(top)
+            if len(calls) > 1:
+                raise sw.GitError("git status: no answer")
+            return real(top)
+
+        with mock.patch.object(sw, "protected", once):
+            code, text = self.cli("--apply")
+        self.assertEqual(code, 1, text)
+        self.assertIn("new branch restore/stash-0", text)
+        self.assertIn("existing work unchanged: not checked (git status: no answer)", text)
+
+    def test_refuses_a_patch_with_a_submodule_change(self):
+        sub, moved = self.work / "sub", self.work / "moved"
+        run(self.tmp, "init", "-q", str(sub))
+        run(sub, "commit", "-q", "--allow-empty", "-m", "one")
+        run(self.work, "add", "sub")
+        run(self.work, "commit", "-q", "-m", "add sub")
+        run(self.work, "push", "-q", "origin", "main")
+        self.clone()
+        before = self.seen()
+        # a rename has no mode line in the patch
+        for name, change in (("moved", lambda: sub.rename(moved)),
+                             ("sub", lambda: (moved.rename(sub), run(sub, "commit", "-q", "--allow-empty", "-m", "two"))),
+                             ("sub", lambda: sw.rmtree(sub))):
+            change()
+            self.out = self.out.with_name(self.out.name + "-")
+            self.pack()
+            code, text = self.cli("--apply")  # git apply would skip the submodule and still succeed
+            self.assertEqual(code, 1, text)
+            self.assertIn("refused  uncommitted:.  it changes a submodule", text)
+            self.assertIn(name, text.split("it changes a submodule")[1].splitlines()[0])
+            self.assertNotIn("refused  stash:0", text)
+            self.assert_untouched(before)
+        self.assertEqual(self.cli("--apply", "--item", "branch:feature", "--item", "stash:0")[0], 0)
+
+    def test_refuses_a_name_held_by_a_dangling_symbolic_branch(self):
+        self.pack("branch:feature")
+        self.clone()
+        run(self.fresh, "symbolic-ref", "refs/heads/feature", "refs/heads/nowhere")
+        code, text = self.cli("--apply")
+        self.assertEqual(code, 1, text)
+        self.assertIn("branch feature already exists", text)
+        self.assertNotIn("nowhere", run(self.fresh, "for-each-ref", "--format=%(refname)", "refs/heads"))
+
+    def test_refuses_a_worktrees_folder_that_is_a_file(self):
+        self.pack("stash:0")
+        self.clone()
+        before = self.seen()
+        a_file = self.tmp / "a-file"
+        a_file.write_text("x\n", encoding="utf-8")
+        for parent in (a_file, a_file / "deeper"):
+            code, text = self.cli("--apply", "--worktrees", str(parent))
+            self.assertEqual(code, 1, text)
+            self.assertIn("is not a folder", text)
+        self.assert_untouched(before)
+
+    def test_does_not_claim_what_another_session_created(self):
+        self.pack("stash:0")
+        self.clone()
+        real = sw._run
+
+        def raced(cwd, args, *rest, **kwargs):
+            if list(args[:2]) == ["worktree", "add"]:  # another session gets there between the check and the write
+                run(self.fresh, "branch", "restore/stash-0", "origin/main")
+                (self.trees / "restore-stash-0").mkdir(parents=True)
+            return real(cwd, args, *rest, **kwargs)
+
+        with mock.patch.object(sw, "_run", raced):
+            code, text = self.cli("--apply")
+        self.assertEqual(code, 1, text)
+        self.assertNotIn("created and kept", text)
+        self.assertIn("exists now, from this run or another session: branch restore/stash-0", text)
+
+    def test_output_has_no_control_characters_from_the_set(self):
+        self.pack("branch:feature", "stash:0")
+        self.clone()
+        plan = sw.restore_plan(self.out, self.fresh, [], "", None)
+        bad = chr(0x9B) + chr(0x202E) + chr(27)
+        for step in plan["steps"]:
+            step["branch"] += bad
+            step["commands"][0]["args"].append(bad)
+        text = sw.render_restore(plan)
+        self.assertFalse(set(bad) & set(text), ascii(text))
+
+    def test_notices_new_content_in_a_file_that_was_already_changed(self):
+        self.pack("stash:0")
+        self.clone()
+        hook = self.fresh / ".git" / "hooks" / "post-checkout"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_bytes(f"#!/bin/sh\necho hook > '{self.fresh.as_posix()}/a.txt'\n".encode())
+        hook.chmod(0o755)
+        code, text = self.cli("--apply")  # git status says " M a.txt" before and after
+        self.assertEqual(code, 1, text)
+        self.assertIn("existing work unchanged: False", text)
+
+    def test_reports_existing_work_that_changed(self):
+        self.pack("stash:0")
+        self.clone()
+        hook = self.fresh / ".git" / "hooks" / "post-checkout"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_bytes(f"#!/bin/sh\necho hook > '{self.fresh.as_posix()}/by-hook.txt'\n".encode())
+        hook.chmod(0o755)
+        code, text = self.cli("--apply")
+        self.assertEqual(code, 1, text)
+        self.assertIn("existing work unchanged: False", text)
+
+
+class RestoreWithWindowsLineEndings(RestoreBase):
+    AUTOCRLF = "true"  # LF in the repository and the patches, CRLF in the worktree
+
+    def test_round_trip(self):
+        self.pack()
+        self.assertNotIn(b"two\r\n", (self.out / "origin" / "uncommitted-main.patch").read_bytes())
+        self.clone()
+        code, text = self.cli("--apply")
+        self.assertEqual(code, 0, text)
+        self.assertEqual((self.trees / "restore-uncommitted-main" / "a.txt").read_bytes(), b"one\r\ntwo\r\n")
+        self.check_round_trip()
+
+
+class UntrustedManifest(Repo):
+    """A set can come from another PC, so its values are checked before git sees them."""
+
+    def tampered(self, item_id, **fields):
+        mf = self.out / "origin" / "manifest.json"
+        data = json.loads(mf.read_text(encoding="utf-8"))
+        next(i for i in data["items"] if i["id"] == item_id).update(fields)
+        mf.write_text(json.dumps(data), encoding="utf-8")
+        sw.write_sums(self.out)  # the sums match: only the values are wrong
+        rows = [r for r in sw.verify(self.out, self.work)["results"] if not r["ok"]]
+        self.assertEqual(len(rows), 1, rows)
+        return rows[0]["detail"]
+
+    def test_bad_values_fail_verify(self):
+        target = self.tmp / "written"
+        cases = [("uncommitted:.", {"file": "../../gitconfig"}, "not a plain file name"),
+                 ("uncommitted:.", {"file": "gone.patch"}, "missing"),
+                 ("uncommitted:.", {"base": f"--index-output={target}"}, "not a commit id"),
+                 ("uncommitted:.", {"sha256": "0" * 64}, "hash differs"),
+                 ("uncommitted:.", {"kind": "other"}, "unknown kind"),
+                 ("branch:feature", {"branch": "a:b"}, "not a valid branch name"),
+                 ("branch:feature", {"branch": "other"}, "does not hold"),
+                 ("branch:feature", {"tip": "1" * 40}, "does not hold")]
+        for n, (item, fields, expected) in enumerate(cases):
+            with self.subTest(fields):
+                self.out = self.tmp / "share" / f"set-{n}"
+                sw.pack(self.work, self.out, [], [], 25)
+                self.assertIn(expected, self.tampered(item, **fields))
+        self.assertFalse(target.exists())
+
+
 class Cli(Repo):
     def test_exit_codes(self):
         with mock.patch("builtins.print"):
@@ -358,10 +792,52 @@ class Cli(Repo):
             self.assertEqual(sw.main(["verify", str(self.out), "--repo", str(self.work)]), 0)
             self.assertEqual(sw.main(["pack", "--repo", str(self.work), "--out", str(self.work / "x")]), 2)
 
+    def git_calls(self, *argv):
+        """The git commands one run of the helper starts, without git's own -C option."""
+        real, calls = subprocess.run, []
+
+        def record(cmd, *args, **kwargs):
+            calls.append(list(cmd[3:] if cmd[1] == "-C" else cmd[1:]))
+            return real(cmd, *args, **kwargs)
+
+        with mock.patch.object(sw.subprocess, "run", record), mock.patch("builtins.print"):
+            self.assertEqual(sw.main(list(argv)), 0, argv)
+        return calls
+
     def test_never_runs_commands_that_change_a_checkout(self):
         src = Path(__file__).with_name("save_work.py").read_text(encoding="utf-8")
-        for bad in ('"stash", "push"', '"reset"', '"checkout"', '"clean"', '"restore"', '"switch"', "--force"):
+        for bad in ('"stash", "push"', '"reset"', '"checkout"', '"clean"', '"switch"', "--force"):
             self.assertNotIn(bad, src)
+        # "restore" is also this helper's own command: named twice in its command line handling and nowhere else, and
+        # the git commands it really runs are checked too.
+        self.assertEqual(src.count('"restore"'), 2)
+        self.assertIn('sub.add_parser("restore")', src)
+        self.assertIn('if args.cmd == "restore":', src)
+        fresh = self.tmp / "fresh"
+        run(self.tmp, "clone", "-q", str(self.origin), str(fresh))
+        out, repo = str(self.out), str(self.work)
+        reading = [c for argv in (["scan", "--repo", repo], ["pack", "--repo", repo, "--out", out],
+                                  ["verify", out, "--repo", repo], ["restore", out, "--repo", str(fresh)])
+                   for c in self.git_calls(*argv)]
+        writing = self.git_calls("restore", out, "--repo", str(fresh), "--apply")
+        never = {"restore", "reset", "checkout", "switch", "clean", "push", "pull", "commit", "merge", "rebase", "rm", "mv",
+                 "branch", "config", "gc", "prune"}
+        for call in reading + writing:
+            self.assertNotIn(call[0], never, call)
+            self.assertFalse({"-f", "--force"} & set(call), call)
+            if call[0] == "stash":
+                self.assertEqual(call[1], "list", call)
+        for call in reading:
+            self.assertNotEqual(call[0], "update-ref", call)
+            if call[0] == "worktree":
+                self.assertEqual(call[1], "list", call)
+        fetches = [c for c in writing if c[0] == "fetch" and "--no-write-fetch-head" in c]
+        self.assertEqual(len(fetches), 1)
+        self.assertIn("--no-recurse-submodules", fetches[0])  # a submodule's own remote is not this set's business
+        created = [c for c in writing if c[0] == "update-ref"]
+        self.assertEqual(len(created), 1)
+        self.assertIn("--no-deref", created[0])
+        self.assertEqual(created[0][-1], "0" * 40)  # create only: git refuses when the branch exists
 
 
 if __name__ == "__main__":
