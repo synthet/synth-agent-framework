@@ -8,6 +8,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `session-watch` on a timer writes one line when nothing changed. It also says what to check before waiting again, and
+  that a timer or background wait ends with its session process (scf-aalni). agent-ops 0.8.3.
 - The shared global instructions tell every agent to use the question dialog for approvals and for any closing question
   that expects a yes/no or a pick from a few options. Skills said this only while they were loaded (scf-mxwr9).
 - `agent_setup.py` leaves plugin-shipped skills, commands and agents to the Claude Code plugins: no copy under
