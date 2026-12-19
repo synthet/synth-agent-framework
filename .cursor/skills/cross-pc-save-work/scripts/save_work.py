@@ -20,8 +20,10 @@ restore runs the same checks as verify, then prints the git commands for each it
        becomes a new branch under its saved name, a patch a new worktree on a new restore/<item> branch in
        <main checkout>.worktrees (--worktrees picks another folder). --prefix TEXT goes before every new branch
        name in place of restore/. One existing name or path refuses the whole restore before anything is written.
-       Existing branches, stashes, worktrees, the index and the git config are compared before and after. Tracker
-       lines are listed with the import command, never imported. A failed step stops the run and deletes nothing.
+       A patch that changes a submodule is refused, because git apply skips that part in a worktree. Existing branches,
+       tags, stashes, changed and untracked files, the index and the git config are compared before and after; ignored
+       files are not. Tracker lines are listed with the import command, never imported. A failed step stops the run
+       and deletes nothing.
 
 Exit codes: 0 ok, 1 something to report (scan found nothing, pack or restore refused an item, verify or a step failed),
 2 usage or git errors. Stdlib only; python 3.9+ and git 2.32+.
@@ -639,6 +641,10 @@ def verify(out: Path, repo: Path) -> dict:
 
 # ---- restore -----------------------------------------------------------------------------------------------------
 
+# A submodule entry in a patch header. Content lines can't match: they start with a space, + or -.
+SUBMODULE_CHANGE = re.compile(rb"^(?:(?:new|deleted) file mode|(?:old|new) mode|index [0-9a-f]+\.\.[0-9a-f]+) 160000$", re.M)
+
+
 def plain(value) -> str:
     """Text from a set, safe to print: control characters could drive the terminal."""
     return "".join(c if c.isprintable() else "?" for c in str(value))
@@ -651,6 +657,8 @@ def branch_clash(top: Path, name: str, planned: list[str] | None = None) -> str:
         return f"{name} is not a valid branch name"
     taken = git(top, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads").splitlines() + (planned or [])
     taken += [w["branch"] for w in worktrees(top) if w.get("branch")]  # also a branch with no commit yet
+    if git_rc(top, "symbolic-ref", "-q", f"refs/heads/{name}")[0] == 0:  # for-each-ref leaves out a dangling one
+        taken.append(name)
     low = name.casefold()
     for other in taken:
         t = other.casefold()
@@ -670,6 +678,9 @@ def path_clash(top: Path, path: Path, out: Path, planned: list[str] | None = Non
     known = [line[9:] for line in git(top, "worktree", "list", "--porcelain").splitlines() if line.startswith("worktree ")]
     if norm(path) in [norm(k) for k in known]:
         return f"{path.as_posix()} is still registered as a worktree; pick another --worktrees folder or --prefix"
+    nearest = next((p for p in path.parents if os.path.lexists(p)), None)
+    if nearest and not nearest.is_dir():
+        return f"{nearest.as_posix()} is not a folder; pick another --worktrees folder"
     above = [norm(p) for p in path.parents]
     for root in (*known, out):
         if norm(root) in above:
@@ -677,12 +688,24 @@ def path_clash(top: Path, path: Path, out: Path, planned: list[str] | None = Non
     return ""
 
 
+def stamps(wt: Path) -> str:
+    """Type, size and time of every changed or untracked file: git status alone can't show that one changed again."""
+    out = []
+    for name in sorted(set(sum(dirty_paths(wt), []))):
+        try:
+            s = os.lstat(wt / name)
+            out.append(f"{name} {s.st_mode} {s.st_size} {s.st_mtime_ns}")
+        except OSError:
+            out.append(f"{name} gone")
+    return "\n".join(out)
+
+
 def protected(top: Path) -> dict[str, str]:
-    """Everything restore must leave as it was, one entry per thing so that a change can be named."""
+    """What restore must leave as it was, one entry per thing so that a change can be named. Ignored files are not here."""
     now = state(top)
     config = Path(git(top, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()) / "config"
     out = {"the stash list": now["stash"], "the index": now["index"], "the git config": sha256(config)}
-    out.update({f"files in {path}": status for path, status in now["trees"].items()})
+    out.update({f"files in {path}": status + stamps(Path(path)) for path, status in now["trees"].items()})
     out.update({f"HEAD of {w['path']}": f"{w.get('branch', '')} {w['head']}" for w in worktrees(top)})
     names = git(top, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags").splitlines()
     # Resolved one by one: for-each-ref can list a packed ref that a ref differing only in case now hides.
@@ -729,10 +752,10 @@ def restore_plan(out: Path, repo: Path, wanted: list[str], prefix: str, parent: 
             problem = branch_clash(top, step["branch"], names)
             # Fetched without a destination, then created: "fetch src:dst" would fast-forward an existing branch.
             step["commands"] = [
-                {"cwd": top.as_posix(), "args": ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
-                                                 "--no-auto-maintenance", f.as_posix(), f"refs/heads/{item['branch']}"]},
-                {"cwd": top.as_posix(), "args": ["update-ref", "-m", "save-work: restored", f"refs/heads/{step['branch']}",
-                                                 item["tip"], "0" * len(item["tip"])]}]
+                {"cwd": top.as_posix(), "args": ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules",
+                                                 "--no-write-fetch-head", "--no-auto-maintenance", f.as_posix(), f"refs/heads/{item['branch']}"]},
+                {"cwd": top.as_posix(), "args": ["update-ref", "--no-deref", "-m", "save-work: restored",
+                                                 f"refs/heads/{step['branch']}", item["tip"], "0" * len(item["tip"])]}]
         else:
             name = (prefix or "restore/") + f.name.removesuffix(".patch")
             path = parent / slug(name)
@@ -742,6 +765,9 @@ def restore_plan(out: Path, repo: Path, wanted: list[str], prefix: str, parent: 
             if item["id"] in needs and not set(needs[item["id"]]) & set(chosen):
                 problem = f"its base {item['base'][:12]} is not in this checkout" + (
                     f"; add --item {needs[item['id']][0]}" if needs[item["id"]] else "")
+            if SUBMODULE_CHANGE.search(f.read_bytes()):
+                problem = (f"it changes a submodule, which git apply skips in a worktree; restore the others with --item, "
+                           f"and this one by hand from {f.name} with git apply --index")
             paths.append(step["path"])
             step["commands"] = [
                 {"cwd": top.as_posix(), "args": ["worktree", "add", "--quiet", "--no-track", "-b", name, step["path"],
@@ -798,12 +824,16 @@ def restore_apply(plan: dict) -> dict:
             except (GitError, subprocess.SubprocessError, OSError) as exc:
                 problem = str(exc)
             failed = bool(problem)
-            step.update(result="FAILED" if failed else "done", detail=problem, created=[])
-            if started and (ran == len(step["commands"]) or "path" in step):
+            step.update(result="FAILED" if failed else "done", detail=problem, created=[], unsure=[])
+            if failed and started and "path" in step:
+                # Only a "worktree add" that succeeded proves both are ours; a failed one can still leave its branch.
+                there = step["created"] if ran else step["unsure"]
                 if git_rc(top, "rev-parse", "-q", "--verify", f"refs/heads/{step['branch']}")[0] == 0:
-                    step["created"].append(f"branch {step['branch']}")
-                if "path" in step and os.path.lexists(step["path"]):
-                    step["created"].append(f"worktree {step['path']}")
+                    there.append(f"branch {step['branch']}")
+                if os.path.lexists(step["path"]):
+                    there.append(f"worktree {step['path']}" if ran else f"path {step['path']}")
+            elif ran == len(step["commands"]):
+                step["created"] = [f"branch {step['branch']}"] + ([f"worktree {step['path']}"] if "path" in step else [])
     plan.update(applied=True, changed=[], not_compared="")
     try:
         after = protected(top)
@@ -854,6 +884,8 @@ def render_restore(r: dict) -> str:
             lines.append(f"    {s['result']}  {plain(s.get('detail', ''))}".rstrip())
         if s.get("result") == "FAILED" and s["created"]:
             lines.append(f"    created and kept: {', '.join(s['created'])}")
+        if s.get("unsure"):
+            lines.append(f"    exists now, from this run or another session: {', '.join(s['unsure'])}; check before removing")
     lines += [f"refused  {plain(x['id'])}  {plain(x['reason'])}" for x in r["refused"]]
     if r["applied"] and r["not_compared"]:
         lines.append(f"existing work unchanged: not checked ({r['not_compared']})")
@@ -864,7 +896,7 @@ def render_restore(r: dict) -> str:
         lines.append("dry run: nothing changed. Add --apply to run these steps.")
     else:
         lines.append("nothing changed: " + ("fix the refused items first" if r["refused"] else "the set did not pass verify"))
-    return "\n".join(lines)
+    return "\n".join(plain(line) for line in lines)
 
 
 def main(argv=None) -> int:

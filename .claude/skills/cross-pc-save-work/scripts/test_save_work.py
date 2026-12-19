@@ -644,6 +644,84 @@ class Restore(RestoreBase):
         self.assertIn("new branch restore/stash-0", text)
         self.assertIn("existing work unchanged: not checked (git status: no answer)", text)
 
+    def test_refuses_a_patch_with_a_submodule_change(self):
+        sub = self.work / "sub"
+        run(self.tmp, "init", "-q", str(sub))
+        run(sub, "commit", "-q", "--allow-empty", "-m", "one")
+        run(self.work, "add", "sub")
+        run(self.work, "commit", "-q", "-m", "add sub")
+        run(self.work, "push", "-q", "origin", "main")
+        run(sub, "commit", "-q", "--allow-empty", "-m", "two")
+        self.pack()
+        self.clone()
+        before = self.seen()
+        code, text = self.cli("--apply")  # git apply would skip the submodule and still succeed
+        self.assertEqual(code, 1, text)
+        self.assertIn("refused  uncommitted:.  it changes a submodule", text)
+        self.assertNotIn("refused  stash:0", text)
+        self.assert_untouched(before)
+        self.assertEqual(self.cli("--apply", "--item", "branch:feature", "--item", "stash:0")[0], 0)
+
+    def test_refuses_a_name_held_by_a_dangling_symbolic_branch(self):
+        self.pack("branch:feature")
+        self.clone()
+        run(self.fresh, "symbolic-ref", "refs/heads/feature", "refs/heads/nowhere")
+        code, text = self.cli("--apply")
+        self.assertEqual(code, 1, text)
+        self.assertIn("branch feature already exists", text)
+        self.assertNotIn("nowhere", run(self.fresh, "for-each-ref", "--format=%(refname)", "refs/heads"))
+
+    def test_refuses_a_worktrees_folder_that_is_a_file(self):
+        self.pack("stash:0")
+        self.clone()
+        before = self.seen()
+        a_file = self.tmp / "a-file"
+        a_file.write_text("x\n", encoding="utf-8")
+        for parent in (a_file, a_file / "deeper"):
+            code, text = self.cli("--apply", "--worktrees", str(parent))
+            self.assertEqual(code, 1, text)
+            self.assertIn("is not a folder", text)
+        self.assert_untouched(before)
+
+    def test_does_not_claim_what_another_session_created(self):
+        self.pack("stash:0")
+        self.clone()
+        real = sw._run
+
+        def raced(cwd, args, *rest, **kwargs):
+            if list(args[:2]) == ["worktree", "add"]:  # another session gets there between the check and the write
+                run(self.fresh, "branch", "restore/stash-0", "origin/main")
+                (self.trees / "restore-stash-0").mkdir(parents=True)
+            return real(cwd, args, *rest, **kwargs)
+
+        with mock.patch.object(sw, "_run", raced):
+            code, text = self.cli("--apply")
+        self.assertEqual(code, 1, text)
+        self.assertNotIn("created and kept", text)
+        self.assertIn("exists now, from this run or another session: branch restore/stash-0", text)
+
+    def test_output_has_no_control_characters_from_the_set(self):
+        self.pack("branch:feature", "stash:0")
+        self.clone()
+        plan = sw.restore_plan(self.out, self.fresh, [], "", None)
+        bad = chr(0x9B) + chr(0x202E) + chr(27)
+        for step in plan["steps"]:
+            step["branch"] += bad
+            step["commands"][0]["args"].append(bad)
+        text = sw.render_restore(plan)
+        self.assertFalse(set(bad) & set(text), ascii(text))
+
+    def test_notices_new_content_in_a_file_that_was_already_changed(self):
+        self.pack("stash:0")
+        self.clone()
+        hook = self.fresh / ".git" / "hooks" / "post-checkout"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_bytes(f"#!/bin/sh\necho hook > '{self.fresh.as_posix()}/a.txt'\n".encode())
+        hook.chmod(0o755)
+        code, text = self.cli("--apply")  # git status says " M a.txt" before and after
+        self.assertEqual(code, 1, text)
+        self.assertIn("existing work unchanged: False", text)
+
     def test_reports_existing_work_that_changed(self):
         self.pack("stash:0")
         self.clone()
@@ -747,8 +825,12 @@ class Cli(Repo):
             self.assertNotEqual(call[0], "update-ref", call)
             if call[0] == "worktree":
                 self.assertEqual(call[1], "list", call)
+        fetches = [c for c in writing if c[0] == "fetch" and "--no-write-fetch-head" in c]
+        self.assertEqual(len(fetches), 1)
+        self.assertIn("--no-recurse-submodules", fetches[0])  # a submodule's own remote is not this set's business
         created = [c for c in writing if c[0] == "update-ref"]
         self.assertEqual(len(created), 1)
+        self.assertIn("--no-deref", created[0])
         self.assertEqual(created[0][-1], "0" * 40)  # create only: git refuses when the branch exists
 
 

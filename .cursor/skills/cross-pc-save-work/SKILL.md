@@ -121,8 +121,12 @@ python $S restore <folder> --repo . [--item ID]... --apply    # the same checks 
 - A patch whose base is in a bundle of the same set needs that bundle's `--item` too; the refusal names it.
 - Tracker lines are listed with their `agent-flow import` command, never imported. Import them only in a project with
   `.agent-flow/`.
-- It must end with `existing work unchanged: True`: the branches, stashes, worktrees, index and git config that were
-  there before are compared. A failed step stops the run and deletes nothing; report what it created.
+- A patch that changes a submodule is refused, because `git apply` skips that part in a worktree. Restore the other
+  items with `--item`, and that one by hand.
+- It must end with `existing work unchanged: True`: the branches, tags, stashes, changed and untracked files, index and
+  git config that were there before are compared, also in the other worktrees. Ignored files are not. Another session at
+  work in the same repository can cause a `False`; the line names what changed.
+- A failed step stops the run and deletes nothing; report what it created.
 - The checkout's own git hooks run, as with any `git worktree add`. On Windows, a patch that only sets a file's
   executable bit has no effect in the worktree.
 
