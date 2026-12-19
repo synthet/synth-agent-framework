@@ -4,7 +4,7 @@ description: "Use when comparing, syncing or updating checkouts of the same repo
 capability: "Snapshots every checkout under a projects folder to JSON with read-only git (only --fetch updates remote-tracking refs), writes it atomically to the cross-PC share or prints a digest under 16 KB for agent mail, reads a peer's snapshot over ssh, compares hosts per repo (missing clones, folder names, HEAD vs origin default, stale fetches, branches on one host, unpushed commits, dirty, conflicted and in-progress state) and prints a per-host sync plan that it never runs."
 side_effect_level: remote_write
 approval_required: false
-requires_tools: "python 3.9+ (stdlib only) and git on every PC; for --ssh an OpenSSH client, key-based ssh to the peer, and this skill installed on the peer."
+requires_tools: "python 3.9+ (stdlib only) and git on every PC; for --ssh an OpenSSH client, key-based ssh to the peer, and either this skill installed there or an ssh_python entry for that peer."
 output_schema: "snapshot prints JSON (schema repo-inventory, schema_version 1) or the --summary digest; compare prints a table or --json and exits 1 on drift; plan prints SAFE / NEEDS HUMAN / note lines per host, or --json. Exit 2 on usage errors."
 risk_class: medium
 ---
@@ -30,7 +30,9 @@ python -I $R plan                                         # per-host steps: SAFE
   name, but doesn't search inside hidden folders, `node_modules`, virtualenvs or build output. Linked worktrees, including those under `<repo>.worktrees`
   folders, are recorded under their main repository, not as separate repos. A folder that is a junction or
   symlink to another checkout is scanned once: the real folder's entry lists it in `aliases`, next to its
-  `real_path`. Links are never searched inside.
+  `real_path`. Links are never searched inside. A link or folder that can't be read (a missing target, access
+  denied) is left out and listed under `skipped` with the reason. `compare`, `plan` and `--summary` name it too.
+  It is not drift, but don't report that folder as up to date.
 - Per repo it records: folder and path; remote URL (credentials stripped) and its key; default branch
   (`origin/HEAD`, else main or master) with the origin SHA and commit date; HEAD branch, SHA or detached;
   each local branch with upstream, ahead/behind, gone upstream, merged-into-default and unpushed commit count;
@@ -51,12 +53,17 @@ python -I $R plan                                         # per-host steps: SAFE
    `~/.config/cross-pc-mail.json`, then the usual Synth Sync/Resilio/Syncthing folders. The host id comes from
    `--host`, `CROSS_PC_HOST`, then `COMPUTERNAME` lowercased, matched to the share's host table.
 2. **Live over ssh.** `compare --ssh <peer> [--local]` runs the snapshot on the peer and reads its stdout.
-   `--local` adds a fresh snapshot of this PC. The peer needs this skill installed. The default remote
+   `--local` adds a fresh snapshot of this PC. The default needs this skill installed on the peer. Its remote
    command is `python -I .claude/skills/repo-inventory/scripts/repo_inventory.py snapshot`, relative to the
    remote home folder, which is where an ssh session starts on Windows OpenSSH (cmd.exe) and on POSIX. The peer
    takes its root from its own `REPO_INVENTORY_ROOT` or config. To change the command, pass `--ssh-command`
    or set `ssh_command`, or `ssh_commands: {"<peer>": "..."}` per peer, in the config. Example:
    `py -3 -I .agents\skills\repo-inventory\scripts\repo_inventory.py snapshot --root D:\src`.
+   **A peer without the skill:** add it to `ssh_python` in the config on this PC, with the command that starts
+   Python there and, if the peer has no configured root, its projects folder (forward slashes):
+   `"ssh_python": {"<peer>": {"python": "py -3", "root": "D:/src"}}`, or just `{"<peer>": "python3"}`. The script
+   then goes over ssh stdin and nothing is written on the peer. Use `ssh_python` or `ssh_commands` for a peer,
+   not both; `--ssh-command` overrides either.
    ssh runs with `BatchMode=yes`. If it asks for a password or a host key, that setup is the user's step.
 3. **Summary for agent mail.** `snapshot --summary` prints a digest under 16 KB: one line per repo that has
    something to report, then the keys of the quiet repos. Use it as a message body when neither of the above

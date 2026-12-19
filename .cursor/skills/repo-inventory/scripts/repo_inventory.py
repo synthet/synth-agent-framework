@@ -13,7 +13,8 @@ Commands:
       under 16 KB (repos with something to report) for an agent-mail body.
   compare [INPUT...] [--ssh PEER]... [--local] [--json] [--all]
       INPUT is a snapshot file or a folder of repos-<host>.json; with no INPUT, the share's host-profile folder.
-      --ssh runs snapshot on the peer over ssh and reads its stdout. Exit 1 when anything drifts.
+      --ssh runs snapshot on the peer over ssh and reads its stdout. With an ssh_python entry for that peer the
+      script itself goes over stdin, so the peer needs no installed skill. Exit 1 when anything drifts.
   plan [INPUT...] [--ssh PEER]... [--local] [--json]
       Per-host steps: safe ones (git fetch, git pull --ff-only when clean, on the default branch and not ahead)
       and NEEDS HUMAN items with the reason. Prints commands; never runs them.
@@ -22,7 +23,8 @@ Share root: --share-root, env CROSS_PC_SHARE, ~/.config/cross-pc-mail.json {"roo
 then common Synth Sync/Resilio/Syncthing locations. Host id: --host, env CROSS_PC_HOST, then COMPUTERNAME/HOSTNAME
 lowercased (matched against the share's host table when there is one).
 Config: env REPO_INVENTORY_CONFIG or ~/.config/repo-inventory.json:
-  {"root": "...", "depth": 2, "aliases": {"old": "new"}, "ssh_command": "...", "ssh_commands": {"peer": "..."}}
+  {"root": "...", "depth": 2, "aliases": {"old": "new"}, "ssh_command": "...", "ssh_commands": {"peer": "..."},
+   "ssh_python": {"peer": "python3", "other-peer": {"python": "py -3", "root": "D:/src"}}}
 
 Stdlib only. Snapshots hold paths, branch names, SHAs, counts and at most --max-paths file paths per repo:
 never file contents, environment variables or credentials from remote URLs.
@@ -237,6 +239,11 @@ _REPO_TYPES = {"folder": (str,), "path": (str, type(None)), "key": (str, type(No
                "real_path": (str, type(None)), "aliases": (list,)}
 
 
+def _valid_skipped(value) -> bool:
+    return isinstance(value, list) and all(
+        isinstance(x, dict) and isinstance(x.get("folder"), str) and isinstance(x.get("reason"), str) for x in value)
+
+
 def validate_snapshot(data, source: str) -> dict:
     if not isinstance(data, dict) or data.get("schema") != SCHEMA:
         raise UsageError(f"{source}: not a {SCHEMA} snapshot")
@@ -248,6 +255,8 @@ def validate_snapshot(data, source: str) -> dict:
     repos = data.get("repos")
     if not isinstance(repos, list) or not all(isinstance(r, dict) for r in repos):
         raise UsageError(f"{source}: repos must be a list of objects")
+    if not _valid_skipped(data.get("skipped", [])):
+        raise UsageError(f"{source}: skipped must be a list of objects with a folder and a reason")
     for r in repos:
         for k, types in _REPO_TYPES.items():
             if k == "folder" and k not in r or k in r and not isinstance(r[k], types):
@@ -377,7 +386,8 @@ def compare(snapshots: list[dict], aliases: dict[str, str] | None = None) -> dic
     return {
         "schema": "repo-inventory-compare", "schema_version": SCHEMA_VERSION,
         "hosts": [{"host": h, "generated_at": s.get("generated_at"), "root": s.get("root"),
-                   "fetched": s.get("fetched"), "repos": len(s["repos"])} for h, s in by_host.items()],
+                   "fetched": s.get("fetched"), "repos": len(s["repos"]), "skipped": s.get("skipped") or []}
+                  for h, s in by_host.items()],
         "repos": repos,
         "drift": any(r["issues"] for r in repos),
         "drift_repos": sum(1 for r in repos if r["issues"]),
@@ -522,10 +532,16 @@ def _table(rows: list[list[str]], indent="  ") -> list[str]:
     return [indent + "  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() for r in rows]
 
 
+def _skipped_lines(host: dict, indent: str = "") -> list[str]:
+    return [f"{indent}skipped on {host['host']}: {x['folder']}: {x['reason']}" for x in host.get("skipped") or []]
+
+
 def render_compare(result: dict, show_all: bool = False) -> str:
     lines = ["hosts: " + "; ".join(f"{h['host']} ({h.get('generated_at')}, root {h.get('root')}, "
                                    f"{'fetched' if h.get('fetched') else 'not fetched'}, {h['repos']} repos)"
                                    for h in result["hosts"])]
+    for h in result["hosts"]:
+        lines += _skipped_lines(h)
     hidden = 0
     for repo in result["repos"]:
         if not repo["issues"] and not show_all:
@@ -560,6 +576,7 @@ def render_plan(p: dict) -> str:
     for h, repos in p["hosts"].items():
         m = meta.get(h, {})
         lines += ["", f"== {h} (snapshot {m.get('generated_at')}, root {m.get('root')}) =="]
+        lines += _skipped_lines({**m, "host": h}, "  ")
         for r in repos:
             lines.append(f"{r['key']}  {r['folder'] or '(missing)'}")
             for s in r["steps"]:
@@ -608,6 +625,11 @@ def render_summary(s: dict, limit: int = SUMMARY_LIMIT) -> str:
     head = (f"repo-inventory v{VERSION} host={s['host']} at={s.get('generated_at')} root={s.get('root')} "
             f"fetched={'yes' if s.get('fetched') else 'no'} repos={len(s['repos'])}")
     lines, quiet, used, omitted = [head], [], len(head.encode("utf-8")) + 1, 0
+    skipped = [x["folder"] for x in s.get("skipped") or []]
+    if skipped:
+        lines.append(f"skipped (not readable): {', '.join(x[:80] for x in skipped[:10])}"
+                     + (f" +{len(skipped) - 10} more" if len(skipped) > 10 else ""))
+        used += len(lines[-1].encode("utf-8")) + 1
     for e in s["repos"]:
         facts = _summary_facts(e)
         key = e.get("key") or "(no remote)"
@@ -800,7 +822,14 @@ def collect(path: Path, root: Path, max_paths: int = 20, fetch: bool = False, ti
         e["worktrees"] = _worktrees(path, timeout)
     except GitError as ex:
         e["error"] = str(ex)
+    except OSError as ex:  # one unreadable path must not stop the whole snapshot
+        e["error"] = _os_reason(ex)
     return e
+
+
+def _os_reason(ex: OSError) -> str:
+    """The system's message without the path, which the entry already names."""
+    return ex.strerror or type(ex).__name__
 
 
 def _is_reparse(path: Path) -> bool:
@@ -811,38 +840,44 @@ def _is_reparse(path: Path) -> bool:
         return os.path.islink(path)
 
 
-def discover(root: Path, depth: int) -> list[Path]:
-    found = []
+def discover(root: Path, depth: int) -> tuple[list[Path], list[tuple[Path, str]]]:
+    """(checkouts, skipped): skipped holds each link or folder that can't be read, with the system's reason."""
+    found, skipped = [], []
 
     def walk(d: Path, level: int):
-        if (d / ".git").exists():
-            found.append(d)
-            return
-        if level >= depth:
-            return
         try:
+            if (d / ".git").exists():
+                found.append(d)
+                return
+            if level >= depth:
+                return
             entries = sorted(os.scandir(d), key=lambda x: x.name.lower())
-        except OSError:
+        except OSError as ex:
+            skipped.append((d, _os_reason(ex)))
             return
         for en in entries:
             name = en.name
             child = Path(en.path)
             try:
-                if not en.is_dir():
-                    continue
                 # A junction or symlink is never searched (no loops), but one that is a checkout is kept, so
                 # snapshot can record it as an alias of the checkout it points at.
                 link = en.is_symlink() or _is_reparse(child)
-            except OSError:
+                if link:
+                    os.stat(child)  # raises when the target is missing or the system refuses to follow the link
+                if not en.is_dir():
+                    continue
+                checkout = (child / ".git").exists()
+            except OSError as ex:
+                skipped.append((child, _os_reason(ex)))
                 continue
-            if (child / ".git").exists():  # a checkout is recorded whatever its name (.dotfiles, build, ...)
+            if checkout:  # a checkout is recorded whatever its name (.dotfiles, build, ...)
                 found.append(child)
             elif not link and not (name.startswith(".") or name.lower() in SKIP_DIRS
                                    or name.lower().endswith(".worktrees")):
                 walk(child, level + 1)
 
     walk(root, 0)
-    return found
+    return found, skipped
 
 
 def snapshot(root, host: str, depth: int = 2, fetch: bool = False, max_paths: int = 20, jobs: int = 8,
@@ -853,7 +888,8 @@ def snapshot(root, host: str, depth: int = 2, fetch: bool = False, max_paths: in
     # Folders that resolve to one checkout (a junction or symlink to another folder) are scanned once; the
     # extra folder names are recorded as that checkout's aliases. A plain folder is preferred as the real one.
     real: dict[str, list[Path]] = {}
-    for p in discover(root, depth):
+    found, skipped = discover(root, depth)
+    for p in found:
         real.setdefault(os.path.normcase(os.path.realpath(p)), []).append(p)
     groups = [sorted(ps, key=lambda p: (_is_reparse(p), p.name.lower())) for ps in real.values()]
     with ThreadPoolExecutor(max(1, jobs)) as ex:
@@ -865,6 +901,7 @@ def snapshot(root, host: str, depth: int = 2, fetch: bool = False, max_paths: in
     return {"schema": SCHEMA, "schema_version": SCHEMA_VERSION, "tool_version": VERSION, "host": host,
             "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "root": root.as_posix(), "depth": depth, "fetched": fetch, "max_paths": max_paths,
+            "skipped": [{"folder": _rel(p, root), "reason": reason} for p, reason in skipped],
             "repos": sorted((e for e in entries if e is not None), key=lambda e: e["folder"].lower())}
 
 
@@ -964,20 +1001,51 @@ def write_atomic(path: Path, text: str) -> None:
             tmp.unlink()
 
 
-def ssh_run(argv: list[str], timeout: float):
+def ssh_run(argv: list[str], timeout: float, stdin: bytes | None = None):
+    feed = {"stdin": subprocess.DEVNULL} if stdin is None else {"input": stdin}
     try:
-        return subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+        return subprocess.run(argv, capture_output=True, timeout=timeout, **feed)
     except FileNotFoundError:
         raise UsageError("ssh client not found on PATH")
     except subprocess.TimeoutExpired:
         raise UsageError(f"ssh timed out after {timeout}s")
 
 
-def fetch_ssh(peer: str, command: str, timeout: float = 600) -> dict:
-    """Run the snapshot command on the peer and read its JSON from stdout."""
+def stdin_command(peer: str, cfg: dict) -> str | None:
+    """The remote command that reads this script from stdin, or None when the peer has no ssh_python entry."""
+    entries = cfg.get("ssh_python") or {}
+    if not isinstance(entries, dict):
+        raise UsageError("config ssh_python must be an object {peer: interpreter}")
+    if peer not in entries:
+        return None
+    entry = entries[peer]
+    if isinstance(entry, str):
+        entry = {"python": entry}
+    python = entry.get("python") if isinstance(entry, dict) else None
+    if not isinstance(python, str) or not python.strip() or CONTROL.search(python) or set(entry) - {"python", "root"}:
+        raise UsageError(f"config ssh_python for {peer}: give an interpreter command, or "
+                         '{"python": "...", "root": "..."}')
+    if peer in (cfg.get("ssh_commands") or {}):
+        raise UsageError(f"config has both ssh_python and ssh_commands for {peer}: keep one")
+    # -I ignores the peer's Python settings and -B writes no bytecode; "-" reads the program from stdin.
+    command = f"{python.strip()} -I -B - snapshot"
+    if "root" in entry:
+        if not _quoted(entry["root"]):
+            raise UsageError(f"config ssh_python for {peer}: root must be a plain path with forward slashes")
+        command += f' --root "{entry["root"]}"'
+    return command
+
+
+def own_source() -> bytes:
+    return Path(__file__).read_bytes().replace(b"\r\n", b"\n")
+
+
+def fetch_ssh(peer: str, command: str, timeout: float = 600, stdin: bytes | None = None) -> dict:
+    """Run the snapshot command on the peer, with stdin as its input if given, and read its JSON from stdout."""
     if not isinstance(peer, str) or not PEER.fullmatch(peer):
         raise UsageError(f"peer must be an ssh alias or user@host, got {peer!r}")
-    r = ssh_run(["ssh", *SSH_OPTS, peer, command], timeout)
+    argv = ["ssh", *SSH_OPTS, peer, command]
+    r = ssh_run(argv, timeout) if stdin is None else ssh_run(argv, timeout, stdin)
     if r.returncode:
         err = [l for l in r.stderr.decode("utf-8", "replace").splitlines() if l.strip()]
         raise UsageError(f"ssh {peer} exited {r.returncode}: {scrub(err[-1]) if err else 'no output'}")
@@ -1046,6 +1114,10 @@ def _gather(args, cfg: dict) -> list[dict]:
             snaps += load_inputs([str(share / PROFILE_DIR)]) if (share / PROFILE_DIR).is_dir() else []
     snaps += load_inputs(args.inputs)
     for peer in args.ssh or []:
+        piped = None if args.ssh_command else stdin_command(peer, cfg)
+        if piped:
+            snaps.append(fetch_ssh(peer, piped, stdin=own_source()))
+            continue
         cmd = args.ssh_command or (cfg.get("ssh_commands") or {}).get(peer) or cfg.get("ssh_command") \
             or DEFAULT_SSH_COMMAND
         snaps.append(fetch_ssh(peer, cmd))
