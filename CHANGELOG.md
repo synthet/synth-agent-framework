@@ -15,6 +15,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `skill-authoring` changes a skill's frontmatter first, as one whole-block edit, and checks what was saved after a refused
+  edit (scf-spf39). sdlc 0.5.9.
 - Skills: `fast-forward` explains how to update a checkout whose only change is the agent-flow snapshot without losing
   tickets, and to publish tracker changes before updating checkouts. `cross-pc-ssh` covers private repositories a peer
   can't fetch over ssh. `session-fanout` explains Herdr's "Add a machine" list. Plugins: git 0.5.8, cross-pc 0.5.14,

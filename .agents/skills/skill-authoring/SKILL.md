@@ -48,6 +48,9 @@ Use this skill for tasks that mention any of these:
 3. **Author only canonical files first.** Edit `.claude/skills/<name>/SKILL.md` and any bundled
    `.claude/skills/<name>/{references,scripts,assets}/...` resources. Do not hand-edit generated
    `.cursor/skills/` or `.agents/skills/` copies.
+   **Change the frontmatter first, in an edit of its own** that has the whole block, from `---` to `---`, as old and new text.
+   A permission check can refuse an edit that shows only part of it. After a refused edit in a batch, look at `git diff`
+   before you go on: earlier edits may already be saved, and later ones never ran.
 4. **Run sync.** Execute `python scripts/sync_assistant_trees.py` so Cursor and Codex mirrors match
    the canonical Claude tree.
    In a fresh worktree on Windows, sync can rewrite unrelated mirrors with line-ending-only changes.
