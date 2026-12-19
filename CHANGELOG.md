@@ -26,6 +26,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `flow-review-sessions` compares a ticket with the published tracker before calling it open, sends incomplete batches back,
+  and drops items another session has. `verification-before-completion` compares what a check covered with the claim.
+  `session-fanout`'s steps for moving a Herdr tab say how to tell which project a tab belongs to, and to compare every
+  terminal before and after (scf-jnzd1). agent-ops 0.8.9, flow 0.7.3, sdlc 0.5.11.
 - `session-fanout`'s Herdr page has checked steps for running a UI command, such as `/reload-plugins`, in other open sessions
   when the user asks; `session-watch` and the plugin-update page point to it. Answering for the user stays forbidden. The
   agent-flow provider page says to publish only the ticket rows that changed, and what to do when the private-name list is

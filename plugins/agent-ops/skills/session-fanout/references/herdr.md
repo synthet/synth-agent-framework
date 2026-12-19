@@ -48,6 +48,12 @@ herdr-app do tab.rename --id <new tab id> --name gallery   # the tab name is los
 hc get t9                                             # the same "pid", and "keep": true again
 ```
 
+- Decide the project from `foreground.cwd` in `hc get`, not from the tab name or the starting folder: a session can work in
+  another project than the one its tab was opened in.
+- Prefer renaming (`space.rename`, `tab.rename`) to moving. That programs survive a move was checked with idle shells only, so
+  ask the user before you move a terminal with an agent session.
+- Save `herdr-app ls` and every `foreground.pid` before the first move. At the end, every terminal must be listed with the
+  same one: `pid` alone is the shell, which stays even when the program in it has ended.
 - Move one terminal at a time, and stop at the first that doesn't arrive: it still runs, but without a tab. Set the label
   again, or show it with `terminal.keep`.
 - `space.new` also starts a shell in a first tab. Name that tab, use `focus` false, and close it once the moved tabs are there.

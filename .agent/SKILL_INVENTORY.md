@@ -62,7 +62,7 @@ commands or edit code/config as part of its procedure.
 | ship-pr | The full delivery cycle for one change: start from local work (commit the intended files, secrets gate, push, open the PR) or an open PR, fix CI failures at the root cause, wait for green on the exact head commit, respect review sign-off, merge, verify, fast-forward the local default branch. User-typed only; `--no-ci` gates locally when CI exists but can't run. Runs owner-gated steps itself after the user's yes; never hands the user a command | L2 | 2026-12-18 |
 | merge-pr | Merge one PR without fixing anything: CI already green on the exact head commit; Actions could not start (billing, spending limit, minutes), with the workflow steps replayed locally; a mix of the two; or no CI at all, with the declared checks run locally. Merge pinned to the head commit. User-typed only; runs owner-gated steps itself after the user's yes, never hands the user a command | L2 | 2026-12-18 |
 | validate-implementation | Per-AC Verified/Failed/Unknown verdicts with evidence (**compiled harness**) | L2 | 2026-07-19 |
-| verification-before-completion | Evidence-backed completion claims with fresh command proof (**compiled harness**) | L1 | 2026-12-16 |
+| verification-before-completion | Evidence-backed completion claims with fresh command proof (**compiled harness**) | L1 | 2026-12-19 |
 
 ### CLI tooling ([cli-tools-skills-spec.md](cli-tools-skills-spec.md))
 
