@@ -32,6 +32,15 @@ python <skill-dir>/scripts/watch.py wait --timeout 900   # returns when a sessio
   when it changes, the question you looked at is gone.
 - `wait` ignores questions already open when it starts. Run it in the background and act when it returns, instead
   of calling `status` in a loop.
+- `status` and `wait` include your own session (its `session_id` is in `CLAUDE_CODE_SESSION_ID`). Skip it when `wait`
+  returns it, for example while you wait on a permission prompt. Before you start `wait` again, run `status`, because a
+  question that opened in between doesn't count as new.
+- **On a timer** (`/loop`, a scheduled prompt), compare `status --json` with your last report. Leave out your own session:
+  every run makes it busy. Nothing changed when the other sessions are the same ones, each has the same `status` and
+  `waiting_for`, and each waiting one has the same `status_updated_at`. Then write one line without the table, as under
+  Report. Suggest `wait` once as the quieter way: it reports only new questions.
+- After the session is resumed, check whether the timer still runs before you start it again: a second one doubles the
+  reports. A background `wait` never comes back.
 
 ## 2. Find the session's tab (only when needed)
 
@@ -90,6 +99,8 @@ Never identify a session by tab position or working folder alone. Never use `typ
   <name> | busy | 1 min | <folder>
 <n> sessions, <k> waiting
 ```
+
+On a timer, when nothing changed: "No change: gallery has waited for your permission since 18:08."
 
 For a located tab, add the window and how it was confirmed (title match plus unchanged state). For a permission prompt,
 say that it waits for the user and leave it.
