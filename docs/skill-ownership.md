@@ -25,8 +25,8 @@ This page decides *who owns what*. Where it differs from the approved spec, the 
 Apply the rules in order. The first rule that matches names the single owner of a skill.
 
 1. **Provider-managed stays with the provider.** Skills synced from claude.ai (`anthropic-skills:*`,
-   `resume-task`, `next-steps`, `step-by-step`), Gemini's bundled Google Cloud skills, Codex `.system`
-   and third-party plugins (`typesafe`, `claude-plugins-official`) are never copied, edited or re-shipped.
+   `resume-task`, `next-steps`, `step-by-step`), Gemini's bundled Google Cloud skills, Cursor's bundled
+   skills (and the copies of them Codex lists), Codex `.system` and third-party plugins (`typesafe`, `claude-plugins-official`) are never copied, edited or re-shipped.
 2. **Private stays private.** A skill that can't be published ships only from the owner's private
    marketplace or from the private repository that builds its tool. Its name, its placement and its
    tickets are recorded in the owner's private workspace, never in a public repository, this page or the
@@ -69,7 +69,11 @@ Invariants that hold for every owner:
 | `everypixel-mcp` | MCP server for the Everypixel Labs API | Plugin `everypixel`: server and `everypixel-mcp` (rule 3; follow-up `scf-qx3b0`) | Copies of its skill elsewhere |
 | `lightroom-mcp`, `lightroom-classic-mcp` | MCP servers for Adobe Lightroom (cloud) and Lightroom Classic | A server-only plugin each: the server through `.mcp.json` with `userConfig`, and no skill (spec T-31 and T-33; `scf-ex4iw`, `scf-vmo73`) | Skills about other tools: the tracked `skills/memory` in `lightroom-classic-mcp` documents a different server and is held under rule 6 until `scf-i9h2c` decides its home; framework copies |
 | Private repositories and the owner's private marketplace | Skills and tools that can't be public | Their own skills, listed in the owner's private workspace | Anything referenced from a public repository |
-| Product and template repositories | Their own product | Only project-prefixed skills used inside the repository | Any plugin or marketplace manifest, except a server-only plugin the spec gives an MCP server repository (rows above); seeded copies of library or plugin skills |
+| Product and template repositories | Their own product | Only project-prefixed skills used inside the repository, plus, in a public fork, the skills inherited from its upstream project ([details](#ownership-map)) | Any plugin or marketplace manifest, except a server-only plugin the spec gives an MCP server repository (rows above); seeded copies of library or plugin skills |
+
+The table keeps the repository names used in the spec. Four of them have a different name on GitHub:
+`synthet-agent-flow` is `synth-agent-flow`, `synthet-agent-mailbox` is `synth-agent-mail`,
+`synthet-agent-swarm` is `synth-agent-swarm`, and `synthet-llm-wiki` is `synth-agent-wiki`.
 
 ## flow and task
 
@@ -116,8 +120,8 @@ it merges nothing.
 
 ## Ownership map
 
-Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) and the library on
-`af/scf-o6v9l-framework-family-plugins-library` (PR #207). Every inventoried skill has one row group.
+Checked against `scripts/skill_inventory.py --json` on the main PC and the library on `main` (2026-12-19).
+Every inventoried skill has one row group.
 
 | Owner | Plugin or tier | Skills |
 |---|---|---|
@@ -125,7 +129,7 @@ Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) a
 | Framework | `sdlc` | agent-memory, architecture-decisions, autonomous-run-contract, backlog-queue, critical-commit-audit, elaborate-spec, eval, karpathy-guidelines, lesson-to-skill, security-review, skill-authoring, systematic-debugging, test-driven-development, threat-modeling-agentic-tools, validate-implementation, verification-before-completion; the framework commands (and their `framework-<command>` flat aliases, such as framework-constitution) and review agents (pr-ready-hygiene, critical-commit-audit), except the swarm review commands and agents listed under synthet-agent-swarm |
 | Framework | `git` | commit-and-push, commit-conventions, fast-forward, merge-pr, release-bump, ship-pr |
 | Framework | `decide` | decide, decide-classify, decide-investigate, decide-review |
-| Framework | `cross-pc` | cross-pc-sync, cross-pc-coordination, repo-inventory; cross-pc-ssh until `scf-n3i75` moves it (D1) |
+| Framework | `cross-pc` | cross-pc-sync, cross-pc-coordination, cross-pc-handoff, cross-pc-save-work, repo-inventory; cross-pc-ssh until `scf-n3i75` moves it (D1) |
 | Framework | `agent-ops` | accidental-data-loss-prevention, agent-runtime-handoff, agent-setup, bg-status, centralized-permissions, export-chat, hook-loopback-safety, housekeeping, session-fanout, session-messages, session-recommend, session-watch, synthet-repos; agent session-option-reviewer |
 | Framework | `knowledge` | archive-session-transcripts, consume |
 | Framework | `dev-tools` | app-icons, build, cli-tools-overview, data-config-tools, deploy, git-and-diff-workflows, graphify-knowledge-graph, install-checklist, lint-format-security, managing-python-dependencies, mcp-code-intelligence, mcp-server-design, remote-build, safe-command-patterns, search-and-navigation, search-tool-selection, structural-code-search, task-env-package-tools, windows-agent-tooling, wsl2-agent-tooling |
@@ -140,10 +144,18 @@ Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) a
 | synth-agent-ssh | its plugin (D1) | cross-pc-ssh |
 | Owner, private | private marketplace or private repository | Every skill the inventory reports that this table doesn't name; listed in the owner's private workspace |
 | Retired | none | use-jev (now decide), decide-with-agents (now decide-investigate), go, step-back, fix-it and retro (now flow-*; the synced next-steps, step-by-step and resume-task are under Provider), flow-complete, flow-land, flow-review and flow-work (now task-*), flow-goal (now flow-until), agent-mailbox (now cross-pc-message), cross-pc-messages (now cross-pc-sync) |
-| Provider | claude.ai synced, Gemini bundles, third-party plugins | anthropic-skills:*, the synced resume-task, next-steps and step-by-step plugins (the owner removes all three in claude.ai; T-12 names only resume-task), Gemini's bigquery-*, dataform-bigquery, dbt-bigquery, gcp-*, data-autocleaning, building-data-apps, discovering-gcp-data-assets, enforcing-resource-attribution, google-cloud-auth-verification, ml-best-practices, notebook-guidance, schema-mapping, cursor-bridge, skill-repair; typesafe:typesafe-ai |
+| Provider | claude.ai synced, Gemini and Cursor bundles, third-party plugins | anthropic-skills:*, the synced resume-task, next-steps and step-by-step plugins (the owner removes all three in claude.ai; T-12 names only resume-task), Gemini's bigquery-*, dataform-bigquery, dbt-bigquery, gcp-*, data-autocleaning, building-data-apps, discovering-gcp-data-assets, enforcing-resource-attribution, google-cloud-auth-verification, ml-best-practices, notebook-guidance, schema-mapping, cursor-bridge, skill-repair; Cursor's autopilot, canvas, create-hook, create-rule, create-skill, create-subagent, goal, loop, migrate-to-skills, new-repo, origin, rename-chat, review, review-bugbot, review-security, sdk, share, shell, split-to-prs, statusline, update-cli-config, update-cursor-settings; typesafe:typesafe-ai |
 
 Project-owned skills in product repositories stay with those repositories under rule 6.
 `skill_inventory.py` lists them per project.
+
+A public fork also carries the skills inherited from its upstream project. Today these are `synth-term` (from
+`warpdotdev/warp`), for example under `resources/bundled/`; `synth-code` (from `zed-industries/zed`), for
+example `crates/agent_skills/builtin/create-skill`; and `herdr-app` (from `herdrdev/herdr-app`), `src/SKILL.md`.
+Those skills belong to the upstream project, as in rule 1. They ship only as part of the fork's product, any
+change the fork needs stays in the fork, and they are never copied into the framework library or another plugin.
+This covers only inherited skills: a skill the fork adds itself follows the placement rules, and a seeded copy of
+a library skill is still a defect to retire.
 
 Some MCP server repositories also carry `plugins/*.plugin.json` files. Those are the server's own
 declarative alias packs (tool and field aliases), not Claude Code plugins, and these rules don't cover them.
