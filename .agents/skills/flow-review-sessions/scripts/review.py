@@ -33,6 +33,7 @@ try:
 except ImportError:
     sys.exit("review.py needs harvest.py from the flow-resume skill next to this one")
 
+harvest.KEEP_COMMAND_ARGS = True  # "/go fix the footer" is a request, not just "/go"
 HASH_FORMAT = "1"  # raise it when fingerprint() changes; every session is then reviewed once more
 SOURCES = "claude,codex,cursor,cursor-transcripts,cursor-agent,antigravity,grok"
 VERDICTS = ("completed", "unfinished", "superseded", "abandoned", "unclear")

@@ -82,6 +82,10 @@ NOISE_BLOCKS = re.compile(
     r"ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|CONTEXT_SUMMARY|SYSTEM_MESSAGE)\b[^>]*>[\s\S]*?</\1>",
     re.I,
 )
+# What the user typed after a slash command. This skill's digest leaves it out; flow-review-sessions turns it on.
+KEEP_COMMAND_ARGS = False
+COMMAND_MESSAGE = re.compile(r"<command-message>[\s\S]*?</command-message>")
+COMMAND_ARGS = re.compile(r"</command-name>\s*<command-args>\s*([\s\S]*?)\s*</command-args>")
 USER_WRAPPED = re.compile(r"<(USER_REQUEST|user_query)>([\s\S]*?)</\1>")
 
 
@@ -89,6 +93,8 @@ def clean(s: str) -> str:
     wrapped = USER_WRAPPED.findall(s or "")
     if wrapped:
         return "\n\n".join(inner.strip() for _, inner in wrapped)
+    if KEEP_COMMAND_ARGS:
+        s = COMMAND_ARGS.sub(r"</command-name> \1", COMMAND_MESSAGE.sub("", s or ""))
     s = NOISE_BLOCKS.sub(" ", s or "")
     s = re.sub(r"<command-name>\s*(\S+)\s*</command-name>", r"\1", s)
     return s.strip()
