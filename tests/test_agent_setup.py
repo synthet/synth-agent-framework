@@ -58,8 +58,31 @@ def test_native_adapters_translate_rules_and_do_not_invent_model_names():
     assert "trigger: glob" in converted
     assert 'globs: "*.py"' in converted
     agent = '---\nname: reviewer\ndescription: Review code\nmodel: opus\n---\nCheck correctness.\n'
-    assert "opus" not in setup.antigravity_agent(agent)
-    assert "inherit" in setup.antigravity_agent(agent)
+    rendered = setup.antigravity_agent(agent)
+    assert "opus" not in rendered
+    assert "model: inherit" in rendered
+    assert "view_file" not in rendered and "grep_search" not in rendered and "replace_file_content" not in rendered
+    flash_lite = '---\nname: fast\ndescription: Fast check\nmodel: flash_lite\nside_effect_level: read_only\n---\nCheck.\n'
+    rendered_ro = setup.antigravity_agent(flash_lite)
+    assert "model: flash_lite" in rendered_ro
+    assert "tools: [read_file, send_message]" in rendered_ro
+    assert "inheritMcp: false" in rendered_ro
+    assert "commandExecutionPolicy: off" in rendered_ro
+    assert "run_command" not in rendered_ro
+    explicit_ro = '---\nname: opt\ndescription: Options\ntools: Read, Grep, Glob\nside_effect_level: read_only\n---\nCompare.\n'
+    rendered_explicit = setup.antigravity_agent(explicit_ro)
+    assert "tools: [read_file, send_message]" in rendered_explicit
+    assert "inheritMcp: false" in rendered_explicit
+    assert "commandExecutionPolicy: off" in rendered_explicit
+    ext = '---\nname: ext\ndescription: External\nside_effect_level: external_export\n---\nUse MCP.\n'
+    rendered_ext = setup.antigravity_agent(ext)
+    assert "tools:" not in rendered_ext
+    assert "inheritMcp: true" in rendered_ext
+    assert "commandExecutionPolicy: off" in rendered_ext
+    writer = '---\nname: fixer\ndescription: Fix bugs\nside_effect_level: local_write\n---\nPatch.\n'
+    rendered_w = setup.antigravity_agent(writer)
+    assert "tools: [read_file, edit_file, write_file, run_command, send_message]" in rendered_w
+    assert "commandExecutionPolicy: sandbox" in rendered_w
 
 
 def test_rule_adapters_preserve_conditional_scope(tmp_path):

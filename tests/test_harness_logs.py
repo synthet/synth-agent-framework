@@ -89,6 +89,15 @@ def homes(tmp_path) -> Homes:
     (h.gemini / "antigravity-cli" / "settings.json").write_text(json.dumps({
         "agentMode": "accept-edits", "allowNonWorkspaceAccess": True, "trustedWorkspaces": ["C:\\Users\\me"],
         "permissions": {"allow": ["command(python:*)", "command(git status)"], "ask": ["command(git push)"], "deny": ["command(sudo)"]}}))
+    (h.gemini / "config").mkdir(parents=True, exist_ok=True)
+    (h.gemini / "config" / "hooks.json").write_text(json.dumps({
+        "jev-gate": {
+            "enabled": True,
+            "PreToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "gate.exe"}]}],
+            "SessionStart": [{"type": "command", "command": "init.exe"}],
+            "Stop": [{"type": "command", "command": "verify.exe"}],
+        }
+    }))
 
     gdir = h.grok / "sessions" / quote(ws, safe="") / "k1"
     _jsonl(gdir / "events.jsonl", [{"type": "turn_started", "yolo_mode": True}])
@@ -134,6 +143,9 @@ def test_settings_inventory(homes, tmp_path):
     assert ("cursor", "global", "mode", "approvalMode=unrestricted") in got
     assert ("antigravity", "global", "ask", "command(git push)") in got
     assert ("antigravity", "global", "trust", "trustedWorkspace=C:\\Users\\me") in got
+    assert ("antigravity", "global", "hook", "jev-gate/PreToolUse[run_command]: gate.exe") in got
+    assert ("antigravity", "global", "hook", "jev-gate/SessionStart: init.exe") in got
+    assert ("antigravity", "global", "hook", "jev-gate/Stop: verify.exe") in got
     assert ("grok", "global", "mode", "permission_mode=always-approve") in got
     assert ("claude", "project", "allow", "Bash(python *)") in got
     flags = {r.rule: report.risk_flag(r) for r in rules}

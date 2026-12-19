@@ -19,10 +19,21 @@ def test_antigravity_native_rules_and_agents_have_valid_adapters():
     agents = sync_assistant_trees._antigravity_expected("agents")
     assert "trigger: always_on" in rules["safety-and-secrets.md"]
     assert "alwaysApply:" not in rules["safety-and-secrets.md"].split("---")[1]
-    for text in agents.values():
+    for name, text in agents.items():
         assert "model: inherit" in text
-        assert "tools: [view_file, grep_search, run_command" in text
-        assert "commandExecutionPolicy: sandbox" in text
+        for legacy in ("view_file", "grep_search", "replace_file_content"):
+            assert legacy not in text, f"{name} still contains legacy tool {legacy}"
+    ro = agents["session-option-reviewer.md"]
+    assert "tools: [read_file, send_message]" in ro
+    assert "inheritMcp: false" in ro
+    assert "commandExecutionPolicy: off" in ro
+    ext = agents["external-gemini-review.md"]
+    assert "tools:" not in ext.split("---")[1]
+    assert "inheritMcp: true" in ext
+    assert "commandExecutionPolicy: off" in ext
+    audit = agents["critical-commit-audit.md"]
+    assert "tools: [read_file, edit_file, write_file, run_command, send_message]" in audit
+    assert "commandExecutionPolicy: sandbox" in audit
 
 
 def test_tree_diff_detects_nested_file_content_drift(tmp_path: Path) -> None:

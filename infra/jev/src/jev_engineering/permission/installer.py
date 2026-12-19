@@ -336,9 +336,20 @@ def plan_antigravity_ide(home: Path, policy: Policy) -> FilePlan:
 
     new_allows = []
     for grant in old_allows:
-        m = re.match(r"^command\(([^)]+)\)$", grant)
+        m = re.match(r"^command\((.+)\)$", grant)
         if m:
             cmd = m.group(1).strip()
+            if cmd.endswith(":*"):
+                continue
+            if cmd.startswith("regex:"):
+                pattern = cmd[len("regex:"):].strip()
+                # Reject broad/wildcard regexes or chaining constructs in global allow grants.
+                if any(tok in pattern for tok in (".*", ".+", ";", "|", "&", "$", "`")):
+                    continue
+                head_token = re.split(r"[\s(\\]", pattern.lstrip("^"), maxsplit=1)[0]
+                if head_token and head_token in t2_heads and head_token.lower() not in ("cmd", "cmd.exe", "powershell", "pwsh"):
+                    new_allows.append(grant)
+                continue
             head = cmd.split()[0] if cmd.split() else ""
             if head and head in t2_heads and cmd not in ("npm install", "cmd", "cmd.exe"):
                 new_allows.append(grant)
@@ -372,7 +383,8 @@ def plan_antigravity_hooks(home: Path) -> FilePlan:
     except json.JSONDecodeError:
         data = {}
 
-    hook_cmd = r"D:\Projects\_agent-infra\jev\.venv\Scripts\python.exe -m jev_engineering.permission hook --harness antigravity"
+    venv_py = _default_root() / ".venv" / "Scripts" / "python.exe"
+    hook_cmd = f"{venv_py} -m jev_engineering.permission hook --harness antigravity"
     # Antigravity requires top-level keys to be hook names mapping to JSONHookSpec.
     # Prune any incorrectly structured root-level "PreToolUse" array from older runs.
     if "PreToolUse" in data and isinstance(data["PreToolUse"], list):
@@ -382,15 +394,18 @@ def plan_antigravity_hooks(home: Path) -> FilePlan:
     if isinstance(gate, dict):
         gate["enabled"] = True
         hooks = gate.setdefault("PreToolUse", [])
-        has_hook = any(
-            any("jev_engineering.permission hook" in h.get("command", "") for h in g.get("hooks", []))
-            for g in hooks if isinstance(g, dict)
-        )
-        if not has_hook:
-            hooks.append({
-                "matcher": "run_command|ask_permission",
-                "hooks": [{"type": "command", "command": hook_cmd, "timeout": 12}],
-            })
+        gate_entry = {
+            "matcher": "run_command|ask_permission",
+            "hooks": [{"type": "command", "command": hook_cmd, "timeout": 12}],
+        }
+        other_entries = [
+            g for g in hooks
+            if not (isinstance(g, dict) and any(
+                "jev_engineering.permission hook" in h.get("command", "")
+                for h in g.get("hooks", []) if isinstance(h, dict)
+            ))
+        ]
+        gate["PreToolUse"] = [gate_entry, *other_entries]
 
     after = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     action = "modify" if path.is_file() and before.strip() != after.strip() else ("create" if not path.is_file() else "unchanged")

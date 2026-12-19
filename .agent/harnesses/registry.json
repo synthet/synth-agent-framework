@@ -95,10 +95,16 @@
         "command": "agy",
         "command_env": "AGY_BINARY",
         "print_argv": ["agy", "-p"],
-        "acp_argv": null
+        "acp_argv": ["agy", "acp"]
       },
       "home": { "path": "~/.gemini", "env": null },
-      "instructions": ["~/.gemini/GEMINI.md"],
+      "instructions": [
+        "~/.gemini/GEMINI.md",
+        "~/.gemini/AGENTS.md",
+        "~/.gemini/config/GEMINI.md",
+        "~/.gemini/config/AGENTS.md",
+        "~/.gemini/config/rules"
+      ],
       "mcp_configs": [
         { "path": "~/.gemini/antigravity/mcp_config.json", "format": "json", "key": "mcpServers" },
         { "path": "~/.gemini/config/mcp_config.json", "format": "json", "key": "mcpServers" }
@@ -110,8 +116,8 @@
       "hooks": {
         "path": "~/.gemini/config/hooks.json",
         "format": "json",
-        "key": "hooks",
-        "events": ["PreToolUse"]
+        "key": null,
+        "events": ["SessionStart", "PreToolUse", "PostToolUse", "PreInvocation", "PostInvocation", "Stop"]
       },
       "transcripts": [
         "~/.gemini/antigravity-cli/brain",

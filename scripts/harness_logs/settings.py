@@ -176,13 +176,26 @@ def antigravity_rules(homes: Homes) -> Iterator[Rule]:
     data = read_json(ide)
     grants = ((data or {}).get("userSettings") or {}).get("globalPermissionGrants") or {}
     yield from _perm_lists("antigravity", "ide", ide, grants, None)
-    hooks = read_json(homes.gemini / "config" / "hooks.json")
+    hooks_path = homes.gemini / "config" / "hooks.json"
+    hooks = read_json(hooks_path)
     for name, events in (hooks or {}).items():
-        for event, groups in (events or {}).items() if isinstance(events, dict) else []:
-            for g in groups if isinstance(groups, list) else []:
-                for h in g.get("hooks") or []:
-                    yield Rule("antigravity", "global", str(homes.gemini / "config" / "hooks.json"), "hook",
-                               f"{name}/{event}[{g.get('matcher', '*')}]: {h.get('command', '')}"[:240])
+        if not isinstance(events, dict):
+            continue
+        for event, entries in events.items():
+            if not isinstance(entries, list):
+                continue
+            for item in entries:
+                if not isinstance(item, dict):
+                    continue
+                if isinstance(item.get("hooks"), list):
+                    matcher = item.get("matcher", "*")
+                    for h in item["hooks"]:
+                        if isinstance(h, dict):
+                            yield Rule("antigravity", "global", str(hooks_path), "hook",
+                                       f"{name}/{event}[{matcher}]: {h.get('command', '')}"[:240])
+                elif "command" in item:
+                    yield Rule("antigravity", "global", str(hooks_path), "hook",
+                               f"{name}/{event}: {item.get('command', '')}"[:240])
     trusted = read_json(homes.gemini / "trustedFolders.json")
     for folder, level in (trusted or {}).items():
         yield Rule("gemini", "global", str(homes.gemini / "trustedFolders.json"), "trust", f"{folder}: {level}")

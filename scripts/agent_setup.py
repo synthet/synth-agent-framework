@@ -738,16 +738,69 @@ def antigravity_rule(text: str) -> str:
     return "\n".join(fields) + "\n---\n\n" + body(text)
 
 
+_CLAUDE_TO_AGY_TOOLS = {
+    "read": "read_file",
+    "glob": "read_file",
+    "grep": "read_file",
+    "edit": "edit_file",
+    "write": "write_file",
+    "bash": "run_command",
+    "powershell": "run_command",
+    "webfetch": "search_web",
+    "websearch": "search_web",
+}
+
+
+def _antigravity_agent_policy(meta: dict[str, str]) -> tuple[list[str] | None, bool, str]:
+    """Return (tools_allowlist_or_None, inherit_mcp, command_execution_policy).
+
+    - Explicit ``tools:`` frontmatter maps strictly to canonical Antigravity tool names.
+    - ``read_only`` agents (even without ``tools:``) never get shell, edit, write, or MCP tools.
+    - ``external_export`` agents (MCP-backed external reviewers) omit the built-in ``tools``
+      allowlist so both lazy (``call_mcp_tool``) and eager (``mcp_<server>_<tool>``) MCP tools
+      remain callable, while keeping ``commandExecutionPolicy: off`` and ``inheritMcp: true``.
+    - Write-capable agents receive file-edit and sandboxed shell tools.
+    """
+    raw_tools = [t.strip().lower() for t in meta.get("tools", "").split(",") if t.strip()]
+    side_effect = meta.get("side_effect_level", "")
+    if raw_tools:
+        mapped: list[str] = []
+        for token in raw_tools:
+            agy_tool = _CLAUDE_TO_AGY_TOOLS.get(token)
+            if agy_tool and agy_tool not in mapped:
+                mapped.append(agy_tool)
+        if "send_message" not in mapped:
+            mapped.append("send_message")
+        has_shell = "run_command" in mapped
+        return mapped, False, ("sandbox" if has_shell else "off")
+    if side_effect == "read_only":
+        return ["read_file", "send_message"], False, "off"
+    if side_effect == "external_export":
+        return None, True, "off"
+    if side_effect in {"local_write", "remote_write"}:
+        return ["read_file", "edit_file", "write_file", "run_command", "send_message"], True, "sandbox"
+    return ["read_file", "run_command", "send_message"], True, "sandbox"
+
+
 def antigravity_agent(text: str, name: str = "reviewer") -> str:
     meta = frontmatter(text)
     model = meta.get("model", "inherit")
-    if model not in {"inherit", "flash", "pro"}:
+    if model not in {"inherit", "flash_lite", "flash", "pro"}:
         model = "inherit"
-    fields = ["---", "name: " + json.dumps(meta.get("name", name)),
-              "description: " + json.dumps(meta.get("description", "Review project changes")),
-              "model: " + model, "mainAgent: false", "subagent: true",
-              "tools: [view_file, grep_search, run_command" + (", replace_file_content" if meta.get("side_effect_level") in {"local_write", "remote_write"} else "") + "]",
-              "commandExecutionPolicy: sandbox", "---", ""]
+    tools, inherit_mcp, exec_policy = _antigravity_agent_policy(meta)
+    fields = [
+        "---",
+        "name: " + json.dumps(meta.get("name", name)),
+        "description: " + json.dumps(meta.get("description", "Review project changes")),
+        "model: " + model,
+        "mainAgent: false",
+        "subagent: true",
+    ]
+    if tools is not None:
+        fields.append("tools: [" + ", ".join(tools) + "]")
+    fields.append("inheritMcp: " + ("true" if inherit_mcp else "false"))
+    fields.append("commandExecutionPolicy: " + exec_policy)
+    fields.extend(["---", ""])
     return "\n".join(fields) + body(text)
 
 
@@ -760,7 +813,8 @@ def codex_agent(text: str, name: str) -> str:
 def convert_server(source: dict, harness: str) -> tuple[dict, list[str]]:
     issues = []
     allowed = {"command", "args", "cwd", "env", "url", "serverUrl", "httpUrl", "headers", "env_vars", "type",
-               "bearer_token_env_var", "startup_timeout_sec", "tool_timeout_sec", "enabled", "disabled"}
+               "bearer_token_env_var", "startup_timeout_sec", "tool_timeout_sec", "enabled", "disabled",
+               "timeoutSeconds", "enabledTools", "disabledTools", "tools"}
     out = {k: copy.deepcopy(v) for k, v in source.items() if k in allowed}
     if any(k in source for k in {"authProviderType", "oauth", "auth", "headersHelper", "envFile"}):
         issues.append("native authentication or envFile requires harness-specific registration")
@@ -833,6 +887,9 @@ def convert_server(source: dict, harness: str) -> tuple[dict, list[str]]:
     for field in ["command", "args", "cwd", "url", "serverUrl"]:
         if "${" in str(out.get(field, "")):
             issues.append("interpolated executable/path/URL needs native compatibility review")
+    if harness != "antigravity":
+        for agy_only in ("timeoutSeconds", "enabledTools", "disabledTools", "tools"):
+            out.pop(agy_only, None)
     if harness == "codex":
         out.pop("disabled", None)
     else:
@@ -1735,7 +1792,9 @@ def build_plan(framework: Path, projects_root: Path, user: Path, state: Path,
     for rel in [".claude/CLAUDE.md", ".codex/AGENTS.md", ".gemini/GEMINI.md"]:
         global_files[rel] = _instructions_merge(user / rel, global_guidance)
     global_files[".cursor/rules/framework-shared.mdc"] = ("---\ndescription: Shared coding workflow\nalwaysApply: true\n---\n\n" + global_guidance).encode()
-    global_files[".gemini/config/rules/framework-shared.md"] = ("---\ntrigger: always_on\ndescription: Shared coding workflow\n---\n\n" + global_guidance).encode()
+    # Antigravity loads both ~/.gemini/GEMINI.md and ~/.gemini/config/rules/*.md and
+    # deduplicates only by file path; keep ~/.gemini/GEMINI.md as the single global rule
+    # and retire any ledger-owned duplicate .gemini/config/rules/framework-shared.md below.
     mcp, issues, global_adopt = mcp_files(user, global_scope=True)
     global_files.update(mcp)
     global_adopt |= global_reviewed_adopt
@@ -1890,8 +1949,9 @@ def build_plan(framework: Path, projects_root: Path, user: Path, state: Path,
                 return True
             return skill.parent == claude_skills and skill.name in plugin_skills
 
+        retired_global_files = (".gemini/config/rules/framework-shared.md",)
         pruned, kept = prune_skills(user, GLOBAL_SKILL_TREES, retired_globally, owned_files(state, user), {})
-        pruned_files, kept_files = prune_files(user, sorted(plugin_files), owned_files(state, user))
+        pruned_files, kept_files = prune_files(user, sorted(set(plugin_files) | set(retired_global_files)), owned_files(state, user))
         for op in pruned + pruned_files:
             rel = op["relative"]
             replacement = plugin_files.get(rel) or (plugin_skills.get(rel.split("/")[2]) if rel.startswith(".claude/skills/") else None)

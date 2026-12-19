@@ -8,7 +8,10 @@ from pathlib import Path
 import pytest
 
 from jev_engineering.permission.grammar import Policy
-from jev_engineering.permission.installer import apply_all, plan_all, plan_antigravity_cli, plan_cursor_hooks, rollback_permissions
+from jev_engineering.permission.installer import (
+    apply_all, plan_all, plan_antigravity_cli, plan_antigravity_hooks,
+    plan_antigravity_ide, plan_cursor_hooks, rollback_permissions,
+)
 from jev_engineering.permission.render import render_antigravity
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -160,3 +163,52 @@ def test_cursor_hooks_file_has_a_version_and_only_the_shell_gate(tmp_path):
     path.write_text(json.dumps({"hooks": {"beforeMCPExecution": [gate]}}), encoding="utf-8")
     data = json.loads(plan_cursor_hooks(tmp_path).after)
     assert data["version"] == 1 and "beforeMCPExecution" not in data["hooks"]
+
+
+def test_antigravity_hooks_uses_jev_root_and_replaces_stale_gate(tmp_path, monkeypatch):
+    jev_root = tmp_path / "custom-jev"
+    monkeypatch.setenv("JEV_ENGINEERING_ROOT", str(jev_root))
+    hooks_path = tmp_path / ".gemini" / "config" / "hooks.json"
+    hooks_path.parent.mkdir(parents=True)
+    hooks_path.write_text(json.dumps({
+        "jev-permission-gate": {
+            "enabled": True,
+            "PreToolUse": [
+                {"matcher": "run_command", "hooks": [{"type": "command", "command": r"D:\stale\python.exe -m jev_engineering.permission hook --harness antigravity", "timeout": 12}]},
+                {"matcher": "edit_file", "hooks": [{"type": "command", "command": "other-hook", "timeout": 5}]},
+            ],
+        },
+    }), encoding="utf-8")
+    plan = plan_antigravity_hooks(tmp_path)
+    assert plan.action == "modify"
+    data = json.loads(plan.after)
+    groups = data["jev-permission-gate"]["PreToolUse"]
+    assert len(groups) == 2
+    assert str(jev_root / ".venv" / "Scripts" / "python.exe") in groups[0]["hooks"][0]["command"]
+    assert groups[0]["matcher"] == "run_command|ask_permission"
+    assert groups[1]["hooks"][0]["command"] == "other-hook"
+
+
+def test_antigravity_ide_handles_parenthesized_regex_and_drops_wildcards(mock_env):
+    home, _, policy, _ = mock_env
+    cfg = home / ".gemini" / "config" / "config.json"
+    cfg.write_text(json.dumps({
+        "userSettings": {
+            "globalPermissionGrants": {
+                "allow": [
+                    "command(rg)",
+                    "command(rg:*)",
+                    "command(regex:rg (--files)?)",
+                    "command(regex:git( .*)?)",
+                    "command(npm install)",
+                ],
+            },
+        },
+    }), encoding="utf-8")
+    plan = plan_antigravity_ide(home, policy)
+    allows = json.loads(plan.after)["userSettings"]["globalPermissionGrants"]["allow"]
+    assert "command(rg)" in allows
+    assert "command(regex:rg (--files)?)" in allows
+    assert "command(rg:*)" not in allows
+    assert "command(regex:git( .*)?)" not in allows
+    assert "command(npm install)" not in allows
