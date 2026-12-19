@@ -82,6 +82,10 @@ NOISE_BLOCKS = re.compile(
     r"ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|CONTEXT_SUMMARY|SYSTEM_MESSAGE)\b[^>]*>[\s\S]*?</\1>",
     re.I,
 )
+# What the user typed after a slash command. This skill's digest leaves it out; flow-review-sessions turns it on.
+KEEP_COMMAND_ARGS = False
+COMMAND_MESSAGE = re.compile(r"<command-message>[\s\S]*?</command-message>")
+COMMAND_ARGS = re.compile(r"</command-name>\s*<command-args>\s*([\s\S]*?)\s*</command-args>")
 USER_WRAPPED = re.compile(r"<(USER_REQUEST|user_query)>([\s\S]*?)</\1>")
 
 
@@ -89,6 +93,8 @@ def clean(s: str) -> str:
     wrapped = USER_WRAPPED.findall(s or "")
     if wrapped:
         return "\n\n".join(inner.strip() for _, inner in wrapped)
+    if KEEP_COMMAND_ARGS:
+        s = COMMAND_ARGS.sub(r"</command-name> \1", COMMAND_MESSAGE.sub("", s or ""))
     s = NOISE_BLOCKS.sub(" ", s or "")
     s = re.sub(r"<command-name>\s*(\S+)\s*</command-name>", r"\1", s)
     return s.strip()
@@ -232,6 +238,7 @@ class Session:
     note: str | None = None
     resume: str | None = None                                # native resume command recorded by an export
     files: list[str] = field(default_factory=list)          # files the agent edited/created
+    scripted: bool = False                                   # started by a script (claude -p, the SDK), not a person
 
     def touch(self, f):
         if f and isinstance(f, str) and f not in self.files:
@@ -276,6 +283,7 @@ def claude_files(since: datetime, include_sub: bool) -> list[Path]:
 
 def parse_claude(path: Path) -> Session | None:
     s = Session(tool="claude-code", sid=path.stem, path=str(path))
+    person = False                       # a person typed in it, also when a script resumed it later
     tasks: dict[str, dict] = {}          # id -> {subject, status}
     pending_create: dict[str, str] = {}  # tool_use_id -> subject
     for o in read_jsonl(path):
@@ -292,6 +300,9 @@ def parse_claude(path: Path) -> Session | None:
             continue
         s.project = s.project or o.get("cwd")
         s.sid = o.get("sessionId", s.sid)
+        if o.get("entrypoint"):
+            person = person or not str(o["entrypoint"]).startswith("sdk")
+            s.scripted = not person
         ts = parse_time(o.get("timestamp"))
         msg = o.get("message") or {}
         content = msg.get("content")
@@ -1214,7 +1225,7 @@ def extract(s: Session) -> list[dict]:
     c: list[dict] = []
 
     def add(kind, text, who, weight, ctx=""):
-        t = one_line(re.sub(r"[*_`]{1,3}", "", text), SNIP)
+        t = one_line(re.sub(r"[*_`]{1,3}", "", redact(text)), SNIP)  # a token without its "_" is no longer recognised
         if len(t) >= 6:
             c.append({"kind": kind, "text": t, "by": who, "weight": weight, "context": one_line(ctx, 200)})
 
@@ -1406,6 +1417,95 @@ def probe() -> dict:
     return rep
 
 
+def load_sessions(since: datetime, src: set[str], project: list[str] | tuple = (), md: list[str] | tuple = (),
+                  include_subagents: bool = False) -> tuple[list[Session], dict, list[str]]:
+    """Sessions from every wanted source, with counts per source and the sources that failed."""
+    sessions: list[Session] = []
+    errors: list[str] = []
+
+    def run(name, fn):
+        try:
+            got = fn()
+            sessions.extend(got)
+            return len(got)
+        except Exception as e:  # one broken store must not sink the rest
+            errors.append(f"{name}: {type(e).__name__}: {e}")
+            return 0
+
+    counts = {}
+    if "claude" in src:
+        counts["claude-code"] = run("claude-code", lambda: [x for x in (parse_claude(p) for p in claude_files(since, include_subagents)) if x])
+    if "codex" in src:
+        counts["codex"] = run("codex", lambda: [x for x in (parse_codex(p) for p in codex_files(since)) if x])
+    if "cursor" in src:
+        counts["cursor"] = run("cursor", lambda: parse_cursor_ide(since))
+    if "cursor-agent" in src:
+        counts["cursor-agent"] = run("cursor-agent", lambda: parse_cursor_cli(since))
+    if "cursor-transcripts" in src:
+        counts["cursor-transcripts"] = run("cursor-transcripts", lambda: parse_cursor_transcripts(since))
+    if "antigravity" in src:
+        counts["antigravity"] = run("antigravity", lambda: parse_antigravity(since))
+    if "grok" in src:
+        counts["grok"] = run("grok", lambda: parse_grok(since))
+    if "md" in src:
+        counts["md-exports"] = run("md", lambda: [x for x in (parse_md(f, pr) for f, pr in md_files(md, project, since, True)) if x])
+
+    # Cursor IDE composerData and agent-transcripts describe the same chat under the same id.
+    merged: dict[tuple[str, str], Session] = {}
+    for s in sessions:
+        key = (s.tool, s.sid)
+        keep = merged.get(key)
+        if keep is None or s.tool != "cursor":
+            merged[key if s.tool == "cursor" else (s.tool, f"{s.sid}#{id(s)}")] = s
+            continue
+        rich, poor = (s, keep) if len(s.turns) > len(keep.turns) else (keep, s)
+        rich.todos = rich.todos or poor.todos
+        rich.project = rich.project or poor.project
+        rich.title = rich.title or poor.title
+        for f in poor.files:
+            rich.touch(f)
+        merged[key] = rich
+    sessions[:] = list(merged.values())
+
+    for s in sessions:
+        s.recorded, s.project = s.project, repo_root(s.project)
+    if "md" in src:
+        known = {s.project for s in sessions if s.project and os.path.isdir(s.project)} - {
+            str(Path(x).expanduser().resolve()) for x in project}
+        extra = [x for x in (parse_md(f, pr) for f, pr in md_files([], sorted(known), since, False)) if x]
+        sessions.extend(extra)
+        counts["md-exports"] = counts.get("md-exports", 0) + len(extra)
+
+    sessions = [s for s in sessions if under(s.project, project) or (md and s.tool.endswith(("export", "specstory", ")")))]
+    sessions = [s for s in sessions if not s.updated or s.updated >= since or s.tool.endswith(("export", ")"))]
+    return sessions, counts, errors
+
+
+def session_record(s: Session, cands: list[dict], turns: int) -> dict:
+    """What candidates.json holds for one session. Not redacted as a whole: pass the result through redact_report."""
+    last_u = next((t.text for t in reversed(s.turns) if t.role == "user"), "")
+    last_a = next((t.text for t in reversed(s.turns) if t.role == "assistant"), "")
+    return {"tool": s.tool, "id": s.sid, "path": s.path, "title": s.title,
+            "started": s.started.isoformat() if s.started else None,
+            "updated": s.updated.isoformat() if s.updated else None,
+            "turns": len(s.turns), "first_ask": one_line(s.first_ask()),
+            "last_user": one_line(last_u), "last_assistant_tail": tail(last_a),
+            "todos": [{"text": one_line(t, 200), "status": st} for t, st in s.todos],
+            "interrupted": s.interrupted, "note": s.note, "candidates": cands,
+            "state": thread_state(s, cands), "resume_cmd": resume_cmd(s),
+            "project_missing": folder_missing(s),
+            "files_touched": s.files[-40:],
+            "recent_turns": [{"role": t.role, "ts": t.ts.isoformat() if t.ts else None,
+                              "text": one_line(t.text, 1200)} for t in s.turns[-turns:]]}
+
+
+def protected_dirs() -> list[Path]:
+    """Agent configuration and session stores, where no report may be written."""
+    protected = [home / directory for home in homes() for directory in (".claude", ".codex", ".cursor", ".gemini", ".grok", "AppData/Roaming/Cursor/User", ".config/Cursor/User", "Library/Application Support/Cursor/User")]
+    protected += [Path(os.environ[key]).expanduser() for key in ("CODEX_HOME", "CLAUDE_CONFIG_DIR") if os.environ.get(key)]
+    return protected
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--days", type=float, default=7, help="look-back window in days (default 7)")
@@ -1434,65 +1534,7 @@ def main():
     since = parse_time(a.since) if a.since else datetime.now(UTC) - timedelta(days=a.days)
     if since is None:
         ap.error("--since must be a valid ISO date/time")
-    src = {x.strip() for x in a.sources.split(",")}
-    sessions: list[Session] = []
-    errors: list[str] = []
-
-    def run(name, fn):
-        try:
-            got = fn()
-            sessions.extend(got)
-            return len(got)
-        except Exception as e:  # one broken store must not sink the rest
-            errors.append(f"{name}: {type(e).__name__}: {e}")
-            return 0
-
-    counts = {}
-    if "claude" in src:
-        counts["claude-code"] = run("claude-code", lambda: [x for x in (parse_claude(p) for p in claude_files(since, a.include_subagents)) if x])
-    if "codex" in src:
-        counts["codex"] = run("codex", lambda: [x for x in (parse_codex(p) for p in codex_files(since)) if x])
-    if "cursor" in src:
-        counts["cursor"] = run("cursor", lambda: parse_cursor_ide(since))
-    if "cursor-agent" in src:
-        counts["cursor-agent"] = run("cursor-agent", lambda: parse_cursor_cli(since))
-    if "cursor-transcripts" in src:
-        counts["cursor-transcripts"] = run("cursor-transcripts", lambda: parse_cursor_transcripts(since))
-    if "antigravity" in src:
-        counts["antigravity"] = run("antigravity", lambda: parse_antigravity(since))
-    if "grok" in src:
-        counts["grok"] = run("grok", lambda: parse_grok(since))
-    if "md" in src:
-        counts["md-exports"] = run("md", lambda: [x for x in (parse_md(f, pr) for f, pr in md_files(a.md, a.project, since, True)) if x])
-
-    # Cursor IDE composerData and agent-transcripts describe the same chat under the same id.
-    merged: dict[tuple[str, str], Session] = {}
-    for s in sessions:
-        key = (s.tool, s.sid)
-        keep = merged.get(key)
-        if keep is None or s.tool != "cursor":
-            merged[key if s.tool == "cursor" else (s.tool, f"{s.sid}#{id(s)}")] = s
-            continue
-        rich, poor = (s, keep) if len(s.turns) > len(keep.turns) else (keep, s)
-        rich.todos = rich.todos or poor.todos
-        rich.project = rich.project or poor.project
-        rich.title = rich.title or poor.title
-        for f in poor.files:
-            rich.touch(f)
-        merged[key] = rich
-    sessions[:] = list(merged.values())
-
-    for s in sessions:
-        s.recorded, s.project = s.project, repo_root(s.project)
-    if "md" in src:
-        known = {s.project for s in sessions if s.project and os.path.isdir(s.project)} - {
-            str(Path(x).expanduser().resolve()) for x in a.project}
-        extra = [x for x in (parse_md(f, pr) for f, pr in md_files([], sorted(known), since, False)) if x]
-        sessions.extend(extra)
-        counts["md-exports"] = counts.get("md-exports", 0) + len(extra)
-
-    sessions = [s for s in sessions if under(s.project, a.project) or (a.md and s.tool.endswith(("export", "specstory", ")")))]
-    sessions = [s for s in sessions if not s.updated or s.updated >= since or s.tool.endswith(("export", ")"))]
+    sessions, counts, errors = load_sessions(since, {x.strip() for x in a.sources.split(",")}, a.project, a.md, a.include_subagents)
     if a.grep:
         pats = [g.lower() for g in a.grep]
         def hit(s):
@@ -1509,8 +1551,7 @@ def main():
 
     out = Path(a.out)
     resolved = out.resolve()
-    protected = [home / directory for home in homes() for directory in (".claude", ".codex", ".cursor", ".gemini", "AppData/Roaming/Cursor/User", ".config/Cursor/User", "Library/Application Support/Cursor/User")]
-    protected += [Path(os.environ[key]).expanduser() for key in ("CODEX_HOME", "CLAUDE_CONFIG_DIR") if os.environ.get(key)]
+    protected = protected_dirs()
     if any(resolved == directory.resolve() or resolved.is_relative_to(directory.resolve()) for directory in protected):
         ap.error("output must be outside harness configuration and session stores")
     outputs = {(out / name).resolve() for name in ("digest.md", "candidates.json")}
@@ -1545,18 +1586,7 @@ def main():
             total += len(cands)
             last_u = next((t.text for t in reversed(s.turns) if t.role == "user"), "")
             last_a = next((t.text for t in reversed(s.turns) if t.role == "assistant"), "")
-            sj = {"tool": s.tool, "id": s.sid, "path": s.path, "title": s.title,
-                  "started": s.started.isoformat() if s.started else None,
-                  "updated": s.updated.isoformat() if s.updated else None,
-                  "turns": len(s.turns), "first_ask": one_line(s.first_ask()),
-                  "last_user": one_line(last_u), "last_assistant_tail": tail(last_a),
-                  "todos": [{"text": one_line(t, 200), "status": st} for t, st in s.todos],
-                  "interrupted": s.interrupted, "note": s.note, "candidates": cands,
-                  "state": thread_state(s, cands), "resume_cmd": resume_cmd(s),
-                  "project_missing": folder_missing(s),
-                  "files_touched": s.files[-40:],
-                  "recent_turns": [{"role": t.role, "ts": t.ts.isoformat() if t.ts else None,
-                                    "text": one_line(t.text, 1200)} for t in s.turns[-a.turns:]]}
+            sj = session_record(s, cands, a.turns)
             pj["sessions"].append(sj)
             when = f"{s.updated:%Y-%m-%d %H:%M}" if s.updated else "?"
             md.append(f"### [{s.tool}] {one_line(s.title or s.first_ask(), 100)} — {when} · {len(s.turns)} turns · "

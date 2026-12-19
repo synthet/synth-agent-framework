@@ -33,7 +33,8 @@ REPOSITORY = "https://github.com/synthet/synthet-code-framework"
 LIBRARY = Path(".agent/setup/library.json")
 FAMILY_DESCRIPTIONS = {
     "flow": "Stateless conversation loop: status, recap, plan, explain, next, until, loop, go, check, fix, "
-    "retro and resume, from the conversation alone; plus tracks, a recap of the project's recent work.",
+    "retro and resume, from the conversation alone; plus tracks, a recap of the project's recent work, "
+    "and review-sessions, which finds unfinished work in old sessions.",
     "sdlc": "Framework commands, review agents, and process skills: specification, "
     "implementation, architecture, testing, security and verification.",
     "git": "Commits, branches, pull requests, merges and releases.",

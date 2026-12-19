@@ -24,6 +24,7 @@ How this differs from neighbours:
 - `/flow:status` reports status for the work *in this conversation*.
 - `/flow:loop` executes a plan.
 - `/flow:check` checks the current diff against the current ticket's criteria and scope.
+- `/flow:review-sessions` goes through all old sessions once and keeps their open items.
 - `/flow:resume` recovers a thread from *earlier sessions, possibly in other tools*, then usually hands off to one of those two.
 
 ## 1. Which thread?
