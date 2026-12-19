@@ -407,10 +407,11 @@ def match_comments(old: dict, new: dict) -> tuple[list[dict], bool]:
     return missing, reworded
 
 
-def ticket_losses(before: list[dict], after: dict[str, dict], base: dict[str, dict] | None) -> list[str]:
-    """What the tickets in before hold that after lacks. base (the committed snapshot) marks before as this PC's
-    tickets and tells a local edit from an older copy; None means before is origin's snapshot."""
-    side = "origin's" if base is None else "local"
+def ticket_losses(before: list[dict], after: dict[str, dict], base: dict[str, dict], local: bool = True) -> list[str]:
+    """What the tickets in before hold that after lacks. before is this PC's tickets, or origin's when local is false.
+    base is the committed snapshot: a value that equals it is an older copy, not an edit. Local criteria are compared
+    strictly, without that allowance. Origin's are not: newer local work may replace what origin still has."""
+    side = "local" if local else "origin's"
     out = []
     for old in before:
         tid, new = old["id"], after.get(old["id"])
@@ -421,20 +422,31 @@ def ticket_losses(before: list[dict], after: dict[str, dict], base: dict[str, di
         if new.get("version", 1) < old.get("version", 1):
             what.append(f"version {old.get('version', 1)} would become {new.get('version', 1)}")
         what += [f"{c.get('kind')} by {c.get('actor')} at {c.get('created_at')}" for c in match_comments(old, new)[0]]
+        known = base.get(tid)
+        # The same version with other text is masked text: ticket_notes names it.
+        same_version = new.get("version", 1) == old.get("version", 1)
         criteria = {a.get("ac_id"): a for a in new.get("acceptance") or []}
+        committed = {a.get("ac_id"): a for a in (known or {}).get("acceptance") or []}
         for a in old.get("acceptance") or []:
             b = criteria.get(a.get("ac_id"))
             if b is None:
                 what.append(f"criterion {a.get('ac_id')}")
-            elif base is not None:
+            elif not local:
+                was = committed.get(a.get("ac_id"), {})
+                if a.get("evidence") and a["evidence"] not in (b.get("evidence"), was.get("evidence")) \
+                        and not (b.get("evidence") and (same_version or not known)):
+                    what.append(f"evidence of {a.get('ac_id')}")
+                if a.get("verdict", "Unknown") not in ("Unknown", b.get("verdict"), was.get("verdict")) \
+                        and (known or b.get("verdict", "Unknown") == "Unknown"):
+                    what.append(f"verdict of {a.get('ac_id')}")
+            else:
                 if a.get("text") != b.get("text"):
                     what.append(f"text of {a.get('ac_id')}")
                 if a.get("evidence") and a["evidence"] != b.get("evidence"):
                     what.append(f"evidence of {a.get('ac_id')}")
                 if a.get("verdict", "Unknown") not in ("Unknown", b.get("verdict")):
                     what.append(f"verdict of {a.get('ac_id')}")
-        if base is not None:
-            known = base.get(tid)
+        if local or known and not same_version:
             what += [f for f in TICKET_FIELDS if old.get(f) != new.get(f)
                      and (old.get(f) != known.get(f) if known else old.get(f) not in (None, "", []))]
         if what:
@@ -457,13 +469,20 @@ def ticket_notes(local: list[dict], origin: list[dict], after: dict[str, dict]) 
         return [t.get("title"), t.get("body"), [c.get("body") for c in t.get("comments") or []],
                 [(a.get("text"), a.get("evidence")) for a in t.get("acceptance") or []]]
     moved = sorted({t["id"] for t in local if t["id"] in after
-                    and any(t.get(k) != after[t["id"]].get(k) for k in ("status", "owner"))})
+                    and any(t.get(k) != after[t["id"]].get(k) for k in ("status", "owner", "blocked_reason",
+                                                                            "unblock_condition"))})
+    closed = ("done", "cancelled")
+    reopened = sorted({t["id"] for t in origin if t["id"] in after and t.get("status") in closed
+                       and after[t["id"]].get("status") not in closed})
     masked = sorted({t["id"] for t in local if t["id"] in after and match_comments(t, after[t["id"]])[1]})
     kept = sorted({t["id"] for t in origin if t["id"] in after and t.get("version") == after[t["id"]].get("version")
                    and text(t) != text(after[t["id"]])})
     out = []
     if moved:
-        out.append(_plain(f"{len(moved)} ticket(s) take a newer status or owner: {', '.join(moved[:8])}"))
+        out.append(_plain(f"{len(moved)} ticket(s) take a newer status, owner or block reason: {', '.join(moved[:8])}"))
+    if reopened:
+        out.append(_plain(f"{len(reopened)} ticket(s) closed on origin stay open here, because the local version is "
+                          f"higher; check which is right: {', '.join(reopened[:8])}"))
     if masked:
         out.append(_plain(f"{len(masked)} ticket(s) take origin's wording of a comment: {', '.join(masked[:8])}"))
     if kept:
@@ -510,7 +529,7 @@ def tracker_preview(top: Path, rec: dict, timeout: float) -> dict:
         after = {t["id"]: t for t in parse_tickets((box / "after.jsonl").read_bytes(), "the rehearsed import")}
         return {"snapshot": hashlib.sha256(local).hexdigest(),
                 "store": hashlib.sha256(store).hexdigest() if store is not None else None,
-                "problems": ticket_losses(mine, after, base) + ticket_losses(theirs, after, None),
+                "problems": ticket_losses(mine, after, base) + ticket_losses(theirs, after, base, local=False),
                 "notes": ticket_notes(mine, theirs, after)}
     except (GitError, TimeoutError, OSError, ValueError) as exc:
         return {"reason": _plain(str(exc))}
@@ -753,7 +772,8 @@ def tracker_ff(row: dict, now: dict, top: Path, origin: str, backup_dir: str | N
         flow(top, top, "export")
         after = {t["id"]: t for t in parse_tickets((top / SNAPSHOT).read_bytes(), "the exported snapshot")}
         lost = ticket_losses(mine, after, base) \
-            + ticket_losses(parse_tickets((saved / "origin.jsonl").read_bytes(), "origin's snapshot"), after, None)
+            + ticket_losses(parse_tickets((saved / "origin.jsonl").read_bytes(), "origin's snapshot"), after, base,
+                            local=False)
         if lost:
             raise GitError("ticket content is missing after the import: " + _some(lost))
     except (GitError, TimeoutError, OSError, UsageError) as exc:

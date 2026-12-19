@@ -530,6 +530,40 @@ def test_two_different_notes_at_the_same_moment_need_human(tracker):
     assert tracker.plan()["rows"][0]["action"] == "needs-human"
 
 
+@pytest.mark.parametrize("base, mine, theirs, word", [
+    ({"acceptance": [criterion()]}, {"acceptance": [criterion()]},
+     {"acceptance": [criterion("Verified", "origin proof")]}, "evidence"),
+    ({"acceptance": [criterion("Verified", "old")]}, {"acceptance": [criterion("Verified", "mine")]},
+     {"acceptance": [criterion("Verified", "origin proof")]}, "evidence"),
+    ({"acceptance": [criterion()]}, {"acceptance": [criterion()]}, {"acceptance": [criterion("Failed")]}, "verdict"),
+    ({}, {}, {"title": "Origin's title"}, "title"),
+])
+def test_origin_work_that_a_newer_local_copy_would_hide_needs_human(tracker, base, mine, theirs, word):
+    tracker.start([ticket("t-a", **base)], [ticket("t-a", 5, **mine)], [ticket("t-a", 2, **theirs)])
+    row = tracker.plan()["rows"][0]
+    assert row["action"] == "needs-human", row
+    assert "t-a" in row["reason"] and "origin" in row["reason"] and word in row["reason"]
+
+
+def test_local_progress_on_what_origin_still_has_is_not_a_loss(tracker):
+    """Origin holds the committed state, so newer local evidence and titles replace nothing."""
+    old = {"acceptance": [criterion("Verified", "old")]}
+    tracker.start([ticket("t-a", **old)],
+                  [ticket("t-a", 5, title="Better", acceptance=[criterion("Verified", "new")])],
+                  [ticket("t-a", **old), ticket("t-o")])
+    assert tracker.plan()["rows"][0]["action"] == "tracker-ff"
+
+
+def test_hidden_close_and_replaced_block_reason_are_named(tracker):
+    base = [ticket("t-a"), ticket("t-b")]
+    tracker.start(base, [ticket("t-a", 5, status="in_progress"), ticket("t-b", 2, status="blocked", blocked_reason="x")],
+                  [ticket("t-a", 3, status="done"), ticket("t-b", 4, status="blocked", blocked_reason="y")])
+    entry = tracker.plan()
+    assert entry["rows"][0]["action"] == "tracker-ff", entry
+    assert any("closed on origin" in n and "t-a" in n for n in entry["notes"]), entry["notes"]
+    assert any("block reason" in n and "t-b" in n for n in entry["notes"]), entry["notes"]
+
+
 def test_normal_differences_are_named_not_blocking(tracker):
     base = [ticket("t-a", comments=[note("seen on host1")]), ticket("t-b", owner="agent:a")]
     local = [*base, ticket("t-c")]

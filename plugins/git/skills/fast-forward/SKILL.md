@@ -77,7 +77,7 @@ python -I "$FF" apply --plan <scratch>/ff-plan.json [--backup-dir <folder outsid
 - It compares the git configuration digest after each action and stops all writes on drift. Report a
   drift; never restore or "fix" the configuration yourself.
 - `tracker-ff` writes to the tracker, so ask any session that uses it first. The plan's notes name tickets that take a
-  newer status or origin's wording; show them. A failed row gives the backup path: stop there and show the user.
+  newer status or origin's wording, or stay open though origin closed them; show them. A failed row gives the backup path: stop there and show the user.
 - A timed-out fetch usually waits on a credential prompt. Report it as `needs-human: auth`.
 - Without the harness (no Python), the manual rules are:
 
