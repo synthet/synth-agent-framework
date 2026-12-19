@@ -8,6 +8,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `flow-tracks` compares a ticket with the copies on paired PCs before it lists the ticket as waiting on the user, so
+  work already closed on another PC isn't handed back to them. flow 0.6.10.
 - The shared global instructions tell every agent to use the question dialog for approvals and for any closing question
   that expects a yes/no or a pick from a few options. Skills said this only while they were loaded (scf-mxwr9).
 - `agent_setup.py` leaves plugin-shipped skills, commands and agents to the Claude Code plugins: no copy under
