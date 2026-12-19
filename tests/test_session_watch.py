@@ -91,6 +91,130 @@ def test_wait_times_out(tmp_path, live):
     assert watch.main(["--sessions-dir", str(tmp_path), "wait", "--timeout", "0.05", "--interval", "0.01"]) == 3
 
 
+@pytest.fixture
+def clock(monkeypatch):
+    """Each sleep moves the time on and runs the next step of the story."""
+    class Clock:
+        now, steps = 0.0, []
+
+        def sleep(self, seconds):
+            self.now += seconds
+            if self.steps:
+                self.steps.pop(0)()
+
+    fake = Clock()
+    fake.steps = []
+    monkeypatch.setattr(watch.time, "sleep", fake.sleep)
+    monkeypatch.setattr(watch.time, "monotonic", lambda: fake.now)
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    return fake
+
+
+def stopped(folder, *who, timeout=100, settle=20):
+    found = watch.wait_stopped(folder, who, timeout=timeout, interval=10, settle=settle)
+    return [(r["name"], r["status"]) for r in found]
+
+
+@pytest.mark.parametrize("working", ["busy", "shell"])
+@pytest.mark.parametrize("state", ["idle", "waiting"])
+def test_wait_stopped_returns_a_session_that_stays_stopped(tmp_path, live, clock, working, state):
+    session(tmp_path, 1, "worker", working, updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "worker", state, updated=2)]
+    assert stopped(tmp_path) == [("worker", state)]
+    assert clock.now == 30  # seen at 10, settled for 20
+
+
+def test_wait_stopped_ignores_a_short_pause(tmp_path, live, clock):
+    session(tmp_path, 1, "worker", "busy", updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "worker", "idle", updated=2),
+                   lambda: session(tmp_path, 1, "worker", "busy", updated=3)]
+    assert stopped(tmp_path) == []
+
+
+def test_wait_stopped_restarts_the_settle_time_when_the_state_changes(tmp_path, live, clock):
+    session(tmp_path, 1, "worker", "busy", updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "worker", "idle", updated=2),
+                   lambda: session(tmp_path, 1, "worker", "waiting", "input needed", updated=3)]
+    assert stopped(tmp_path) == [("worker", "waiting")] and clock.now == 40
+
+
+def test_wait_stopped_counts_an_old_stop_only_after_new_work(tmp_path, live, clock):
+    session(tmp_path, 1, "old", "waiting", "input needed", updated=1)
+    session(tmp_path, 2, "done", "idle", updated=1)
+    assert stopped(tmp_path) == []
+    clock.steps = [lambda: session(tmp_path, 1, "old", "idle", updated=2)]  # answered and done between two looks
+    assert stopped(tmp_path) == [("old", "idle")]
+
+
+def test_wait_stopped_reports_a_session_that_closed(tmp_path, live, clock):
+    session(tmp_path, 1, "worker", "busy", updated=1)
+    session(tmp_path, 2, "finished earlier", "idle", updated=1)
+    clock.steps = [lambda: live.update({1, 2})]
+    assert stopped(tmp_path) == [("worker", "gone")]
+
+
+def test_wait_stopped_returns_every_session_that_settled(tmp_path, live, clock):
+    for pid in (1, 2):
+        session(tmp_path, pid, f"w{pid}", "busy", updated=1)
+    clock.steps = [lambda: [session(tmp_path, pid, f"w{pid}", "idle", updated=2) for pid in (1, 2)]]
+    assert stopped(tmp_path) == [("w1", "idle"), ("w2", "idle")]
+
+
+def test_wait_stopped_watches_only_the_named_sessions(tmp_path, live, clock):
+    for pid in (1, 2):
+        session(tmp_path, pid, f"w{pid}", "busy", updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "w1", "idle", updated=2)]
+    assert stopped(tmp_path, "w2") == []
+    session(tmp_path, 1, "w1", "busy", updated=3)
+    clock.steps = [lambda: session(tmp_path, 1, "w1", "idle", updated=4)]
+    assert stopped(tmp_path, "s-1", "w2") == [("w1", "idle")]
+
+
+def test_wait_stopped_leaves_out_the_caller(tmp_path, live, clock, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-1")
+    session(tmp_path, 1, "me", "busy", updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "me", "idle", updated=2)]
+    assert stopped(tmp_path) == []
+
+
+def test_wait_stopped_does_not_report_a_running_background_command(tmp_path, live, clock):
+    session(tmp_path, 1, "worker", "busy", updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "worker", "shell", updated=2)]
+    assert stopped(tmp_path) == []
+
+
+def test_wait_stopped_follows_a_session_that_starts_during_the_wait(tmp_path, live, clock):
+    session(tmp_path, 2, "old", "idle", updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "new", "idle", updated=1),
+                   lambda: session(tmp_path, 1, "new", "idle", updated=2)]
+    assert stopped(tmp_path) == [("new", "idle")]
+
+
+def test_wait_stopped_waits_out_a_stop_seen_before_the_timeout(tmp_path, live, clock):
+    session(tmp_path, 1, "worker", "busy", updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "worker", "idle", updated=2)]
+    assert stopped(tmp_path, timeout=10) == [("worker", "idle")] and clock.now == 30
+    session(tmp_path, 1, "worker", "busy", updated=3)
+    clock.steps = [lambda: session(tmp_path, 1, "worker", "idle", updated=4),
+                   lambda: session(tmp_path, 1, "worker", "busy", updated=5)]
+    assert stopped(tmp_path, timeout=10) == []  # it carried on, so the timeout holds
+
+
+def test_wait_stopped_on_the_command_line(tmp_path, live, clock, capsys):
+    session(tmp_path, 1, "worker", "busy", updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "worker", "idle", updated=2)]
+    base = ["--sessions-dir", str(tmp_path), "wait"]
+    assert watch.main([*base, "--stopped", "worker"]) == 0
+    assert [r["session_id"] for r in json.loads(capsys.readouterr().out)] == ["s-1"]
+    assert watch.main([*base, "--stopped", "worker", "--timeout", "10"]) == 3
+    assert watch.main([*base, "--stopped", "nobody"]) == 2
+    session(tmp_path, 2, "worker", "busy")
+    assert watch.main([*base, "--stopped", "worker"]) == 2
+    for wrong in (["worker"], ["--stopped", "--settle", "-1"]):
+        with pytest.raises(SystemExit):
+            watch.main([*base, *wrong])
+
+
 def test_status_text_marks_waiting_sessions(tmp_path, live, capsys):
     session(tmp_path, 1, "asks", "waiting", "input needed")
     session(tmp_path, 2, "works", "busy")

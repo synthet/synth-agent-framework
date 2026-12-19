@@ -35,6 +35,27 @@ herdr-app do tab.new '{"space":"<id>","name":"logs","folder":"C:/src/gallery","f
   asks for it.
 - After any unclear result, run `herdr-app ls` before you try again. A second call makes a second tab and session.
 
+## Move a tab to another space
+
+Only when the user asks for it. `tab.move` stays inside one space, and a new `herdr.space` label does nothing while the
+terminal has a pane. So take the pane away, then set the label. The program keeps running.
+
+```bash
+hc get t9                                             # note "pid" and the status; leave a working session alone
+herdr-app do terminal.park --terminal t9              # its tab goes; repeat `herdr-app ls` until t9 isn't listed
+hc label t9 herdr.space=<space id> herdr.tab=         # it comes back in a new tab of that space
+herdr-app do tab.rename --id <new tab id> --name gallery   # the tab name is lost on the way
+hc get t9                                             # the same "pid", and "keep": true again
+```
+
+- Move one terminal at a time, and stop at the first that doesn't arrive: it still runs, but without a tab. Set the label
+  again, or show it with `terminal.keep`.
+- `space.new` also starts a shell in a first tab. Name that tab, use `focus` false, and close it once the moved tabs are there.
+- Try it on a terminal of your own first when the Herdr version is newer than the one above.
+- Herdr lists the spaces of every connected PC. Change only this PC's, unless the user names another: a session there may
+  be sorting its own at the same time.
+- Run `herdr-app ls` again right before each change. A space can be renamed or gone since the last look.
+
 ## Other PCs
 
 In "Add a machine", the "Over SSH" tab offers the named `Host` entries from this PC's `~/.ssh/config` and the files it
@@ -49,7 +70,7 @@ network. So an empty list doesn't mean that a PC is unreachable.
 ## Watch
 
 Use `agent-ops:session-watch`: `watch.py status --herdr` shows which tab each session is in, `read` prints its screen, and `show` brings it
-forward. Its `wait` reports the next question.
+forward. Its `wait` reports the next question, and `wait --stopped <names>` also a session that finished.
 
 - Stop watching when any session stops, and report that one.
 - `herdr-app ls` can still name `claude-code` on a tab after Claude has ended there. `hc ls` and `hc get` are right.
