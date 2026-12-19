@@ -39,7 +39,8 @@ python <skill-dir>/scripts/watch.py wait --timeout 900   # returns when a sessio
   every run makes it busy. Nothing changed when the other sessions are the same ones, each has the same `status` and
   `waiting_for`, and each waiting one has the same `status_updated_at`. Then write one line without the table, as under
   Report. Suggest `wait` once as the quieter way: it reports only new questions.
-- A timer or a background `wait` ends with its Claude process. After the session is resumed, start it again.
+- After the session is resumed, check whether the timer still runs before you start it again: a second one doubles the
+  reports. A background `wait` never comes back.
 
 ## 2. Find the session's tab (only when needed)
 
