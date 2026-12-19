@@ -80,6 +80,10 @@ Then correct for what trackers get wrong:
 - **"blocked"**: the reason dates from when the ticket was blocked. Before you list it under "Waiting on you", read its
   newest notes (`agent-flow show <id> -C <repository>`). If a later note records the user's decision, leave it out of that list and say
   what the ticket waits for now.
+- **Closed on another PC:** when the work spans paired PCs, a ticket can be closed there before its tracker file reaches
+  the remote. Before you list a ticket under "Waiting on you", compare its `status` and `updated_at` with each peer's
+  copy, read-only (`cross_pc_ssh.py --peer <alias> git grep -h <id> -- .agent-flow/tickets.jsonl`), and use the newer
+  one. If a peer can't be reached, keep the item and say it is unconfirmed there.
 - An epic's `done/total` counts tickets, not effort. Quote it as "12 of 30 tickets", not as a percentage.
 - A session shows what was attempted, not what was finished. Never report something as landed from a session alone;
   say "worked on in a session" and give its date.

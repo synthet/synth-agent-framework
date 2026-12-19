@@ -15,6 +15,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `flow-tracks` compares a ticket with the copies on paired PCs before it lists the ticket as waiting on the user, so
+  work already closed on another PC isn't handed back to them. flow 0.6.10.
 - The shared global instructions tell every agent to use the question dialog for approvals and for any closing question
   that expects a yes/no or a pick from a few options. Skills said this only while they were loaded (scf-mxwr9).
 - `agent_setup.py` leaves plugin-shipped skills, commands and agents to the Claude Code plugins: no copy under
@@ -31,6 +33,9 @@ All notable changes to this framework are documented here. The format follows
   the `karpathy-guidelines` skill stays. fff and Graphify setup moved to `docs/guides/optional-search-mcp.md`.
   `agent_setup.py` no longer writes "commands were not detected", and `detect_commands.py` recognises a single .NET
   solution. sdlc 0.5.7.
+- The flow skills read the whole review before they merge, and no script merges on the approval status alone.
+  `cross-pc-handoff` has steps for moving a Claude session with its history to another PC
+  (`references/move-session.md`). flow 0.6.10, cross-pc 0.5.13 (scf-oih65).
 - `cross-pc-ssh` tests a peer at its Tailscale address when the alias times out, with the pinned host key still checked.
   cross-pc 0.5.12 (scf-8fyuw, scf-ri718).
 - Four skill lessons: `merge-pr`, `ship-pr` and `bg-status` check git-ignored files before a worktree is removed;
