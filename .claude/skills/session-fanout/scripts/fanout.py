@@ -12,7 +12,7 @@
 
 Plan (JSON, paths absolute, "group" optional; "allow_live": true starts a session beside one that already runs there):
   {"name": "monday", "sessions": [
-    {"name": "gallery", "group": "Photo", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md"}]}
+    {"name": "gallery-pr-12", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md"}]}
 
 Each tab runs "claude -n <name> <prompt>" in its folder. Sessions with the same group share one named, coloured tab
 group, or one Herdr space. The prompt is read from the file when the tab opens, so keep the file until the session has started.
