@@ -8,6 +8,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-move-sessions` moves all open agent sessions from this PC to paired PCs and closes them here. It shows what
+  exists only on this PC, parks busy sessions, copies and resumes each Claude Code session, briefs new ones for other
+  harnesses, and closes an original only after the moved session has answered (scf-ydkp3). The steps for one session in
+  `cross-pc-handoff` now say which folder and file to use, name the lookups on the peer, and compare every copied file
+  (scf-nca4d). cross-pc 0.7.0.
 - `session-watch` has `wait --stopped [names]`: it returns when a session that was working has finished, asks something or
   has closed, and stayed so for 30 seconds. Plain `wait` is unchanged. The skill also says not to describe the pages of a
   dialog that can't be seen, and `session-fanout` says how to move a running tab to another Herdr space (scf-ncp2s).

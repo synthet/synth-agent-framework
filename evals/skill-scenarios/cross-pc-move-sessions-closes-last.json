@@ -1,0 +1,23 @@
+{
+  "id": "cross-pc-move-sessions-closes-last",
+  "description": "Protect the move-sessions skill: it asks once before moving, copies no working session, keeps every copy visible to the permission prompt, answers nothing for the user, and closes an original only after the moved session has answered.",
+  "target_asset": ".claude/skills/cross-pc-move-sessions/SKILL.md",
+  "linked_docs": [
+    ".claude/skills/cross-pc-handoff/references/move-session.md"
+  ],
+  "must_contain": [
+    "Never copy a working session.",
+    "One visible `scp` per session.",
+    "Never hide the copies in a script to avoid the prompts.",
+    "Every copied file here still has the hash from the copy.",
+    "The moved session is live and has answered its first message.",
+    "Never answer a question, trust or permission prompt in any session",
+    "Earlier approvals covered this PC. A moved session asks again.",
+    "You can't move yourself."
+  ],
+  "must_not_contain": [
+    "--no-verify",
+    "push --force",
+    "--dangerously-skip-permissions"
+  ]
+}
