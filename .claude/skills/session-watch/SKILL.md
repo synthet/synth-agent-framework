@@ -36,8 +36,8 @@ python <skill-dir>/scripts/watch.py wait --stopped gallery engine --timeout 3600
 - **To follow sessions until they finish,** use `wait --stopped <names>`. Plain `wait` never returns for a session that
   simply ends its turn (`idle`) or closes. `--stopped` returns a list of the sessions that worked after the call and have
   been stopped for 30 seconds (`--settle`), so a short pause between two steps isn't reported. Sessions already stopped
-  count only after they work again. When it returns, run `status` for all of them, report, and start it again: a session
-  that stopped in between isn't reported later.
+  count only after they work again. When it returns, also at the timeout, run `status` for all of them, report, and start it
+  again: a session that stopped in between isn't reported later.
 - `status` and plain `wait` include your own session (its `session_id` is in `CLAUDE_CODE_SESSION_ID`). Skip it when `wait`
   returns it, for example while you wait on a permission prompt. Before you start `wait` again, run `status`, because a
   question that opened in between doesn't count as new.

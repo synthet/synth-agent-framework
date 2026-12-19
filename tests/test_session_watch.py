@@ -177,6 +177,29 @@ def test_wait_stopped_leaves_out_the_caller(tmp_path, live, clock, monkeypatch):
     assert stopped(tmp_path) == []
 
 
+def test_wait_stopped_does_not_report_a_running_background_command(tmp_path, live, clock):
+    session(tmp_path, 1, "worker", "busy", updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "worker", "shell", updated=2)]
+    assert stopped(tmp_path) == []
+
+
+def test_wait_stopped_follows_a_session_that_starts_during_the_wait(tmp_path, live, clock):
+    session(tmp_path, 2, "old", "idle", updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "new", "idle", updated=1),
+                   lambda: session(tmp_path, 1, "new", "idle", updated=2)]
+    assert stopped(tmp_path) == [("new", "idle")]
+
+
+def test_wait_stopped_waits_out_a_stop_seen_before_the_timeout(tmp_path, live, clock):
+    session(tmp_path, 1, "worker", "busy", updated=1)
+    clock.steps = [lambda: session(tmp_path, 1, "worker", "idle", updated=2)]
+    assert stopped(tmp_path, timeout=10) == [("worker", "idle")] and clock.now == 30
+    session(tmp_path, 1, "worker", "busy", updated=3)
+    clock.steps = [lambda: session(tmp_path, 1, "worker", "idle", updated=4),
+                   lambda: session(tmp_path, 1, "worker", "busy", updated=5)]
+    assert stopped(tmp_path, timeout=10) == []  # it carried on, so the timeout holds
+
+
 def test_wait_stopped_on_the_command_line(tmp_path, live, clock, capsys):
     session(tmp_path, 1, "worker", "busy", updated=1)
     clock.steps = [lambda: session(tmp_path, 1, "worker", "idle", updated=2)]

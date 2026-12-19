@@ -13,7 +13,8 @@
     "No answer means plan only.",
     "Read `permissions.ask`",
     "don't reword or wrap a needed command",
-    "except the commits, push and pull request allowed above",
+    "except what the scope above allows",
+    "Group tabs by project",
     "Never put a\nsecret in a prompt.",
     "Only sessions the user named count as already picked.",
     "post the table to the peers **when you show it to the user**"

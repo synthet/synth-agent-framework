@@ -269,7 +269,8 @@ def wait_stopped(folder: Optional[Path], who: Sequence[str], timeout: float, int
     """Sessions that worked after the call and have now been stopped for "settle" seconds. Empty: the timeout.
 
     A session already stopped at the start counts once it works again. A new status_updated_at shows that too, when
-    the work was shorter than the interval. Without names, the caller's own session is left out.
+    the work was shorter than the interval. Without names, the caller's own session is left out. A stop seen before
+    the timeout is waited out, because the next call would take it for an old one.
     """
     start = rows(folder)
     chosen = set()
@@ -299,7 +300,7 @@ def wait_stopped(folder: Optional[Path], who: Sequence[str], timeout: float, int
                 since[key] = (state, now)
         known = current
         stopped = [current[key] for key, (_, when) in since.items() if now - when >= settle]
-        if stopped or now >= deadline:
+        if stopped or (now >= deadline and not since):
             return stopped
         time.sleep(interval)
 
