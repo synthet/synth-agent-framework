@@ -12,6 +12,8 @@ Load this when a run crosses PCs, runs under Git Bash on Windows, or meets a gen
   it by normalized origin and root commits, as `cross-pc-ssh` does, never by folder name.
 - After a default branch moves, offer to draft the note telling the peers to fast-forward too. Sending it
   is the user's call.
+- Publish tracker changes first and update checkouts last: every merged tracker PR puts the checkouts you just
+  updated behind again. Finish with a fresh fetch and comparison, because other sessions push too.
 - Fetch in parallel; move refs one repository at a time, so the report and undo stay in order.
 
 ## Windows
@@ -29,6 +31,22 @@ A tracker snapshot such as `.agent-flow/tickets.jsonl` that both sides changed i
 timestamp. Use the tracker's own export or import, within the task's scope; otherwise it is a
 `needs-human` item. Build output that appears after a local test run (`*.egg-info/`, `__pycache__/`,
 `target/`) is worth one suggested `.gitignore` line, not a listing every run.
+
+**A checkout that is behind, with only the tracker snapshot changed.** With the owner's go-ahead, and after any
+session that writes to this tracker says it is safe:
+
+1. Before any other tracker command, copy `tickets.jsonl` outside the repository: it can hold tickets the store
+   doesn't know. Back up `flow.db` with SQLite's backup, because a plain file copy can miss `flow.db-wal`.
+2. Save `git show origin/<default>:.agent-flow/tickets.jsonl` to a file and run `agent-flow import <file>`.
+3. Only then run `git checkout -- .agent-flow/tickets.jsonl` and `git merge --ff-only --no-overwrite-ignore origin/<default>`.
+4. Run `agent-flow export`, also when step 3 failed: it puts the local tickets back in the snapshot.
+5. Compare by ticket id: every ticket in the backup and in origin's snapshot must still be there, at the same or a
+   newer version. If one isn't, stop and report the backup path.
+
+When a ticket has the same version and time on both sides, import keeps the local text, even where origin's was
+cleaned of private names. Compare the text too before you publish that tracker.
+
+Why: the store doesn't know origin's new tickets until the import, so an export before it drops them from the snapshot.
 
 **A tracker that origin starts tracking.** agent-flow keeps its store in the git-ignored
 `.agent-flow/flow.db`; `tickets.jsonl` is only its export. When origin begins tracking `.agent-flow/`

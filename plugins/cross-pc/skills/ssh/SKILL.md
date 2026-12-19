@@ -88,6 +88,14 @@ alone, and the guard then accepts exactly the boundary commits recorded when it 
   peer's login has expired (only the owner can log in again there), and codex `workspace-write` has no network,
   so `git fetch` fails. For a repo that is behind, ask the owner for a fresh login or use the coordination
   skill's SSH route.
+- A private repository can fail to fetch on the peer in any ssh session: Git Credential Manager reports "Unable to
+  persist credentials with the 'wincredman' credential store". Don't change the credential setup. A pull from a
+  session on that PC works. Otherwise, with the owner's go-ahead for changes in that peer checkout, send the
+  commits from a PC that has them:
+  1. Here, after a fetch: `git bundle create <file> origin/<default> ^<peer HEAD>`. Copy it outside the peer checkout.
+  2. On the peer: `git bundle verify <file>`, then
+     `git fetch <file> refs/remotes/origin/<default>:refs/remotes/origin/<default>`.
+  3. Compare the peer's `origin/<default>` with the commit GitHub reports before anything moves, then fast-forward.
 
 ## Gates
 

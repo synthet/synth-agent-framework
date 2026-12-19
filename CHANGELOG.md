@@ -15,6 +15,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- Skills: `fast-forward` explains how to update a checkout whose only change is the agent-flow snapshot without losing
+  tickets, and to publish tracker changes before updating checkouts. `cross-pc-ssh` covers private repositories a peer
+  can't fetch over ssh. `session-fanout` explains Herdr's "Add a machine" list. Plugins: git 0.5.8, cross-pc 0.5.14,
+  agent-ops 0.8.4. (scf-nooyb)
 - `session-watch` on a timer writes one line when nothing changed. It also says what to check before waiting again, and
   to look for the timer after a resume (scf-aalni). agent-ops 0.8.3.
 - `flow-tracks` compares a ticket with the copies on paired PCs before it lists the ticket as waiting on the user, so
