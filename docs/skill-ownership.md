@@ -69,7 +69,7 @@ Invariants that hold for every owner:
 | `everypixel-mcp` | MCP server for the Everypixel Labs API | Plugin `everypixel`: server and `everypixel-mcp` (rule 3; follow-up `scf-qx3b0`) | Copies of its skill elsewhere |
 | `lightroom-mcp`, `lightroom-classic-mcp` | MCP servers for Adobe Lightroom (cloud) and Lightroom Classic | A server-only plugin each: the server through `.mcp.json` with `userConfig`, and no skill (spec T-31 and T-33; `scf-ex4iw`, `scf-vmo73`) | Skills about other tools: the tracked `skills/memory` in `lightroom-classic-mcp` documents a different server and is held under rule 6 until `scf-i9h2c` decides its home; framework copies |
 | Private repositories and the owner's private marketplace | Skills and tools that can't be public | Their own skills, listed in the owner's private workspace | Anything referenced from a public repository |
-| Product and template repositories | Their own product | Only project-prefixed skills used inside the repository | Any plugin or marketplace manifest, except a server-only plugin the spec gives an MCP server repository (rows above); seeded copies of library or plugin skills |
+| Product and template repositories | Their own product | Only project-prefixed skills used inside the repository, plus, in a public fork, the skills inherited from its upstream project ([details](#ownership-map)) | Any plugin or marketplace manifest, except a server-only plugin the spec gives an MCP server repository (rows above); seeded copies of library or plugin skills |
 
 ## flow and task
 
@@ -144,6 +144,13 @@ Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) a
 
 Project-owned skills in product repositories stay with those repositories under rule 6.
 `skill_inventory.py` lists them per project.
+
+Two public product forks also carry skills inherited from their upstream projects: `synth-term` (from
+`warpdotdev/warp`), for example under `resources/bundled/`, and `synth-code` (from `zed-industries/zed`),
+for example `crates/agent_skills/builtin/create-skill`. Those skills belong to the upstream project, as in
+rule 1. They arrive through upstream merges, ship only as part of the fork's product, and are never copied
+into the framework library or another plugin. This covers only inherited skills: a skill the fork adds
+itself follows the placement rules, and a seeded copy of a library skill is still a defect to retire.
 
 Some MCP server repositories also carry `plugins/*.plugin.json` files. Those are the server's own
 declarative alias packs (tool and field aliases), not Claude Code plugins, and these rules don't cover them.
