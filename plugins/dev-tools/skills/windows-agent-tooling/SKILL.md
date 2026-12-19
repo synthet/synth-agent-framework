@@ -100,6 +100,12 @@ See [commands-requiring-confirmation.md](../cli-tools-overview/references/comman
   terminals: follow [CLI resolution and host context](references/cli-resolution.md). Inspect
   shell overrides and installation ownership before reinstalling or proposing policy changes.
 - Docker not running: start Docker Desktop before compose commands.
+- **An SSH key is ignored and the server asks for a password:** check `%ProgramData%\ssh\sshd_config` for `Match Group administrators`,
+  which is there by default. For an administrator account, Windows OpenSSH then reads only
+  `%ProgramData%\ssh\administrators_authorized_keys`, so a key that an app or guide added to `~/.ssh/authorized_keys` does
+  nothing. A key there gives administrator access, so add one only when the owner asked for that key on that PC. From an
+  elevated shell, back the file up, then append the public key on its own line. Don't replace the file: that can lose its
+  restricted permissions, which OpenSSH requires, and other keys. Proof is a login with that key, not the file's contents.
 - Garbled output from native tools (`schtasks`, `taskkill`, `netsh`) on a non-English Windows console is the OEM code
   page, such as 866 on a Russian system. Run `chcp.com 65001` in the same shell first, then re-run the command. In
   PowerShell, also set `[Console]::OutputEncoding = [Text.Encoding]::UTF8`, which it uses to decode captured output.
