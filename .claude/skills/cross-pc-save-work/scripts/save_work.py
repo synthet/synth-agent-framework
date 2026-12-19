@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Save unfinished git work as verified bundles and patches. Never changes the source checkout.
+"""Save unfinished git work as verified bundles and patches, and restore it beside existing work.
 
     python save_work.py scan   --repo <checkout> [--fetch] [--json]
     python save_work.py pack   --repo <checkout> --out <dir> [--item ID]... [--exclude PATH]... [--max-mb 25] [--json]
     python save_work.py verify <dir> --repo <checkout> [--json]
+    python save_work.py restore <dir> --repo <checkout> [--item ID]... [--prefix TEXT] [--worktrees DIR] [--apply] [--json]
 
 scan   lists what exists only in this checkout: local branches with commits on no remote, uncommitted changes
        (tracked and untracked, ignored files left out) in the main checkout and each linked worktree, stashes,
@@ -13,9 +14,16 @@ pack   copies the chosen items into <dir>/<repo folder>/: one git bundle per bra
        Secret-looking and oversized files are left out and listed. The checkout's status, index, refs and
        stash list are compared before and after; git only adds loose objects while building a patch.
 verify checks SHA256SUMS, then applies every item in a temporary mirror clone of --repo: bundles with
-       git bundle verify and a fetch, patches with git apply --check on their base commit.
+       git bundle verify and a fetch, patches with git apply --check on their base commit. The manifest's file
+       names, branch names, commit ids and hashes are checked before git uses them.
+restore runs the same checks as verify, then prints the git commands for each item; --apply runs them. A bundle
+       becomes a new branch under its saved name, a patch a new worktree on a new restore/<item> branch in
+       <main checkout>.worktrees (--worktrees picks another folder). --prefix TEXT goes before every new branch
+       name in place of restore/. One existing name or path refuses the whole restore before anything is written.
+       Existing branches, stashes, worktrees, the index and the git config are compared before and after. Tracker
+       lines are listed with the import command, never imported. A failed step stops the run and deletes nothing.
 
-Exit codes: 0 ok, 1 something to report (scan found nothing, pack skipped or refused an item, verify failed),
+Exit codes: 0 ok, 1 something to report (scan found nothing, pack or restore refused an item, verify or a step failed),
 2 usage or git errors. Stdlib only; python 3.9+ and git 2.32+.
 """
 from __future__ import annotations
@@ -396,13 +404,8 @@ def write_sums(out: Path) -> None:
     (out / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
-def restore_hint(item: dict, file: str) -> str:
-    if item["kind"] == "branch":
-        b = item["branch"]
-        return f"git fetch {file} refs/heads/{b}:refs/heads/{b}"
-    if item["kind"] == "tickets":
-        return f"agent-flow import {file}"
-    return f"git switch -c restore/{slug(item['id'].replace(':', '-'))} {item['base']} && git apply --3way --binary {file}"
+def restore_hint(item: dict) -> str:
+    return f'save_work.py restore <set> --repo <checkout> --item "{item["id"]}"'
 
 
 def pack(repo: Path, out: Path, wanted: list[str], globs: list[str], max_mb: float) -> dict:
@@ -483,7 +486,7 @@ def pack(repo: Path, out: Path, wanted: list[str], globs: list[str], max_mb: flo
                 f.unlink()
                 refused.append({"id": item["id"], "reason": "file over the size limit"})
                 continue
-            rec.update(file=f.name, bytes=f.stat().st_size, sha256=sha256(f), restore=restore_hint(item, f.name))
+            rec.update(file=f.name, bytes=f.stat().st_size, sha256=sha256(f), restore=restore_hint(item))
             packed.append(rec)
             if item["kind"] == "branch":  # only a bundle that was kept can carry a later patch's base
                 packed_tips.append(item["tip"])
@@ -532,10 +535,45 @@ def check_sums(out: Path) -> list[str]:
     return errors
 
 
+def manifest_files(out: Path) -> list[Path]:
+    return sorted(out.glob("*/manifest.json")) or sorted(out.glob("manifest.json"))
+
+
+def same_repo(manifest: dict, info: dict) -> bool:
+    theirs = manifest.get("repo", {})
+    return (theirs.get("origin") or theirs.get("name")) == (info["origin"] or info["name"])
+
+
+def item_problem(item: dict, folder: Path) -> str:
+    """Why a manifest row can't be used. The set may come from another PC, so its values are checked before git sees them."""
+    kind, name = item.get("kind"), str(item.get("file"))
+    if kind not in ("branch", "uncommitted", "stash", "tickets"):
+        return "unknown kind of item"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+        return "its file is not a plain file name"
+    f = folder / name
+    if f.is_symlink() or not f.is_file():
+        return f"{name} is missing from the set"
+    if sha256(f) != item.get("sha256"):
+        return f"{name}: hash differs from the manifest"
+    if kind == "tickets":
+        return ""
+    commit = str(item.get("tip" if kind == "branch" else "base"))
+    if not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", commit):
+        return f"its {'tip' if kind == 'branch' else 'base'} is not a commit id"
+    if kind == "branch":
+        ref = f"refs/heads/{item.get('branch')}"
+        if git_rc(folder, "check-ref-format", ref)[0] != 0:
+            return "its branch is not a valid branch name"
+        if f"{commit} {ref}" not in bundle_header(f)[1]:
+            return f"{name} does not hold {ref} at {commit[:12]}"
+    return ""
+
+
 def verify(out: Path, repo: Path) -> dict:
     out = out.resolve()
     results = [{"id": "SHA256SUMS", "ok": not (e := check_sums(out)), "detail": "; ".join(e)}]
-    manifests = sorted(out.glob("*/manifest.json")) or sorted(out.glob("manifest.json"))
+    manifests = manifest_files(out)
     info = repo_info(repo)
     top = info["top"]
     skipped = 0
@@ -546,22 +584,33 @@ def verify(out: Path, repo: Path) -> dict:
                        capture_output=True, timeout=600, check=True)
         for mf in manifests:
             m = json.loads(mf.read_text(encoding="utf-8"))
-            theirs = m.get("repo", {})
-            if (theirs.get("origin") or theirs.get("name")) != (info["origin"] or info["name"]):
+            if not same_repo(m, info):
                 skipped += 1
                 results.append({"id": mf.parent.name, "ok": True, "skipped": True,
                                  "detail": "another repository; verify it with its own --repo"})
                 continue
-            items = sorted(m.get("items", []), key=lambda i: i["kind"] != "branch")
-            for item in items:
+            rows = m.get("items", [])
+            if m.get("schema") != SCHEMA or m.get("schema_version") != 1 or not all(
+                    isinstance(i, dict) and isinstance(i.get("id"), str) for i in rows):
+                results.append({"id": mf.parent.name, "ok": False, "detail": "not a manifest this version can read"})
+                continue
+            fetched: dict[str, str] = {}  # branch item -> its ref in the mirror
+            for item in sorted(rows, key=lambda i: i.get("kind") != "branch"):
+                res = {"id": f"{mf.parent.name}/{item['id']}", "item": item["id"], "ok": True, "detail": ""}
+                results.append(res)
+                problem = item_problem(item, mf.parent)
+                if problem:
+                    res.update(ok=False, detail=problem)
+                    continue
                 f = mf.parent / item["file"]
-                res = {"id": f"{mf.parent.name}/{item['id']}", "ok": True, "detail": ""}
                 if item["kind"] == "branch":
                     code, msg = git_rc(mirror, "bundle", "verify", str(f))
                     if code == 0:
                         code, msg = git_rc(mirror, "fetch", "--quiet", str(f),
                                            f"refs/heads/{item['branch']}:refs/saved/{slug(item['branch'])}")
                     res.update(ok=code == 0, detail="" if code == 0 else msg.strip()[-300:])
+                    if code == 0:
+                        fetched[item["id"]] = f"refs/saved/{slug(item['branch'])}"
                 elif item["kind"] == "tickets":
                     try:
                         for line in f.read_text(encoding="utf-8").splitlines():
@@ -577,13 +626,192 @@ def verify(out: Path, repo: Path) -> dict:
                     else:
                         code, msg = git_rc(mirror, "apply", "--cached", "--check", "--binary", str(f), env=env)
                         res.update(ok=code == 0, detail="" if code == 0 else msg.strip()[-300:])
-                results.append(res)
+                        if git_rc(top, "cat-file", "-e", item["base"] + "^{commit}")[0] != 0:
+                            res["needs"] = [i for i, ref in fetched.items()  # bundles that bring the missing base
+                                            if git_rc(mirror, "merge-base", "--is-ancestor", item["base"], ref)[0] == 0]
     finally:
         rmtree(tmp)
     if len(manifests) == skipped:
         results.append({"id": info["name"], "ok": False,
                         "detail": "no manifest here belongs to this repository, so nothing was verified"})
     return {"schema": SCHEMA, "dir": str(out), "ok": all(r["ok"] for r in results), "results": results}
+
+
+# ---- restore -----------------------------------------------------------------------------------------------------
+
+def plain(value) -> str:
+    """Text from a set, safe to print: control characters could drive the terminal."""
+    return "".join(c if c.isprintable() else "?" for c in str(value))
+
+
+def branch_clash(top: Path, name: str, planned: list[str] | None = None) -> str:
+    """Why a branch can't be created under this name. Names that differ only in case clash too: on Windows and macOS
+    git can create one over the other once refs are packed."""
+    if name.startswith("-") or git_rc(top, "check-ref-format", f"refs/heads/{name}")[0] != 0:
+        return f"{name} is not a valid branch name"
+    taken = git(top, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads").splitlines() + (planned or [])
+    taken += [w["branch"] for w in worktrees(top) if w.get("branch")]  # also a branch with no commit yet
+    low = name.casefold()
+    for other in taken:
+        t = other.casefold()
+        if t == low:
+            return f"branch {other} already exists; --prefix restores beside it"
+        if t.startswith(low + "/") or low.startswith(t + "/"):
+            return f"branch {other} leaves no room for {name}; --prefix restores beside it"
+    return ""
+
+
+def path_clash(top: Path, path: Path, out: Path, planned: list[str] | None = None) -> str:
+    """Why a worktree can't be added at this path."""
+    def norm(p) -> str:
+        return os.path.normcase(str(Path(p).resolve()))
+    if os.path.lexists(path) or norm(path) in [norm(p) for p in planned or []]:
+        return f"{path.as_posix()} already exists; pick another --worktrees folder or --prefix"
+    known = [line[9:] for line in git(top, "worktree", "list", "--porcelain").splitlines() if line.startswith("worktree ")]
+    if norm(path) in [norm(k) for k in known]:
+        return f"{path.as_posix()} is still registered as a worktree; pick another --worktrees folder or --prefix"
+    above = [norm(p) for p in path.parents]
+    for root in (*known, out):
+        if norm(root) in above:
+            return f"{path.as_posix()} is inside {Path(root).as_posix()}; pick a --worktrees folder outside it"
+    return ""
+
+
+def protected(top: Path) -> dict[str, str]:
+    """Everything restore must leave as it was, one entry per thing so that a change can be named."""
+    now = state(top)
+    config = Path(git(top, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()) / "config"
+    out = {"the stash list": now["stash"], "the index": now["index"], "the git config": sha256(config)}
+    out.update({f"files in {path}": status for path, status in now["trees"].items()})
+    out.update({f"HEAD of {w['path']}": f"{w.get('branch', '')} {w['head']}" for w in worktrees(top)})
+    names = git(top, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags").splitlines()
+    # Resolved one by one: for-each-ref can list a packed ref that a ref differing only in case now hides.
+    shas = git(top, "cat-file", "--batch-check=%(objectname)", data="\n".join([*names, ""]).encode()).splitlines()
+    out.update(zip(names, shas))
+    return out
+
+
+def restore_plan(out: Path, repo: Path, wanted: list[str], prefix: str, parent: Path | None) -> dict:
+    """Checks the set, then every name and path, and lists the git commands restore_apply runs. Writes nothing."""
+    checked = verify(out, repo)
+    info = repo_info(repo)
+    top, out = info["top"], Path(checked["dir"])
+    plan = {"schema": SCHEMA, "set": out.as_posix(), "repo": top.as_posix(), "applied": False, "ok": checked["ok"],
+            "verify": checked["results"], "steps": [], "refused": []}
+    if not checked["ok"]:
+        return plan
+    found = [(mf.parent, m.get("items", [])) for mf in manifest_files(out)
+             if same_repo(m := json.loads(mf.read_text(encoding="utf-8")), info)]
+    folder, rows = found[0]
+    ids = [i["id"] for i in rows]
+    if len(found) > 1 or len(set(ids)) < len(ids):
+        raise GitError("this set holds an item of this repository twice, so it can't be restored as one")
+    chosen = [i["id"] for i in rows if not wanted or i["id"] in wanted]
+    needs = {r["item"]: r["needs"] for r in checked["results"] if "needs" in r}
+    plan["refused"] = [{"id": w, "reason": f"no such item in this set; it holds {', '.join(ids)}"}
+                       for w in sorted(set(wanted) - set(ids))]
+    main_tree = next((w["path"] for w in worktrees(top) if w["main"]), top)
+    parent = (parent or main_tree.parent / f"{main_tree.name}.worktrees").resolve()
+    names: list[str] = []
+    paths: list[str] = []
+    order = {"branch": 0, "tickets": 2}  # branches first: a patch's base can be in a bundle
+    for item in sorted((i for i in rows if i["id"] in chosen), key=lambda i: order.get(i["kind"], 1)):
+        f = folder / item["file"]
+        step = {"id": item["id"], "kind": item["kind"], "file": f.as_posix(), "sha256": item["sha256"], "commands": []}
+        if item["kind"] == "tickets":
+            recs = [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines() if line.strip()]
+            step["tickets"] = [{k: plain(r.get(k, "")) for k in ("id", "status", "title")} for r in recs
+                               if isinstance(r, dict)]
+            plan["steps"].append(step)
+            continue
+        if item["kind"] == "branch":
+            step.update(branch=prefix + item["branch"], commit=item["tip"])
+            problem = branch_clash(top, step["branch"], names)
+            # Fetched without a destination, then created: "fetch src:dst" would fast-forward an existing branch.
+            step["commands"] = [
+                {"cwd": top.as_posix(), "args": ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+                                                 "--no-auto-maintenance", f.as_posix(), f"refs/heads/{item['branch']}"]},
+                {"cwd": top.as_posix(), "args": ["update-ref", "-m", "save-work: restored", f"refs/heads/{step['branch']}",
+                                                 item["tip"], "0" * len(item["tip"])]}]
+        else:
+            name = (prefix or "restore/") + f.name.removesuffix(".patch")
+            path = parent / slug(name)
+            step.update(branch=name, commit=item["base"], path=path.as_posix(),
+                        left_out=[f"{plain(s.get('path'))} ({plain(s.get('reason'))})" for s in item.get("skipped") or []])
+            problem = branch_clash(top, name, names) or path_clash(top, path, out, paths)
+            if item["id"] in needs and not set(needs[item["id"]]) & set(chosen):
+                problem = f"its base {item['base'][:12]} is not in this checkout" + (
+                    f"; add --item {needs[item['id']][0]}" if needs[item["id"]] else "")
+            paths.append(step["path"])
+            step["commands"] = [
+                {"cwd": top.as_posix(), "args": ["worktree", "add", "--quiet", "--no-track", "-b", name, step["path"],
+                                                 item["base"]]},
+                {"cwd": step["path"], "args": ["apply", "--binary", "--whitespace=nowarn", f.as_posix()]}]
+        names.append(step["branch"])
+        if problem:
+            plan["refused"].append({"id": item["id"], "reason": problem})
+        else:
+            plan["steps"].append(step)
+    plan["ok"] = not plan["refused"]
+    return plan
+
+
+def worktree_problem(wt: Path, base: str, patch: Path, index: Path) -> str:
+    """Compares a restored worktree with base plus patch, built in a temporary index."""
+    env = {"GIT_INDEX_FILE": str(index)}
+    git(wt, "read-tree", base, env=env)
+    git(wt, "apply", "--cached", "--binary", "--whitespace=nowarn", str(patch), env=env)
+    git_rc(wt, "update-index", "-q", "--refresh", env=env)
+    differ = git(wt, "diff-files", "--name-only", "-z", env=env) + git(wt, "ls-files", "-z", "--others",
+                                                                       "--exclude-standard", env=env)
+    names = sorted({n for n in differ.split("\0") if n})
+    return "the restored files differ from the saved ones: " + ", ".join(names[:10]) if names else ""
+
+
+def restore_apply(plan: dict) -> dict:
+    """Runs a clean plan. Stops at the first failed step and deletes nothing."""
+    top, out = Path(plan["repo"]), Path(plan["set"])
+    before = protected(top)
+    failed = False
+    with tempfile.TemporaryDirectory(prefix="save-work-") as t:
+        for n, step in enumerate(s for s in plan["steps"] if s["commands"]):
+            if failed:
+                step["result"] = "not run"
+                continue
+            ran = 0
+            started = False
+            try:
+                # Again, right before the write: another session or the folder sync may have been faster.
+                problem = branch_clash(top, step["branch"]) or (
+                    path_clash(top, Path(step["path"]), out) if "path" in step else "") or (
+                    "" if sha256(Path(step["file"])) == step["sha256"] else "the saved file changed after it was checked")
+                started = not problem
+                for c in step["commands"] if started else []:
+                    r = _run(c["cwd"], c["args"], timeout=600)
+                    if r.returncode != 0:
+                        raise GitError(f"git {c['args'][0]}: {r.stderr.decode('utf-8', 'replace').strip()}")
+                    ran += 1
+                if started and "path" in step:
+                    problem = worktree_problem(Path(step["path"]), step["commit"], Path(step["file"]), Path(t) / f"index-{n}")
+                elif started and git(top, "rev-parse", f"refs/heads/{step['branch']}").strip() != step["commit"]:
+                    problem = "the new branch is not at the saved commit"
+            except (GitError, subprocess.SubprocessError, OSError) as exc:
+                problem = str(exc)
+            failed = bool(problem)
+            step.update(result="FAILED" if failed else "done", detail=problem, created=[])
+            if started and (ran == len(step["commands"]) or "path" in step):
+                if git_rc(top, "rev-parse", "-q", "--verify", f"refs/heads/{step['branch']}")[0] == 0:
+                    step["created"].append(f"branch {step['branch']}")
+                if "path" in step and os.path.lexists(step["path"]):
+                    step["created"].append(f"worktree {step['path']}")
+    plan.update(applied=True, changed=[], not_compared="")
+    try:
+        after = protected(top)
+        plan["changed"] = [k for k in before if after.get(k) != before[k]]
+    except (GitError, subprocess.SubprocessError, OSError) as exc:  # the report of what was created still has to print
+        plan["not_compared"] = str(exc)
+    plan["ok"] = not (failed or plan["changed"] or plan["not_compared"])
+    return plan
 
 
 # ---- CLI ---------------------------------------------------------------------------------------------------------
@@ -605,12 +833,46 @@ def render_scan(r: dict) -> str:
     return "\n".join(lines)
 
 
+def render_restore(r: dict) -> str:
+    def shown(c: dict) -> str:
+        return "git " + " ".join(f'"{a}"' if re.search(r"\s", a) else a for a in ["-C", c["cwd"], *c["args"]])
+    lines = [f"restore  {Path(r['set']).name} -> {r['repo']}"]
+    for x in r["verify"]:
+        word = "skip" if x.get("skipped") else "ok" if x["ok"] else "FAIL"
+        lines.append(f"{word:<8} {plain(x['id'])}  {plain(x['detail'])}".rstrip())
+    for s in r["steps"]:
+        if s["kind"] == "tickets":
+            lines.append(f"{plain(s['id']):<16} tracker lines, not imported: {len(s['tickets'])}")
+            lines += [f"    {t['id']}  {t['status']}  {t['title']}".rstrip() for t in s["tickets"]]
+            lines.append("    agent-flow import " + (f'"{s["file"]}"' if re.search(r"\s", s["file"]) else s["file"]))
+            continue
+        what = f"new worktree {s['path']} on new branch {s['branch']}, base" if "path" in s else f"new branch {s['branch']} at"
+        lines.append(f"{plain(s['id']):<16} {what} {s['commit'][:12]}")
+        lines += [f"    {shown(c)}" for c in s["commands"]]
+        lines += [f"    left out when saved: {x}" for x in s.get("left_out", [])]
+        if "result" in s:
+            lines.append(f"    {s['result']}  {plain(s.get('detail', ''))}".rstrip())
+        if s.get("result") == "FAILED" and s["created"]:
+            lines.append(f"    created and kept: {', '.join(s['created'])}")
+    lines += [f"refused  {plain(x['id'])}  {plain(x['reason'])}" for x in r["refused"]]
+    if r["applied"] and r["not_compared"]:
+        lines.append(f"existing work unchanged: not checked ({r['not_compared']})")
+    elif r["applied"]:
+        lines.append(f"existing work unchanged: {not r['changed']}" + (
+            f" (changed here or by another session: {', '.join(r['changed'])})" if r["changed"] else ""))
+    elif r["ok"]:
+        lines.append("dry run: nothing changed. Add --apply to run these steps.")
+    else:
+        lines.append("nothing changed: " + ("fix the refused items first" if r["refused"] else "the set did not pass verify"))
+    return "\n".join(lines)
+
+
 def main(argv=None) -> int:
     for s in (sys.stdout, sys.stderr):
         reconfigure = getattr(s, "reconfigure", None)
         if reconfigure:
             reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser(description="Save unfinished git work as verified bundles and patches.")
+    ap = argparse.ArgumentParser(description="Save unfinished git work as verified bundles and patches, and restore it.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("scan")
     a.add_argument("--repo", default=".")
@@ -627,6 +889,14 @@ def main(argv=None) -> int:
     c.add_argument("dir")
     c.add_argument("--repo", default=".")
     c.add_argument("--json", action="store_true")
+    d = sub.add_parser("restore")
+    d.add_argument("dir")
+    d.add_argument("--repo", default=".")
+    d.add_argument("--item", action="append", default=[])
+    d.add_argument("--prefix", default="")
+    d.add_argument("--worktrees")
+    d.add_argument("--apply", action="store_true")
+    d.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "scan":
@@ -646,6 +916,13 @@ def main(argv=None) -> int:
                     print(f"refused  {i['id']:<40} {i['reason']}")
                 print(f"source unchanged: {m['source_unchanged']}")
             return 0 if m["items"] and not m["refused"] else 1
+        if args.cmd == "restore":
+            r = restore_plan(Path(args.dir), Path(args.repo), args.item, args.prefix,
+                             Path(args.worktrees) if args.worktrees else None)
+            if args.apply and r["ok"]:
+                r = restore_apply(r)
+            print(json.dumps(r, indent=1) if args.json else render_restore(r))
+            return 0 if r["ok"] else 1
         r = verify(Path(args.dir), Path(args.repo))
         if args.json:
             print(json.dumps(r, indent=1))
