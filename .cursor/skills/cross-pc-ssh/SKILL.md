@@ -59,11 +59,12 @@ alone, and the guard then accepts exactly the boundary commits recorded when it 
    user updates `HostName` in `~/.ssh/config`. When the helper can't connect, its error names the address the
    alias resolves to (`ssh -G <alias>`), so compare that with the peer's current address.
    When both PCs run Tailscale, test that route too. It works away from the home network, and its address doesn't change
-   with DHCP: `ssh -n -o BatchMode=yes -o HostName=$(tailscale ip -4 <machine>) -o HostKeyAlias=<that name> <alias> hostname`.
+   with DHCP: `ssh -n -o BatchMode=yes -o HostName=$(tailscale ip -4 <machine>) -o HostKeyAlias=<known_hosts name> <alias> hostname`,
+   where `<known_hosts name>` is the name found above, not the Tailscale name.
    This keeps the alias's user and key, and `HostKeyAlias` checks the pinned host key; without it, ssh can refuse the
    new address. Never accept a new key to get past that. If `tailscale` isn't on PATH on Windows, use
    `"/c/Program Files/Tailscale/tailscale.exe"`. If the test works, the user can set `HostName` to the Tailscale name and
-   `HostKeyAlias` to that name.
+   `HostKeyAlias` to `<known_hosts name>`.
 2. `locate`. If it finds no checkout, the repository isn't cloned there (or lives outside the roots); say so
    rather than searching the peer's disks.
 

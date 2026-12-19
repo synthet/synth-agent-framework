@@ -25,7 +25,7 @@ All notable changes to this framework are documented here. The format follows
   `agent_setup.py` no longer writes "commands were not detected", and `detect_commands.py` recognises a single .NET
   solution. sdlc 0.5.7.
 - `cross-pc-ssh` tests a peer at its Tailscale address when the alias times out, with the pinned host key still checked.
-  cross-pc 0.5.11 (scf-8fyuw).
+  cross-pc 0.5.12 (scf-8fyuw, scf-ri718).
 - Four skill lessons: `merge-pr`, `ship-pr` and `bg-status` check git-ignored files before a worktree is removed;
   `skill-authoring` and `lesson-to-skill` run the eval fixtures and tests, and `skill-authoring` covers a plugin version
   conflict between two PRs; `cross-pc-message` reads the thread before a reply. git 0.5.7, agent-ops 0.8.2, sdlc 0.5.8
