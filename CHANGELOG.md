@@ -8,6 +8,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-watch` has `wait --stopped [names]`: it returns when a session that was working has finished, asks something or
+  has closed, and stayed so for 30 seconds. Plain `wait` is unchanged. The skill also says not to describe the pages of a
+  dialog that can't be seen, and `session-fanout` says how to move a running tab to another Herdr space (scf-ncp2s).
+  agent-ops 0.8.7.
 - `flow-review-sessions` reviews each old agent session on this PC once, decides with evidence whether it was finished,
   and keeps its open items in a local index. A hash of the conversation prevents a second review until the session
   changes. It files only what the user picks. It shares `flow-resume`'s reader, whose output is unchanged (scf-p27e4).
