@@ -15,6 +15,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `skill-authoring` changes a skill's frontmatter first, as one whole-block edit, and checks what was saved after a refused
+  edit (scf-spf39). sdlc 0.5.9.
 - `session-watch` on a timer writes one line when nothing changed. It also says what to check before waiting again, and
   to look for the timer after a resume (scf-aalni). agent-ops 0.8.3.
 - `flow-tracks` compares a ticket with the copies on paired PCs before it lists the ticket as waiting on the user, so
