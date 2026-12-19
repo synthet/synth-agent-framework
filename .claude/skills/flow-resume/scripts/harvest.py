@@ -82,6 +82,10 @@ NOISE_BLOCKS = re.compile(
     r"ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|CONTEXT_SUMMARY|SYSTEM_MESSAGE)\b[^>]*>[\s\S]*?</\1>",
     re.I,
 )
+# What the user typed after a slash command. This skill's digest leaves it out; flow-review-sessions turns it on.
+KEEP_COMMAND_ARGS = False
+COMMAND_MESSAGE = re.compile(r"<command-message>[\s\S]*?</command-message>")
+COMMAND_ARGS = re.compile(r"</command-name>\s*<command-args>\s*([\s\S]*?)\s*</command-args>")
 USER_WRAPPED = re.compile(r"<(USER_REQUEST|user_query)>([\s\S]*?)</\1>")
 
 
@@ -89,6 +93,8 @@ def clean(s: str) -> str:
     wrapped = USER_WRAPPED.findall(s or "")
     if wrapped:
         return "\n\n".join(inner.strip() for _, inner in wrapped)
+    if KEEP_COMMAND_ARGS:
+        s = COMMAND_ARGS.sub(r"</command-name> \1", COMMAND_MESSAGE.sub("", s or ""))
     s = NOISE_BLOCKS.sub(" ", s or "")
     s = re.sub(r"<command-name>\s*(\S+)\s*</command-name>", r"\1", s)
     return s.strip()
@@ -277,6 +283,7 @@ def claude_files(since: datetime, include_sub: bool) -> list[Path]:
 
 def parse_claude(path: Path) -> Session | None:
     s = Session(tool="claude-code", sid=path.stem, path=str(path))
+    person = False                       # a person typed in it, also when a script resumed it later
     tasks: dict[str, dict] = {}          # id -> {subject, status}
     pending_create: dict[str, str] = {}  # tool_use_id -> subject
     for o in read_jsonl(path):
@@ -293,7 +300,9 @@ def parse_claude(path: Path) -> Session | None:
             continue
         s.project = s.project or o.get("cwd")
         s.sid = o.get("sessionId", s.sid)
-        s.scripted = str(o.get("entrypoint", "")).startswith("sdk")
+        if o.get("entrypoint"):
+            person = person or not str(o["entrypoint"]).startswith("sdk")
+            s.scripted = not person
         ts = parse_time(o.get("timestamp"))
         msg = o.get("message") or {}
         content = msg.get("content")
@@ -1216,7 +1225,7 @@ def extract(s: Session) -> list[dict]:
     c: list[dict] = []
 
     def add(kind, text, who, weight, ctx=""):
-        t = one_line(re.sub(r"[*_`]{1,3}", "", text), SNIP)
+        t = one_line(re.sub(r"[*_`]{1,3}", "", redact(text)), SNIP)  # a token without its "_" is no longer recognised
         if len(t) >= 6:
             c.append({"kind": kind, "text": t, "by": who, "weight": weight, "context": one_line(ctx, 200)})
 
@@ -1492,7 +1501,7 @@ def session_record(s: Session, cands: list[dict], turns: int) -> dict:
 
 def protected_dirs() -> list[Path]:
     """Agent configuration and session stores, where no report may be written."""
-    protected = [home / directory for home in homes() for directory in (".claude", ".codex", ".cursor", ".gemini", "AppData/Roaming/Cursor/User", ".config/Cursor/User", "Library/Application Support/Cursor/User")]
+    protected = [home / directory for home in homes() for directory in (".claude", ".codex", ".cursor", ".gemini", ".grok", "AppData/Roaming/Cursor/User", ".config/Cursor/User", "Library/Application Support/Cursor/User")]
     protected += [Path(os.environ[key]).expanduser() for key in ("CODEX_HOME", "CLAUDE_CONFIG_DIR") if os.environ.get(key)]
     return protected
 

@@ -39,7 +39,12 @@ VERDICTS = ("completed", "unfinished", "superseded", "abandoned", "unclear")
 STATUSES = ("open", "done", "dismissed", "filed")
 # What a harness writes into the user's turns: background-task notices, output of "!" commands, hook text.
 EVENT = re.compile(r"<(task-notification|bash-stdout|bash-stderr|hook_prompt|codex_internal_context)\b[^>]*>.*?</\1>", re.S)
-RELOAD = re.compile(r"^/reload-(skills|plugins)\s*$")
+# Commands the harness answers itself. An unknown one only costs a second review. The second group takes arguments.
+COMMAND = re.compile(
+    r"/(?:(?:agents|bashes|clear|context|copy|cost|doctor|exit|help|hooks|ide|keybindings|login|logout|memory|mobile|quit|"
+    r"reload-plugins|reload-skills|rewind|settings|skills|stats|status|statusline|tasks|terminal-setup|upgrade|usage|vim)[ \t]*"
+    r"|(?:add-dir|color|compact|config|effort|export|fast|mcp|model|output-style|permissions|plugin|remote-control|rename|"
+    r"resume|sandbox|theme)(?:[ \t][^\n]*)?)(?:\n|$)")
 SCHEMA = """
 create table if not exists sessions (
     tool text not null, id text not null, hash text not null, project text, title text, path text, resume text,
@@ -51,6 +56,9 @@ create table if not exists items (
     raised_by text not null, evidence text not null, status text not null default 'open', ref text,
     changed text not null, foreign key (tool, id) references sessions (tool, id));
 """
+
+
+OLDEST = datetime.min.replace(tzinfo=timezone.utc)
 
 
 class Refused(ValueError):
@@ -83,11 +91,32 @@ def spoken(s: harvest.Session) -> harvest.Session:
     for t in s.turns:
         if t.role == "user":
             text = EVENT.sub("", t.text).strip()
-            if not text or harvest.LOCAL_COMMAND.match(text) or RELOAD.match(text):
+            text = COMMAND.sub("", text, count=1).strip() if COMMAND.match(text) else text
+            if not text:
                 continue
             t = replace(t, text=text)
         turns.append(t)
     return replace(s, turns=turns)
+
+
+def joined(s: harvest.Session, other: harvest.Session) -> harvest.Session:
+    """One session from two of its files: turns of the older file, then those only the newer one has."""
+    old, new = sorted((s, other), key=lambda x: x.updated or OLDEST)
+    seen = {(t.role, t.text, t.ts) for t in old.turns}
+    turns = old.turns + [t for t in new.turns if (t.role, t.text, t.ts) not in seen]
+    if all(t.ts for t in turns):
+        turns.sort(key=lambda t: t.ts)
+    return replace(new, turns=turns, todos=new.todos or old.todos, plan_docs=new.plan_docs or old.plan_docs,
+                   files=list(dict.fromkeys(old.files + new.files)), scripted=old.scripted and new.scripted,
+                   started=min(filter(None, (old.started, new.started)), default=None))
+
+
+def redacted(s: harvest.Session) -> harvest.Session:
+    """Secrets go before any text is cut or reshaped, because a changed token is no longer recognised."""
+    clean = harvest.redact
+    return replace(s, title=clean(s.title or ""), turns=[replace(t, text=clean(t.text)) for t in s.turns],
+                   todos=[(clean(text), status) for text, status in s.todos],
+                   plan_docs=[(name, clean(text)) for name, text in s.plan_docs])
 
 
 def fingerprint(s: harvest.Session) -> str:
@@ -97,19 +126,20 @@ def fingerprint(s: harvest.Session) -> str:
     return hashlib.sha256(json.dumps(content, ensure_ascii=False).encode("utf-8", "surrogatepass")).hexdigest()
 
 
-def sealed(sessions: list[harvest.Session], since: datetime) -> list[dict]:
-    """Conversations that exist on disk but that the reader can't open."""
+def sealed(sessions: list[harvest.Session], since: datetime, sources: set[str]) -> list[dict]:
+    """Conversations that exist on disk but that the reader can't open. Their project is usually unknown."""
     known = {s.sid for s in sessions if s.turns}
     found = []
     for home in harvest.homes():
         stores = [("antigravity", p, p.stem) for p in home.glob(".gemini/antigravity*/conversations/*") if p.suffix in (".pb", ".db")]
         stores += [("cursor-agent", p, p.parent.name) for p in home.glob(".cursor/chats/*/*/store.db")]
-        found += [{"tool": tool, "id": sid} for tool, path, sid in stores if sid not in known and harvest.mtime(path) >= since]
+        found += [{"tool": tool, "id": sid} for tool, path, sid in stores if tool in sources and sid not in known and harvest.mtime(path) >= since]
     listed = {row["id"] for row in found}
     return found + [{"tool": s.tool, "id": s.sid} for s in sessions if not s.turns and s.sid not in listed]
 
 
 def digest(s: harvest.Session, code: str, later: list[harvest.Session], earlier: list[sqlite3.Row]) -> dict:
+    s = redacted(s)
     record = harvest.session_record(s, harvest.extract(s), 8)
     for key in ("last_user", "last_assistant_tail"):  # requests and ending hold both in full
         del record[key]
@@ -142,39 +172,43 @@ def pending(args: argparse.Namespace, db: sqlite3.Connection) -> dict:
         raise Refused(f"--out must be a new or empty folder: {out}")
     current = datetime.now(timezone.utc)
     since = current - timedelta(days=args.days)
-    sessions, counts, errors = harvest.load_sessions(since, {x.strip() for x in args.sources.split(",")}, args.project)
-    unreadable = [] if args.project else sealed(sessions, since)
+    sources = {x.strip() for x in args.sources.split(",")}
+    if unknown := sources - set(SOURCES.split(",")):
+        raise Refused(f"unknown source {', '.join(sorted(unknown))}; known: {SOURCES}")
+    sessions, counts, errors = harvest.load_sessions(since, sources)
+    unreadable = sealed(sessions, since, sources)
+    sessions = [s for s in sessions if harvest.under(s.project, args.project)]
     skipped = {"reviewed": 0, "copies": 0, "active": 0, "scripted": 0, "empty": 0, "unreadable": len(unreadable), "over_limit": 0}
 
-    # One session can be stored in two files; the fuller one counts.
+    # One session can be stored in several files.
     best: dict[tuple[str, str], harvest.Session] = {}
     for s in (spoken(x) for x in sessions if x.turns):
         key = (s.tool, s.sid)
-        if key not in best or len(s.turns) > len(best[key].turns):
-            best[key] = s
-    oldest = datetime.min.replace(tzinfo=timezone.utc)
-    ordered = sorted(best.values(), key=lambda s: s.updated or oldest)
+        best[key] = joined(best[key], s) if key in best else s
+    ordered = sorted(best.values(), key=lambda s: s.updated or OLDEST)
 
-    known = {(r["tool"], r["id"]): r["hash"] for r in db.execute("select tool, id, hash from sessions")}
-    owner = {code: sid for (_, sid), code in known.items()}
+    stored = db.execute("select tool, id, hash, project from sessions").fetchall()
+    known = {(r["tool"], r["id"]): r["hash"] for r in stored}
+    owner = {(r["hash"], r["project"]): r["id"] for r in stored}  # the same words in another project are other work
     chosen, copies = [], []
     for s in ordered:
         code = fingerprint(s)
+        same = (code, harvest.redact(s.project) if s.project else None)
         if s.scripted:
             skipped["scripted"] += 1
         elif not s.turns:
             skipped["empty"] += 1  # only commands or harness events
         elif known.get((s.tool, s.sid)) == code:
             skipped["reviewed"] += 1
-        elif code in owner:
+        elif same in owner:
             skipped["copies"] += 1
-            copies.append({"tool": s.tool, "id": s.sid, "same_as": owner[code]})
+            copies.append({"tool": s.tool, "id": s.sid, "same_as": owner[same]})
         elif s.updated and s.updated > current - timedelta(hours=args.idle_hours):
             skipped["active"] += 1
         elif len(chosen) >= args.limit:
             skipped["over_limit"] += 1
         else:
-            owner[code] = s.sid
+            owner[same] = s.sid
             chosen.append((s, code))
 
     chosen.sort(key=lambda pair: harvest.project_key(pair[0].project))  # a reviewer sees one project's sessions together
@@ -183,13 +217,13 @@ def pending(args: argparse.Namespace, db: sqlite3.Connection) -> dict:
     for start in range(0, len(chosen), args.batch):
         rows, git = [], {}
         for s, code in chosen[start:start + args.batch]:
-            later = [x for x in ordered if x is not s and x.project == s.project and (x.updated or oldest) > (s.updated or oldest)]
+            later = [x for x in ordered if s.project and x.project == s.project and (x.updated or OLDEST) > (s.updated or OLDEST)]
             earlier = db.execute("select * from items where tool = ? and id = ? order by item", (s.tool, s.sid)).fetchall()
             row = digest(s, code, later, earlier)
             row["project"] = s.project
             rows.append(row)
             manifest.append({key: row[key] for key in ("tool", "id", "hash", "project", "title", "path", "started", "updated")}
-                            | {"resume": row["resume_cmd"]})
+                            | {"resume": row["resume_cmd"], "replaces": known.get((s.tool, s.sid))})
             if s.project and s.project not in git:
                 git[s.project] = harvest.git_context(s.project, since)
         path = out / f"batch-{start // args.batch + 1:02d}.json"
@@ -222,7 +256,7 @@ def filled(value: object) -> bool:
 def check(row: dict, run: dict[tuple, dict], before: dict[int, str]) -> None:
     """Refuse a verdict that doesn't hold together. BEFORE maps the session's earlier item ids to their status."""
     name = f"session {row.get('id')}"
-    known = run.get((row.get("tool"), row.get("id")))
+    known = run.get((str(row.get("tool")), str(row.get("id"))))
     if known is None:
         raise Refused(f"{name}: not in this run")
     if row.get("hash") != known["hash"]:
@@ -272,6 +306,8 @@ def record(args: argparse.Namespace, db: sqlite3.Connection) -> dict:
             before = {r["item"]: r["status"] for r in db.execute("select item, status from items where tool = ? and id = ?", key)}
             check(row, run, before)
             known = run[key]
+            if (old["hash"] if old else None) != known["replaces"]:
+                raise Refused(f"session {key[1]}: reviewed since this run; take it out and run pending again")
             db.execute(
                 "insert into sessions values (?,?,?,?,?,?,?,?,?,?,?,?,?) on conflict (tool, id) do update set "
                 + ", ".join(f"{c} = excluded.{c}" for c in ("hash", "project", "title", "path", "resume", "started", "updated",
@@ -364,7 +400,7 @@ def main() -> int:
                     return 0
             else:
                 result = {"pending": pending, "record": record, "mark": mark}[args.command](args, db)
-    except (Refused, OSError, sqlite3.Error) as exc:
+    except (Refused, OSError, OverflowError, UnicodeError, sqlite3.Error) as exc:
         print(f"review.py: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=1, ensure_ascii=False))

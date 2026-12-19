@@ -222,6 +222,22 @@ def test_known_secrets_reach_neither_digest_nor_index(desk):
     assert "[REDACTED]" in json.dumps(digest)
 
 
+@pytest.mark.parametrize("token", [TOKEN, "github_pat_" + "A1b2C3d4_" * 4])
+def test_secrets_are_gone_before_any_text_is_reshaped(desk, token):
+    todo = {"type": "assistant", "sessionId": "one", "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "t", "name": "TodoWrite", "input": {"todos": [{"content": f"Use {token}", "status": "pending"}]}}]}}
+    path = desk.claude("one", ("user", f"Later rotate {token} everywhere"),
+                       ("assistant", f"You will need to set {token} first.\n\n## Next steps\n- Store `{token}` safely"),
+                       ("user", f"Is {token} still valid?"))
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(todo) + "\n")
+    desk.age(path, 3)
+    desk.pending()
+    body = token.split("_")[-2] if token.endswith("_") else token.split("_")[-1]
+    for file in desk.out.iterdir():
+        assert body[:12] not in file.read_text(encoding="utf-8").replace("_", "")
+
+
 def test_the_digest_shows_every_request_and_the_whole_ending(desk):
     ending = "Result. " + "detail " * 200 + "Next: deploy it."
     desk.claude("one", ASK, ("assistant", "ok"), ("user", "Also fix the footer."), *[("assistant", "working")] * 12, ("assistant", ending))
@@ -287,3 +303,106 @@ def test_it_runs_from_the_plugin_layout(tmp_path):
     desk.claude("one", ASK, DONE)
     assert desk.pending()["pending"] == 1
     assert not list((tmp_path / "plugin").rglob("__pycache__"))
+
+
+@pytest.mark.parametrize("command", ["/rename", "/mcp", "/plugin", "/config", "/model opus", "/rename My new title"])
+def test_a_trailing_harness_command_is_no_new_work(desk, command):
+    desk.claude("one", ASK, DONE)
+    desk.pending()
+    desk.record(verdict(desk.digests()[0]))
+    desk.claude("one", ASK, DONE, ("user", command))
+    assert desk.pending()["pending"] == 0
+
+
+@pytest.mark.parametrize("text, kept", [
+    ("/clear\nPlease also fix the footer", "Please also fix the footer"),
+    ("/status of the deploy? please finish it", "/status of the deploy? please finish it"),
+    ("/flow:loop", "/flow:loop"),
+])
+def test_text_beside_a_command_is_kept(desk, text, kept):
+    desk.claude("one", ASK, DONE, ("user", text))
+    desk.pending()
+    assert desk.digests()[0]["requests"][-1]["text"] == kept
+
+
+def test_an_old_run_does_not_replace_a_newer_review(desk):
+    desk.claude("one", ASK, DONE)
+    desk.pending()
+    stale = unfinished(desk.digests()[0], "Write the tests")
+    desk.out, first = desk.tmp / "run2", desk.out
+    desk.claude("one", ASK, DONE, ("user", "And the tests."), ("assistant", "Done."))
+    desk.pending()
+    desk.record(verdict(desk.digests()[0]))
+    desk.out, second = first, desk.out
+    assert "since this run" in desk.record(stale, ok=False).stderr
+    desk.out = second
+    assert desk.open()["sessions"] == [] and desk.pending()["pending"] == 0
+
+
+def test_unreadable_sessions_are_reported_with_a_project_filter(desk):
+    sealed = desk.home / ".gemini/antigravity/conversations/sealed.pb"
+    sealed.parent.mkdir(parents=True)
+    sealed.write_bytes(b"x")
+    desk.claude("one", ASK, DONE)
+    desk.claude("other", ("user", "Elsewhere"), DONE, cwd=str(desk.tmp / "elsewhere"))
+    report = desk.pending("--project", desk.tmp / "app")
+    assert [d["id"] for d in desk.digests()] == ["one"]
+    assert [u["id"] for u in report["unreadable"]] == ["sealed"]
+
+
+def test_one_session_in_two_files_is_read_as_one(desk):
+    first = desk.claude("one", ASK, DONE, ("user", "Next."), ("assistant", "Next is done."), days=5)
+    second = desk.claude("tmp", ("user", "One more thing."), ("assistant", "Also done."), days=3)
+    second.write_text(second.read_text(encoding="utf-8").replace('"sessionId": "tmp"', '"sessionId": "one"'), encoding="utf-8")
+    desk.age(second, 3)
+    assert desk.pending()["pending"] == 1
+    digest = desk.digests()[0]
+    assert [r["text"] for r in digest["requests"]] == ["Please add the export button.", "Next.", "One more thing."]
+    assert digest["ending"] == "Also done."
+    desk.record(verdict(digest))
+    assert desk.pending()["skipped"]["reviewed"] == 1
+    assert first.exists()
+
+
+def test_the_same_words_in_another_project_are_another_session(desk):
+    desk.claude("one", ASK, DONE)
+    desk.claude("two", ASK, DONE, cwd=str(desk.tmp / "elsewhere"))
+    report = desk.pending()
+    assert (report["pending"], report["skipped"]["copies"]) == (2, 0)
+
+
+def test_a_session_a_script_resumed_is_still_the_users(desk):
+    path = desk.claude("one", ASK, DONE, entrypoint="cli")
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"type": "user", "sessionId": "one", "entrypoint": "sdk-cli", "message": {"content": "Check it"}}) + "\n")
+    desk.age(path, 3)
+    assert desk.pending()["pending"] == 1
+
+
+@pytest.mark.parametrize("change", [{"id": ["one"]}, {"tool": {"a": 1}}, {"id": None}, {"reason": "bad \ud800 text"}])
+def test_odd_json_values_are_refused_without_a_traceback(desk, change):
+    desk.claude("one", ASK, DONE)
+    desk.pending()
+    failed = desk.record({**verdict(desk.digests()[0]), **change}, ok=False)
+    assert failed.stderr.startswith("review.py:") and "Traceback" not in failed.stderr
+    assert desk.pending()["pending"] == 1
+
+
+def test_bad_options_are_refused(desk):
+    for args in (("--days", 99999999), ("--sources", "claude,claud")):
+        assert "Traceback" not in desk.run("pending", "--out", desk.out, *args, ok=False).stderr
+
+
+def slash(name: str, args: str) -> str:
+    return (f"<command-message>{name[1:]}</command-message>\n<command-name>{name}</command-name>\n"
+            f"<command-args>{args}</command-args>")
+
+
+def test_the_text_after_a_slash_command_is_part_of_the_request(desk):
+    desk.claude("one", ("user", slash("/go", "fix the footer\nand the header")), DONE)
+    desk.pending()
+    digest = desk.digests()[0]
+    assert digest["requests"][0]["text"] == "/go fix the footer and the header"
+    desk.record(verdict(digest))
+    desk.claude("one", ("user", slash("/go", "fix the footer\nand the header")), DONE, ("user", slash("/rename", "Footer work")))
+    assert desk.pending()["pending"] == 0
