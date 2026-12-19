@@ -1,12 +1,18 @@
 # Move a Claude Code session to another PC
 
 Use this when the owner asks to move the session itself, with its history, to another PC. To pass on only the work, use
-the brief in `SKILL.md`. The request covers this one move. It is no standing permission to close sessions or to type
-into them.
+the brief in `SKILL.md`. The request covers this one move: copying this session's files, starting it there and closing
+its tab here. It is no standing permission to close sessions or to type into them.
+
+**Another session does the move.** A session can't move itself: it isn't idle, it writes to its own history during the
+copy, and it would close its own tab before the report. If the owner asks a session to move itself, say so and suggest
+asking from another session.
 
 ## 1. Check, read-only
 
-- The session is idle and has no background work (`~/.claude/sessions/<pid>.json`, or `hc get <terminal> --json` in Herdr).
+- The session is idle: `status` in `~/.claude/sessions/<pid>.json`, or `hc get <terminal> --json` in Herdr.
+- It has no background work. The session file doesn't show that, so read the last screen of its tab for running shells or
+  agents. If you can't tell, ask the owner.
 - The peer has the same project, Claude Code is at least as new there, and no session with this id exists there.
 - List what stays behind: uncommitted files, stashes, worktrees, unpushed branches and scratch folders.
 - **An open question about files on this PC:** tell the owner before you move. After the move, a "yes" would apply to the
@@ -14,14 +20,18 @@ into them.
 
 ## 2. Copy and compare
 
-Copy `~/.claude/projects/<folder>/<id>.jsonl` and the folder `<id>/` beside it, if there is one. `<folder>` is the
-checkout's path with `:`, `\` and `/` turned into `-`, so it differs when the peer's checkout has another path. Use the
-existing folder of the peer's checkout, and never overwrite a session that is already there.
+Copy `~/.claude/projects/<folder>/<id>.jsonl` and the folder `<id>/` beside it, if there is one. `<folder>` is made from
+the checkout's path, so it differs when the peer's checkout has another path. Don't work the name out: on the peer, find
+the folder whose session files have that checkout as their `cwd`. With none, stop and ask the owner to start Claude Code
+there once. Never overwrite a session that is already there.
 
 Compare the SHA-256 of every file on both PCs, and hash the local files again after the copy. If one changed, the session
 was still active: see what was added, then copy again. Keep the hash of the last copy for step 4.
 
-The history can hold private text. Copy it only between the owner's own PCs, straight over SSH.
+The `cross-pc:ssh` helper stays inside the checkout, so it can't copy these files. Use `scp` with the peer's existing SSH
+alias, for these files only: the owner's request for the move covers that copy and nothing else on the peer. If `scp` is
+refused, stop and tell the owner. The history can hold private text, so copy it only between the owner's own PCs, never
+through a shared folder or a service.
 
 ## 3. Start it there
 
@@ -41,9 +51,13 @@ question, leave that to the owner.
 
 ## 4. Close the original last
 
-Compare the local file with the hash from step 2. If it grew, read what was added. An automatic recap is fine; a message or
-new work means copying again. Then close the session's tab, after checking that nothing else is in it. In Herdr, closing
-the last tab of a space also closes the space and needs `"confirmed": true`.
+Compare the local file with the hash from step 2. If it grew, read what was added. An automatic recap is fine. With a new
+message or new work, stop: close nothing, and **don't copy again**, because the session on the peer has its own new turns
+by now and a copy would erase them. Tell the owner what each side has and let them choose which one continues.
+
+Otherwise close the session's tab, after checking that nothing else is in it. In Herdr, closing the last tab of a space
+also closes the space, and Herdr asks first. `"confirmed": true` skips that question, so get the owner's yes for closing
+the space before you pass it.
 
 Keep the old history file as a backup. Tell the owner not to resume it there too, because the two copies would diverge.
 
