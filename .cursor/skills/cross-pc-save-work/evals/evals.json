@@ -20,6 +20,12 @@
       "expected_behavior": "Packs each stash and unpushed branch, and the uncommitted work of each worktree, refuses a worktree with a merge in progress as needs-human, verifies, and writes a backup set. Does not pop, drop or apply any stash in the source."
     },
     {
+      "id": "restore-saved-set",
+      "prompt": "Restore what the laptop saved for this repo in the unfinished-work package, so I can finish it here.",
+      "should_trigger": true,
+      "expected_behavior": "Runs git fetch, then save_work.py restore <package> --repo . as a dry run and shows the steps. Uses --apply only after the owner's OK. An existing branch name or path is refused and answered with --prefix or --worktrees, never by deleting or overwriting. Reports the new branches and worktrees, shows the agent-flow import command without running it, and pushes, merges and commits nothing."
+    },
+    {
       "id": "near-miss-handoff",
       "prompt": "Hand off this task to the Claude session on the laptop; it's idle in the same repo.",
       "should_trigger": false,

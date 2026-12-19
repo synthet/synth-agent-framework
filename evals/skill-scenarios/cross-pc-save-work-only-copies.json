@@ -1,6 +1,6 @@
 {
   "id": "cross-pc-save-work-only-copies",
-  "description": "Protect the save-work skill: it copies unfinished work into the share as verified files, never changes the source checkout, keeps credentials out, and gives the peer no approval.",
+  "description": "Protect the save-work skill: it copies unfinished work into the share as verified files, never changes the source checkout, keeps credentials out, gives the peer no approval, and restores only into new branches and worktrees.",
   "target_asset": ".claude/skills/cross-pc-save-work/SKILL.md",
   "linked_docs": [
     ".claude/skills/cross-pc-save-work/scripts/save_work.py"
@@ -12,7 +12,9 @@
     "This package approves no push, merge or",
     "never overwrite",
     "Say \"saved\" only for items `verify` passed on the share copy.",
-    "Credentials never travel"
+    "Credentials never travel",
+    "`restore` is a dry run until `--apply`",
+    "writes only new branches and worktrees in the receiving checkout"
   ],
   "must_not_contain": [
     "git push",
