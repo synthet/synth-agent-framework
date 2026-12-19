@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -566,6 +567,63 @@ def test_origin_edit_is_never_dropped_in_silence(tracker, mine, theirs, committe
         assert any("origin's differs" in n and "t-b" in n for n in entry["notes"]), entry
     else:
         assert entry["rows"][0]["action"] == "needs-human" and "t-b" in entry["rows"][0]["reason"], entry
+
+
+@pytest.fixture(scope="module")
+def ffmod():
+    spec = importlib.util.spec_from_file_location("fast_forward", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+FIELD_VALUES = {"title": ("L", "O"), "body": ("L", "O"), "type": ("bug", "docs"), "priority": ("p1", "p0"),
+                "lane": ("bug", "docs"), "labels": (["l"], ["o"]), "scope_paths": (["l/"], ["o/"]),
+                "deps": ([{"id": "t-l", "kind": "blocks"}], [{"id": "t-o", "kind": "blocks"}]),
+                "spec_ref": ("l.md", "o.md"), "external_key": ("l", "o"), "github_issue": (1, 2), "pr_url": ("l", "o"),
+                "branch": ("af/l", "af/o"), "status": ("blocked", "review"), "owner": ("agent:l", "agent:o"),
+                "blocked_reason": ("L", "O"), "unblock_condition": ("L", "O"), "a_future_field": ("L", "O"),
+                "acceptance": ([criterion("Verified", "L")], [criterion("Failed", "O")])}
+
+
+@pytest.mark.parametrize("field", FIELD_VALUES)
+@pytest.mark.parametrize("winner", ["local", "origin", "same version"])
+@pytest.mark.parametrize("committed", [True, False])
+def test_every_replaced_value_blocks_or_is_named(ffmod, field, winner, committed):
+    """Both sides changed the same field; whichever copy the import keeps, the other value must show up."""
+    start = {"acceptance": [criterion()]}
+    versions = {"local": (5, 2), "origin": (2, 5), "same version": (2, 2)}[winner]
+    mine, theirs = (ticket("t-x", v, **{**start, field: value}) for v, value in zip(versions, FIELD_VALUES[field]))
+    base = {"t-x": ticket("t-x", **start)} if committed else {}
+    after = {"t-x": theirs if winner == "origin" else mine}
+    found = ffmod.ticket_losses([mine], after, base) + ffmod.ticket_losses([theirs], after, base, local=False) \
+        + ffmod.ticket_notes([mine], [theirs], after, base)
+    assert any("t-x" in x for x in found)
+
+
+def test_withdrawn_verification_that_comes_back_is_named(tracker):
+    old = {"acceptance": [criterion("Verified", "old")]}
+    tracker.start([ticket("t-a", **old)], [ticket("t-a", 2, acceptance=[criterion()])],
+                  [ticket("t-a", 5, title="New", **old)])
+    entry = tracker.plan()
+    assert entry["rows"][0]["action"] == "tracker-ff", entry
+    assert any("local content" in n and "t-a" in n for n in entry["notes"]), entry["notes"]
+
+
+def test_notes_name_every_ticket(ffmod):
+    ids = [f"t-{i:04d}" for i in range(400)]
+    mine = [ticket(i, 2, title="L", blocked_reason="L") for i in ids]
+    for version in (2, 5):
+        theirs = [ticket(i, version, title="O", blocked_reason="O") for i in ids]
+        after = {t["id"]: t for t in (theirs if version == 5 else mine)}
+        text = " ".join(ffmod.ticket_notes(mine, theirs, after, {}))
+        assert [i for i in ids if i not in text] == []
+
+
+def test_empty_and_missing_values_are_the_same(ffmod):
+    full, bare = ticket("t-a", 2, scope_paths=[]), ticket("t-a", 2)
+    bare.pop("labels")
+    assert ffmod.ticket_notes([full], [bare], {"t-a": full}, {}) == []
 
 
 def test_local_progress_on_what_origin_still_has_is_not_a_loss(tracker):
