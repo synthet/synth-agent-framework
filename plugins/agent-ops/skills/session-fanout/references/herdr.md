@@ -35,6 +35,32 @@ herdr-app do tab.new '{"space":"<id>","name":"logs","folder":"C:/src/gallery","f
   asks for it.
 - After any unclear result, run `herdr-app ls` before you try again. A second call makes a second tab and session.
 
+## Move a tab to another space
+
+Only when the user asks for it. `tab.move` stays inside one space, and a new `herdr.space` label does nothing while the
+terminal has a pane. So take the pane away, then set the label. The program keeps running.
+
+```bash
+hc get t9                                             # note "pid" and the status; leave a working session alone
+herdr-app do terminal.park --terminal t9              # its tab goes; repeat `herdr-app ls` until t9 isn't listed
+hc label t9 herdr.space=<space id> herdr.tab=         # it comes back in a new tab of that space
+herdr-app do tab.rename --id <new tab id> --name gallery   # the tab name is lost on the way
+hc get t9                                             # the same "pid", and "keep": true again
+```
+
+- Decide the project from `foreground.cwd` in `hc get`, not from the tab name or the starting folder: a session can work in
+  another project than the one its tab was opened in.
+- Prefer renaming (`space.rename`, `tab.rename`) to moving, and ask the user before you move a terminal with an agent session.
+- Save `herdr-app ls` and every `foreground.pid` before the first move. At the end, every terminal must be listed with the
+  same one: `pid` alone is the shell, which stays even when the program in it has ended.
+- Move one terminal at a time, and stop at the first that doesn't arrive: it still runs, but without a tab. Set the label
+  again, or show it with `terminal.keep`.
+- `space.new` also starts a shell in a first tab. Name that tab, use `focus` false, and close it once the moved tabs are there.
+- Try it on a terminal of your own first when the Herdr version is newer than the one above.
+- Herdr lists the spaces of every connected PC. Change only this PC's, unless the user names another: a session there may
+  be sorting its own at the same time.
+- Run `herdr-app ls` again right before each change. A space can be renamed or gone since the last look.
+
 ## Other PCs
 
 In "Add a machine", the "Over SSH" tab offers the named `Host` entries from this PC's `~/.ssh/config` and the files it
@@ -49,7 +75,7 @@ network. So an empty list doesn't mean that a PC is unreachable.
 ## Watch
 
 Use `agent-ops:session-watch`: `watch.py status --herdr` shows which tab each session is in, `read` prints its screen, and `show` brings it
-forward. Its `wait` reports the next question.
+forward. Its `wait` reports the next question, and `wait --stopped <names>` also a session that finished.
 
 - Stop watching when any session stops, and report that one.
 - `herdr-app ls` can still name `claude-code` on a tab after Claude has ended there. `hc ls` and `hc get` are right.
@@ -57,20 +83,26 @@ forward. Its `wait` reports the next question.
 - Close only tabs you opened and the user no longer needs. Closing a tab or space ends its sessions. Closing the Herdr
   window doesn't.
 
-## Regroup
+## Run a UI command in open sessions
 
-Only when the user asks for it. There is no command that moves a tab to another space, and changing the labels of a terminal
-that has a pane leaves its tab where it is. Take the pane away first, then relabel it. The program keeps running.
+Only when the user asks for it and names the command, such as `/reload-plugins`. Never use this to answer a question or a
+permission prompt, or to send a task. A message goes through `agent-ops:session-messages`, where a slash command is only text.
 
-1. Save `herdr-app ls` to a file, and note `foreground.pid` from `hc get <t> --json` for every terminal.
-2. Decide the project from `foreground.cwd` in `hc get`, not from the tab name or the starting folder: a session can work in
-   another project than the one its tab was opened in.
-3. Prefer renaming (`space.rename`, `tab.rename`) to moving. This was tested with idle shells only: ask the user before you
-   move a terminal with an agent session, and never move one that is working.
-4. To move one: `herdr-app do terminal.park '{"terminal":"t7"}'`, wait until `herdr-app ls` no longer lists it, then
-   `hc label t7 herdr.space=<space id> herdr.tab=<new id>`, where a new id is `tb` (a space: `sp`) and 32 random hex digits.
-   An unknown space id makes a new space, which `space.rename` can name. An emptied space disappears by itself.
-5. Run `herdr-app ls` and `hc get <t> --json` again. Every terminal must be listed, with the same `foreground.pid` and with
-   `keep` true: `terminal.park` turns `keep` off, and Herdr turns it on again when it shows the terminal.
+Press keys, don't use `hc send`: text that an agent sends can arrive wrapped as `<hc from="...">`. The session then reads the
+command as a chat message and starts a turn. Do one session to the end before the others:
 
-Try it on a throwaway terminal first when the Herdr version differs from the one named at the top.
+1. `watch.py status --herdr --json` gives its terminal and state. Go on only when it is `idle`. For a busy one, run
+   `hc wait <t>` first. Leave a waiting one to the user.
+2. `hc read <t>`: the input line must be empty. Text in it is the user's draft, so leave that session and report it.
+3. Press the keys one by one. Without the prefix, Git Bash turns the `/` into a Windows path:
+
+   ```bash
+   MSYS_NO_PATHCONV=1 hc keys t9 / r e l o a d - p l u g i n s
+   ```
+
+4. `hc read <t>` again: the input line must hold exactly the command. If it holds anything else, don't press Enter. Say what
+   is there.
+5. `hc keys <t> enter`, then read the result on the screen and check that the session is `idle` again.
+
+- Leave out your own session: it is busy while you work. The user types the command there.
+- For a command that ends a session or drops its conversation, such as `/exit` or `/clear`, get a yes that names the sessions.

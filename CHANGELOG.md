@@ -8,6 +8,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-watch` has `wait --stopped [names]`: it returns when a session that was working has finished, asks something or
+  has closed, and stayed so for 30 seconds. Plain `wait` is unchanged. The skill also says not to describe the pages of a
+  dialog that can't be seen, and `session-fanout` says how to move a running tab to another Herdr space (scf-ncp2s).
+  agent-ops 0.8.7.
 - `flow-review-sessions` reviews each old agent session on this PC once, decides with evidence whether it was finished,
   and keeps its open items in a local index. A hash of the conversation prevents a second review until the session
   changes. It files only what the user picks. It shares `flow-resume`'s reader, whose output is unchanged (scf-p27e4).
@@ -22,10 +26,14 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
-- `session-fanout` says how to move a running terminal to another Herdr space, when the user asks, and how to tell which
-  project a tab belongs to. `flow-review-sessions` compares a ticket with the published tracker before calling it open, sends
-  incomplete batches back, and drops items another session has. `verification-before-completion` compares what a check
-  covered with the claim (scf-jnzd1). agent-ops 0.8.7, flow 0.7.3, sdlc 0.5.11.
+- `flow-review-sessions` compares a ticket with the published tracker before calling it open, sends incomplete batches back,
+  and drops items another session has. `verification-before-completion` compares what a check covered with the claim.
+  `session-fanout`'s steps for moving a Herdr tab say how to tell which project a tab belongs to, and to compare every
+  terminal before and after (scf-jnzd1). agent-ops 0.8.9, flow 0.7.3, sdlc 0.5.11.
+- `session-fanout`'s Herdr page has checked steps for running a UI command, such as `/reload-plugins`, in other open sessions
+  when the user asks; `session-watch` and the plugin-update page point to it. Answering for the user stays forbidden. The
+  agent-flow provider page says to publish only the ticket rows that changed, and what to do when the private-name list is
+  missing (scf-bpmwj). agent-ops 0.8.8, cross-pc 0.6.1.
 - `session-fanout` groups tabs by project instead of by theme. Its prompts tell a session to carry on after the plan when
   the user allowed that, and the closing text fits every scope. `lesson-to-skill` finds the repository that owns a skill,
   and looks for the same lesson in other sessions, before it proposes one (scf-f1h2a, scf-a7czx). agent-ops 0.8.6,

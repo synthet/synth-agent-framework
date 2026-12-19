@@ -7,6 +7,8 @@
     "holds **no way to answer**",
     "Only a `waiting` session has a question.",
     "Run `watch.py user-idle` right before the click.",
+    "Say which\n  pages you haven't seen.",
+    "a session that stopped in between isn't reported later.",
     "Never identify a session by tab position or working folder alone.",
     "Never use `type_text`, `press_key`, `hotkey` or\n`set_value` on a Synth Term window",
     "in Herdr never use `hc send`, `hc keys`,\n`hc interrupt` or `terminal.send_key` on a session.",
