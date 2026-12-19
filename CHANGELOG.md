@@ -6,6 +6,13 @@ All notable changes to this framework are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `flow-review-sessions` reviews each old agent session on this PC once, decides with evidence whether it was finished,
+  and keeps its open items in a local index. A hash of the conversation prevents a second review until the session
+  changes. It files only what the user picks. It shares `flow-resume`'s reader, whose output is unchanged (scf-p27e4).
+  flow 0.7.0.
+
 ### Changed
 
 - The shared global instructions tell every agent to use the question dialog for approvals and for any closing question

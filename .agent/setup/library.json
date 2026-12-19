@@ -610,6 +610,15 @@
       "family": "flow"
     },
     {
+      "id": "flow-review-sessions",
+      "source": ".claude/skills/flow-review-sessions",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "plugin": "flow",
+      "family": "flow"
+    },
+    {
       "id": "flow-retro",
       "source": ".claude/skills/flow-retro",
       "pack": "global",

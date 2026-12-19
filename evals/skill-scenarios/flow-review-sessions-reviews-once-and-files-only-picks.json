@@ -1,0 +1,20 @@
+{
+  "id": "flow-review-sessions-reviews-once-and-files-only-picks",
+  "description": "Protect flow-review-sessions: each session is reviewed once, claims are checked outside the transcript, transcripts are never changed, and nothing is filed without the user's pick.",
+  "target_asset": ".claude/skills/flow-review-sessions/SKILL.md",
+  "linked_docs": [".claude/skills/flow-review-sessions/references/reviewer-brief.md"],
+  "must_contain": [
+    "approval_required: true",
+    "Each session is reviewed once",
+    "never call them finished",
+    "Give each batch file to one read-only subagent",
+    "Check the evidence of every `unfinished` session yourself",
+    "**File nothing the user didn't pick.**",
+    "never change, move or delete one",
+    "This skill starts no session."
+  ],
+  "must_not_contain": [
+    "agent-flow create",
+    "gh issue create"
+  ]
+}

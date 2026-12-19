@@ -20,6 +20,7 @@ How this differs from neighbours:
 - `/flow:status` measures this conversation's work against its goal and recommends the next step.
 - The `task:status` skill reports a project's ticket board with leases and the ready queue. This skill also reads
   commits and pull requests, and needs no tracker.
+- `/flow:review-sessions` reads old conversations and lists what was never finished.
 - `/flow:resume` digs one earlier thread out of session transcripts. This skill lists sessions by title, date,
   branch and linked PRs, and never reads the conversation.
 
