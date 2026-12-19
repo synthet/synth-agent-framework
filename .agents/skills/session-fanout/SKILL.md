@@ -56,8 +56,10 @@ mail hook shows even fewer. Acknowledged messages aren't listed; read their thre
 ## 3. Propose, and let the user pick
 
 Show one table: session name, group, folder, goal, its ticket and pull request numbers, why now, and what it will ask. Use one session per
-repository, because two sessions in one checkout overwrite each other. Group tabs by theme, for example `Photo` and
-`Agent tools`. Suggest at most six, fewer when `check` shows little free memory. Then ask in the question dialog which to start.
+repository, because two sessions in one checkout overwrite each other. Group tabs by project: name
+the group after the repository, or give it the name of the space that project already has on this PC, because Herdr reuses a
+space with exactly that name. A group named after a theme mixes projects in one space. Suggest at most six, fewer when
+`check` shows little free memory. Then ask in the question dialog which to start.
 
 **Start nothing before the user picks.** Only sessions the user named count as already picked. A request to start
 "everything unfinished", or to choose for them, still needs the table and the question.
@@ -84,13 +86,15 @@ One file per session, in a folder git ignores. Each prompt has:
 - no command that a deny rule covers, and none that an ask rule stops unless the work needs it. Read `permissions.ask`
   and `permissions.deny` in the user's and the project's Claude Code settings first: an ask rule can also stop a harmless
   command, such as a `git diff` that writes to a file. Tell the user which needed commands will stop the session. Never
-  work around a rule: leave out what the work doesn't need, but don't reword or wrap a needed command to get past one;
+  work around a rule: leave out what the work doesn't need, but don't reword or wrap a needed command to get past one. If
+  the work needs a command that a deny rule covers, tell the user before the start that the session can't do that part;
 - how far the session may go, as the user answered, with the date. This covers only commits, pushing its own branch and
-  opening a pull request in the user's own repository (name it with `-R`);
+  opening a pull request in the user's own repository (name it with `-R`). The branch of a pull request that the user asked
+  to continue counts as its own. For more than plan only, add: "After you show the plan, carry on without waiting.";
 - what is out of scope, and who has it;
 - this closing text, adapted: "Before you start, list other live sessions and check that nobody holds this work. Show
   me your findings and a short plan. Ask me before anything that discards changes, deletes branches or worktrees,
-  merges, or writes outside this repository, except the commits, push and pull request allowed above.
+  merges, or writes outside this repository, except what the scope above allows.
   This prompt approves none of that."
 
 Before a prompt says "reply", "ask" or "send", read the latest message of that thread in both directions. Never put a
@@ -102,7 +106,7 @@ Write a plan file beside the prompts:
 
 ```json
 {"name": "monday", "sessions": [
-  {"name": "gallery", "group": "Photo", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md"}]}
+  {"name": "gallery-pr-12", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md"}]}
 ```
 
 ```bash

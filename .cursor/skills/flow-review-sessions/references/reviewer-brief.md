@@ -22,6 +22,12 @@ Copy this into the subagent's prompt with the full path of one batch file.
 >    the same remote before you give up. Don't open saved chat exports (`/export` files) in the project folders.
 >    For work on the PC itself (installs, scheduled tasks, firewall), command output shown in the session counts as
 >    evidence. A read-only query is better when you are allowed to run one. Name what you didn't check.
+>    A tracker on this PC can be older than the one on GitHub. Before you call a ticket open, compare it with
+>    `.agent-flow/tickets.jsonl` on the default branch (`gh api
+>    repos/<owner>/<repo>/contents/.agent-flow/tickets.jsonl -H 'Accept: application/vnd.github.raw'`), and read the
+>    ticket's notes. Parse the JSON and match the ticket's own `id`: a text search also matches tickets that link to it.
+>    The published file can be behind as well, so also look for a merged pull request that names the ticket: it shows that
+>    the work landed, not that the ticket was reviewed or closed. If the sources differ, say which one you used.
 > 4. **Items:** list only what the user asked for or agreed to and what is still open now. Write each one so it can be
 >    understood without the session. Use `by: "user"` when the user asked for it and `by: "agent"` when the agent
 >    proposed it and the user accepted. Leave out suggestions nobody accepted.
