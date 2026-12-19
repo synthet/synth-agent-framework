@@ -14,7 +14,9 @@ risk_class: low
 The orchestrator's first mode is Observe: it knows which session waits on what, and it holds **no way to answer**.
 Answering stays with the user, in the tab. That is why this skill never sends keys to a session: a win-gui keystroke
 lands in whichever tab is active, and the user may be typing there at the same moment. Herdr's `hc send`, `hc keys` and
-`terminal.send_key` reach the right tab, but they still answer for the user, so they are out too.
+`terminal.send_key` reach the right tab, but they still answer for the user, so they are out too. The one exception is a UI
+command that the user names for their open sessions, such as `/reload-plugins`: follow "Run a UI command in open sessions" in
+`references/herdr.md` of `agent-ops:session-fanout`.
 
 ## 1. Read the run state
 

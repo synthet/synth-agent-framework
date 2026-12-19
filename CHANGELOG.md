@@ -26,6 +26,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `session-fanout`'s Herdr page has checked steps for running a UI command, such as `/reload-plugins`, in other open sessions
+  when the user asks; `session-watch` and the plugin-update page point to it. Answering for the user stays forbidden. The
+  agent-flow provider page says to publish only the ticket rows that changed, and what to do when the private-name list is
+  missing (scf-bpmwj). agent-ops 0.8.8, cross-pc 0.6.1.
 - `session-fanout` groups tabs by project instead of by theme. Its prompts tell a session to carry on after the plan when
   the user allowed that, and the closing text fits every scope. `lesson-to-skill` finds the repository that owns a skill,
   and looks for the same lesson in other sessions, before it proposes one (scf-f1h2a, scf-a7czx). agent-ops 0.8.6,

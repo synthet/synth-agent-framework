@@ -75,9 +75,19 @@ python scripts/scrub_tracker_snapshot.py --check     # exits 1 if one is left
 agent-flow check-snapshot
 ```
 
+**Change only the rows that moved.** Import origin's tickets first. Then build the file you commit from origin's version, not
+from the export: replace a row only when your tracker has a higher `version`, add the tickets that origin lacks, and keep every
+other line as it is. Rows with the same version can still differ, because the published one has neutral wording, and a full
+export puts the private names back. `git diff --stat` must show only the rows you meant to change.
+
 The names are read from `~/.config/private-names.json` (or `$TRACKER_PRIVATE_NAMES`, or `--names <file>`), a JSON object
 such as `{"my-laptop": "the main PC", "my-server": "peer A", "C:/work/": "<local>/"}`. Keep that file out of every
 repository. The check fails without it, so CI can't run it.
+
+**No name list on this PC?** Don't make one up to get past the check. Search the rows you change for machine and user names,
+local paths, addresses, email and the names of private repositories (`gh repo list <owner> --visibility private`), and read
+every word that is new to the repository. Leave out a finished ticket that names a private machine. Then ask the user before
+you push, and say in the pull request that the check did not run and what replaced it.
 
 Give paths a label, never an empty one. Two tickets must not end up with the same `external_key`, or the snapshot can't
 be imported. The script refuses to write such a file, and `--check` fails on one.
