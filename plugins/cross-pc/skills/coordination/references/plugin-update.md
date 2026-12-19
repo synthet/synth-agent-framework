@@ -16,6 +16,7 @@ Installing a new plugin, or removing one, is a separate decision.
 5. **Read the printed lines, not the exit code:** some peers' shells turn every failure into exit 1. A plugin is done when
    `NOW` shows the approved version for both the list and the files. `STOP` means nothing was installed for that plugin.
 6. **Report:** open sessions keep the old version until they restart or the user runs `/reload-plugins`. Nothing restarts them.
+   On this PC, when the user asks you to run it in their open Herdr sessions, follow `references/herdr.md` of `agent-ops:session-fanout`.
 
 ```powershell
 $want=[ordered]@{'<plugin>@<marketplace>'='<approved version>'}

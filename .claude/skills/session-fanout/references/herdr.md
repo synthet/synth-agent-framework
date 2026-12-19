@@ -56,3 +56,27 @@ forward. Its `wait` reports the next question.
 - Don't answer for the user. `hc send` and `hc keys` type into the session, and `hc send --force` can answer an open dialog.
 - Close only tabs you opened and the user no longer needs. Closing a tab or space ends its sessions. Closing the Herdr
   window doesn't.
+
+## Run a UI command in open sessions
+
+Only when the user asks for it and names the command, such as `/reload-plugins`. Never use this to answer a question or a
+permission prompt, or to send a task. A message goes through `session-messages`, where a slash command is only text.
+
+Press keys, don't use `hc send`: text that an agent sends can arrive wrapped as `<hc from="...">`. The session then reads the
+command as a chat message and starts a turn. Do one session to the end before the others:
+
+1. `watch.py status --herdr --json` gives its terminal and state. Go on only when it is `idle`. For a busy one, run
+   `hc wait <t>` first. Leave a waiting one to the user.
+2. `hc read <t>`: the input line must be empty. Text in it is the user's draft, so leave that session and report it.
+3. Press the keys one by one. Without the prefix, Git Bash turns the `/` into a Windows path:
+
+   ```bash
+   MSYS_NO_PATHCONV=1 hc keys t9 / r e l o a d - p l u g i n s
+   ```
+
+4. `hc read <t>` again: the input line must hold exactly the command. If it holds anything else, don't press Enter. Say what
+   is there.
+5. `hc keys <t> enter`, then read the result on the screen and check that the session is `idle` again.
+
+- Leave out your own session: it is busy while you work. The user types the command there.
+- For a command that ends a session or drops its conversation, such as `/exit` or `/clear`, get a yes that names the sessions.
