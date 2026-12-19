@@ -12,6 +12,9 @@ All notable changes to this framework are documented here. The format follows
   and keeps its open items in a local index. A hash of the conversation prevents a second review until the session
   changes. It files only what the user picks. It shares `flow-resume`'s reader, whose output is unchanged (scf-p27e4).
   flow 0.7.0.
+- `repo-inventory` reads a peer that doesn't have the skill: an `ssh_python` entry in the config names that peer's
+  Python, and the script goes over ssh stdin, so nothing is written there. A link or folder that can't be read is now
+  skipped and reported, and no longer stops the snapshot (scf-nk8be). cross-pc 0.5.15.
 
 ### Changed
 

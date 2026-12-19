@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -471,6 +472,100 @@ class Ssh(unittest.TestCase):
                 ri.fetch_ssh("beta", "x")
 
 
+class SshWithoutSkill(unittest.TestCase):
+    """A peer with an ssh_python entry gets the script over stdin, so it needs no installed skill."""
+
+    def setUp(self):
+        t = self.tmp = Path(tempfile.mkdtemp(prefix="repo-inv-stdin-"))
+        self.addCleanup(shutil.rmtree, t, True)
+        self.config = t / "config.json"
+        patcher = mock.patch.dict(os.environ, {"REPO_INVENTORY_CONFIG": str(self.config)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def configure(self, **cfg):
+        self.config.write_text(json.dumps(cfg), encoding="utf-8")
+
+    def compare(self, *extra, reply=None):
+        calls = []
+
+        def fake(argv, timeout, stdin=None):
+            calls.append((argv, stdin))
+            return subprocess.CompletedProcess(argv, 0, json.dumps(reply or snap("beta", entry())).encode(), b"")
+
+        with mock.patch.object(ri, "ssh_run", fake):
+            code, out, err = run_main(["compare", "--ssh", "beta", "--json", *extra])
+        return code, out, err, calls
+
+    def test_script_goes_over_stdin_with_the_peers_interpreter(self):
+        self.configure(ssh_python={"beta": {"python": "py -3", "root": "D:/my src"}, "gamma": "python3"})
+        code, _, err, calls = self.compare()
+        self.assertEqual(code, 0, err)
+        argv, stdin = calls[0]
+        self.assertEqual(argv[-2:], ["beta", 'py -3 -I -B - snapshot --root "D:/my src"'])
+        self.assertEqual(stdin, Path(ri.__file__).read_bytes().replace(b"\r\n", b"\n"))
+
+    def test_plain_string_is_the_interpreter(self):
+        self.configure(ssh_python={"beta": "python3"})
+        *_, calls = self.compare()
+        self.assertEqual(calls[0][0][-1], "python3 -I -B - snapshot")
+
+    def test_other_peers_and_explicit_command_use_the_installed_skill(self):
+        self.configure(ssh_python={"gamma": "python3"})
+        *_, calls = self.compare()
+        self.assertEqual(calls[0][0][-1], ri.DEFAULT_SSH_COMMAND)
+        self.assertIsNone(calls[0][1])
+        self.configure(ssh_python={"beta": "python3"})
+        *_, calls = self.compare("--ssh-command", "py x.py snapshot")
+        self.assertEqual(calls[0][0][-1], "py x.py snapshot")
+        self.assertIsNone(calls[0][1])
+
+    def test_bad_settings_are_refused_before_ssh_runs(self):
+        for value in ("", 3, [], {"root": "D:/src"}, {"python": " "}, {"python": "py\nwhoami"},
+                      {"python": "py", "root": 'D:/a" & whoami'}, {"python": "py", "root": "D:\\src"},
+                      {"python": "py", "root": "--share"}, {"python": "py", "rot": "D:/src"}):
+            with self.subTest(value=value):
+                self.configure(ssh_python={"beta": value})
+                code, _, err, calls = self.compare()
+                self.assertEqual((code, calls), (2, []))
+                self.assertIn("ssh_python", err)
+        self.configure(ssh_python=["beta"])
+        self.assertEqual(self.compare()[0], 2)
+
+    def test_two_settings_for_one_peer_are_refused(self):
+        self.configure(ssh_python={"beta": "python3"}, ssh_commands={"beta": "py x.py snapshot"})
+        code, _, err, calls = self.compare()
+        self.assertEqual((code, calls), (2, []))
+        self.assertIn("ssh_commands", err)
+
+    @unittest.skipUnless(HAVE_GIT, "git not installed")
+    def test_real_run_from_stdin_writes_nothing_on_the_peer(self):
+        """The fake ssh runs the command in a shell, in an empty home folder, as sshd would."""
+        home, root = self.tmp / "home", self.tmp / "peer src"
+        home.mkdir()
+        (root / "widget").mkdir(parents=True)
+        g(root / "widget", "init", "-q", "-b", "main")
+        commit(root / "widget", "f.txt", "x\n", "base")
+
+        def state():
+            return {p.relative_to(self.tmp).as_posix(): (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None)
+                    for base in (home, root) for p in [base, *base.rglob("*")]}
+
+        def fake(argv, timeout, stdin=None):
+            env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "CROSS_PC_HOST": "beta",
+                   "REPO_INVENTORY_CONFIG": str(home / "none.json")}
+            return subprocess.run(argv[-1], shell=True, cwd=home, env=env, input=stdin, capture_output=True,
+                                  timeout=timeout)
+
+        self.configure(ssh_python={"beta": {"python": f'"{Path(sys.executable).as_posix()}"', "root": root.as_posix()}})
+        before = state()
+        with mock.patch.object(ri, "ssh_run", fake):
+            code, out, err = run_main(["compare", "--ssh", "beta", "--json"])
+        self.assertIn(code, (0, 1), err)
+        self.assertEqual([r["entries"]["beta"][0]["folder"] for r in json.loads(out)["repos"]], ["widget"])
+        self.assertEqual(state(), before)
+
+
 class LoadValidation(unittest.TestCase):
     def test_rejects_foreign_json_and_bad_host(self):
         d = Path(tempfile.mkdtemp(prefix="repo-inv-load-"))
@@ -840,6 +935,112 @@ class LinkedFolders(unittest.TestCase):
         self.assertEqual(len(paths), 2)
         self.assertEqual(len(set(paths)), 2)
         self.assertFalse([p for p in paths if "widget-link" in p])
+
+
+@unittest.skipUnless(HAVE_GIT, "git not installed")
+class UnreadableLinks(unittest.TestCase):
+    """A link that can't be read is skipped and reported; it never hides the other checkouts."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="repo-inv-bad-link-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root = self.tmp / "src"
+        for name in ("alpha", "zeta"):
+            (self.root / name).mkdir(parents=True)
+            g(self.root / name, "init", "-q", "-b", "main")
+            commit(self.root / name, "f.txt", "x\n", "base")
+
+    def folders(self, s):
+        return [r["folder"] for r in s["repos"]]
+
+    def test_link_that_raises_is_reported(self):
+        """Python raises for a link the system refuses to follow (Windows errors 5, 448 and 1920)."""
+        (self.root / "locked").mkdir()
+        real = os.stat
+
+        def stat(path, *args, **kwargs):
+            if isinstance(path, (str, os.PathLike)) and "locked" in Path(path).parts \
+                    and kwargs.get("follow_symlinks", True):
+                raise PermissionError(13, "Access is denied", str(path))
+            return real(path, *args, **kwargs)
+
+        reparse = ri._is_reparse
+        with mock.patch.object(os, "stat", stat), \
+                mock.patch.object(ri, "_is_reparse", lambda p: p.name == "locked" or reparse(p)):
+            s = ri.snapshot(self.root, host="alpha")
+        self.assertEqual(self.folders(s), ["alpha", "zeta"])
+        self.assertEqual([x["folder"] for x in s["skipped"]], ["locked"])
+        self.assertIn("Access is denied", s["skipped"][0]["reason"])
+        self.assertNotIn(str(self.tmp), s["skipped"][0]["reason"])
+
+    def test_link_to_a_missing_folder_is_reported(self):
+        target = self.tmp / "gone"
+        target.mkdir()
+        link = self.root / "broken"
+        if not make_link(link, target):
+            self.skipTest("creating a junction or symlink is not permitted here")
+        target.rmdir()
+        self.addCleanup(lambda: os.rmdir(link) if os.name == "nt" else link.unlink())
+        s = ri.snapshot(self.root, host="alpha")
+        self.assertEqual(self.folders(s), ["alpha", "zeta"])
+        self.assertEqual([x["folder"] for x in s["skipped"]], ["broken"])
+
+    def test_folder_that_cannot_be_listed_is_reported(self):
+        (self.root / "private").mkdir()
+        real = os.scandir
+
+        def scandir(path):
+            if Path(path).name == "private":
+                raise PermissionError(13, "Access is denied", str(path))
+            return real(path)
+
+        with mock.patch.object(os, "scandir", scandir):
+            s = ri.snapshot(self.root, host="alpha")
+        self.assertEqual(self.folders(s), ["alpha", "zeta"])
+        self.assertEqual([x["folder"] for x in s["skipped"]], ["private"])
+
+    def test_one_unreadable_checkout_does_not_stop_the_snapshot(self):
+        real = ri._worktrees
+
+        def worktrees(repo, timeout):
+            if repo.name == "alpha":
+                raise PermissionError(13, "Access is denied", str(repo))
+            return real(repo, timeout)
+
+        with mock.patch.object(ri, "_worktrees", worktrees):
+            s = ri.snapshot(self.root, host="alpha")
+        self.assertEqual(self.folders(s), ["alpha", "zeta"])
+        self.assertIn("Access is denied", s["repos"][0]["error"])
+        self.assertIsNone(s["repos"][1]["error"])
+
+    def test_nothing_skipped_is_an_empty_list(self):
+        self.assertEqual(ri.snapshot(self.root, host="alpha")["skipped"], [])
+
+
+class SkippedReport(unittest.TestCase):
+    def setUp(self):
+        self.snap = {**snap("beta", entry()), "skipped": [{"folder": "locked", "reason": "Access is denied"}]}
+
+    def test_every_view_names_skipped_folders(self):
+        result = ri.compare([ri.validate_snapshot(self.snap, "x")])
+        self.assertFalse(result["drift"])
+        for text in (ri.render_compare(result), ri.render_plan(ri.plan(result)), ri.render_summary(self.snap)):
+            self.assertIn("locked", text)
+            self.assertIn("skipped", text)
+
+    def test_many_skipped_folders_keep_the_summary_under_its_limit(self):
+        self.snap["skipped"] = [{"folder": f"locked-{i}-" + "x" * 80, "reason": "Access is denied"} for i in range(900)]
+        text = ri.render_summary(self.snap)
+        self.assertLess(len(text.encode("utf-8")), ri.SUMMARY_LIMIT)
+        self.assertIn("more", text)
+
+    def test_older_snapshot_without_the_list_still_loads(self):
+        ri.compare([ri.validate_snapshot(snap("beta", entry()), "x")])
+
+    def test_malformed_list_is_refused(self):
+        for bad in ("x", ["x"], [{"folder": 1, "reason": "r"}], [{"folder": "f"}]):
+            with self.subTest(bad=bad), self.assertRaises(ri.UsageError):
+                ri.validate_snapshot({**self.snap, "skipped": bad}, "x")
 
 
 if __name__ == "__main__":
