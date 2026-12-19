@@ -51,6 +51,10 @@ meets, or the list already showed that merge when the user started it, and all o
 - there is no conflict, no requested change and no block from branch protection, and any review the project
   requires is done, such as an approved ticket.
 
+**Read the review before you merge.** An approval can still carry comments. Read the reviewer's whole report, then fix
+each comment or file it as a ticket, and only then merge. A script may wait for the approval, but it must stop there: a
+script that merges on the approval status ships problems the reviewer already named.
+
 Pin the merge to that commit. When only the user's go-ahead is missing, ask with the dialog. For a pending check,
 wait. For a failed check, a missing review or branch protection, report it and stop: a yes
 never covers merging past a failed or pending check, a missing review or branch protection.

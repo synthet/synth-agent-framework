@@ -1,6 +1,6 @@
 ---
 name: cross-pc-handoff
-description: "Use when the user hands work from this session to an agent session on another paired PC: 'hand off this task to <host>', 'give this to the session on <peer>', 'pass the rest to <project> · <branch> · <session id>', 'let the other PC finish it', or pastes a peer session line (project, branch, session id). Finds that live session read-only, writes one self-contained handoff note to the shared folder, pings exactly that session through agent-mail, moves tracker ownership, and confirms pickup from the peer's own reply. Not for a plain message or question (cross-pc-message, cross-pc-sync), splitting or coordinating ongoing work between PCs (cross-pc-coordination), a session on this PC (session-messages), or resuming your own earlier work (flow-resume)."
+description: "Use when the user hands work from this session to an agent session on another paired PC: 'hand off this task to <host>', 'give this to the session on <peer>', 'pass the rest to <project> · <branch> · <session id>', 'let the other PC finish it', pastes a peer session line (project, branch, session id), or says 'move this session to <host>'. Finds that live session read-only, writes one self-contained handoff note to the shared folder, pings exactly that session through agent-mail, moves tracker ownership, and confirms pickup from the peer's own reply. Not for a plain message or question (cross-pc-message, cross-pc-sync), splitting or coordinating ongoing work between PCs (cross-pc-coordination), a session on this PC (session-messages), or resuming your own earlier work (flow-resume)."
 capability: "Locates a named Claude Code session on a peer (session registry over SSH, agent-mail fallback), hands it a standalone work brief through the shared folder, pings that session by id, transfers or releases tracker ownership, and reports pickup only from the peer's reply."
 side_effect_level: remote_write
 approval_required: false
@@ -13,6 +13,9 @@ risk_class: medium
 
 A handoff moves ownership: after it, the peer session does the work and this session stops touching it. The
 peer starts with none of this conversation, so the brief has to stand alone. "Sent" is not "picked up".
+
+When the owner asks to move the session itself, with its history ("move this session to <host>", "close it here and start
+it there"), follow [references/move-session.md](references/move-session.md) instead.
 
 ## 1. Pin the task and the target
 
