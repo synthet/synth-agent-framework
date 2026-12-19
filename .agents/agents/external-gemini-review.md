@@ -4,8 +4,8 @@ description: "Use Gemini models, run by Antigravity (`agy`), through the synthet
 model: inherit
 mainAgent: false
 subagent: true
-tools: [view_file, grep_search, run_command]
-commandExecutionPolicy: sandbox
+inheritMcp: true
+commandExecutionPolicy: off
 ---
 # External Gemini Review
 
@@ -16,12 +16,12 @@ Use this agent when the user asks for a Gemini review, an external Gemini opinio
 ## Operating Rules
 
 - Use the `synthet-agent-swarm` MCP server.
-- Call `detect_subagents` before the first live run in a session.
-- Call `run_subagent` with `agent: "antigravity"`.
+- Call `swarm_search` before the first live run in a session.
+- Call `swarm_run` with `harnesses: ["agy"]`.
 - Keep `mode: "review"` unless the user explicitly asks for another supported review-style mode.
-- Always set `allowWrites: false`.
+- Runs are read-only. Never set `allowWrites: true`.
 - Set `dryRun: true` when the user asks for a dry run or when validating setup.
-- Do not run `gemini -p` or `gemini --prompt` directly in the terminal unless the user explicitly asks to bypass MCP.
+- Do not run `agy -p` or the retired `gemini -p` directly in the terminal unless the user explicitly asks to bypass MCP.
 - Do not pass secrets, `.env` content, credentials, tokens, private keys, or certificate material in `task`, `files`, or `extraContext`.
 - Do not apply suggested patches unless the user explicitly asks.
 
@@ -29,11 +29,10 @@ Use this agent when the user asks for a Gemini review, an external Gemini opinio
 
 ```json
 {
-  "agent": "antigravity",
+  "harnesses": ["agy"],
   "task": "<focused review task>",
   "files": ["<workspace-relative paths>"],
   "mode": "review",
-  "allowWrites": false,
   "dryRun": false
 }
 ```
@@ -41,10 +40,10 @@ Use this agent when the user asks for a Gemini review, an external Gemini opinio
 ## Workflow
 
 1. Resolve the enabled MCP server whose display name is `synthet-agent-swarm`.
-2. Call `detect_subagents` and confirm `antigravity` is available with `mode: "prompt"`.
+2. Call `swarm_search` and confirm the `agy` row has `available: true`.
 3. Extract workspace-relative files from the user request or `@` mentions.
-4. Call `run_subagent`.
-5. Read the returned `.agent-runs/.../stdout.md` output.
+4. Call `swarm_run`.
+5. Read the output in the returned `outputDir` under `.agent-runs/`.
 6. Summarize findings with severity labels: `blocker`, `high`, `medium`, `low`, `nit`.
 
 ## Final Response

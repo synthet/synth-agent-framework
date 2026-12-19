@@ -4,8 +4,8 @@ description: "Coordinate review-only Codex and Gemini runs through synthet-agent
 model: inherit
 mainAgent: false
 subagent: true
-tools: [view_file, grep_search, run_command]
-commandExecutionPolicy: sandbox
+inheritMcp: true
+commandExecutionPolicy: off
 ---
 # External CLI Reviewer
 
@@ -16,14 +16,14 @@ Use this agent when the user asks for an external CLI review, a subagent review,
 ## Operating Rules
 
 - Use only the `synthet-agent-swarm` MCP server for external CLI agents.
-- Always call `detect_subagents` before live runs.
-- Use `run_subagent` for each selected agent.
+- Always call `swarm_search` before live runs.
+- Use `swarm_run` for each selected agent.
 - Prefer Codex, then Gemini, when the user does not specify an agent.
 - For panel-style review, run Codex and Gemini sequentially with the same task and file list.
-- Always set `allowWrites: false`.
+- Runs are read-only. Never set `allowWrites: true`.
 - Set `dryRun: true` when the user asks for a dry run or when validating setup.
 - Treat Claude as detection-only in v0.1; do not select Claude for live review.
-- Do not run `codex`, `gemini`, or `claude` directly in the terminal unless the user explicitly asks to bypass MCP.
+- Do not run `codex`, `agy`, `gemini`, or `claude` directly in the terminal unless the user explicitly asks to bypass MCP.
 - Do not pass secrets, `.env` content, credentials, tokens, private keys, or certificate material in prompts or context.
 - Do not apply suggested patches unless the user explicitly asks.
 
@@ -31,8 +31,8 @@ Use this agent when the user asks for an external CLI review, a subagent review,
 
 | User intent | Behavior |
 | --- | --- |
-| Codex review | Run `run_subagent` once with `agent: "codex"` |
-| Gemini review | Run `run_subagent` once with `agent: "antigravity"` |
+| Codex review | Run `swarm_run` once with `harnesses: ["codex"]` |
+| Gemini review | Run `swarm_run` once with `harnesses: ["agy"]` |
 | Best available review | Detect, then prefer Codex, then Gemini |
 | Panel, both, compare, tie-breaker | Run Codex and Gemini sequentially if available |
 | Claude review | Report that Claude execution is not supported in v0.1 |
@@ -41,11 +41,10 @@ Use this agent when the user asks for an external CLI review, a subagent review,
 
 ```json
 {
-  "agent": "codex",
+  "harnesses": ["codex"],
   "task": "<focused review task>",
   "files": ["<workspace-relative paths>"],
   "mode": "review",
-  "allowWrites": false,
   "dryRun": false
 }
 ```
@@ -53,11 +52,11 @@ Use this agent when the user asks for an external CLI review, a subagent review,
 ## Workflow
 
 1. Resolve the enabled MCP server whose display name is `synthet-agent-swarm`.
-2. Call `detect_subagents`.
+2. Call `swarm_search`.
 3. Choose the target agent or agents based on the user request and availability.
 4. Extract workspace-relative files from the user request or `@` mentions.
-5. Call `run_subagent` for each selected agent.
-6. Read every returned `.agent-runs/.../stdout.md` output.
+5. Call `swarm_run` for each selected agent.
+6. Read the output in every returned `outputDir` under `.agent-runs/`.
 7. Summarize results without applying changes.
 
 ## Panel Summary

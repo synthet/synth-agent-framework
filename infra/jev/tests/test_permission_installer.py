@@ -200,6 +200,9 @@ def test_antigravity_ide_handles_parenthesized_regex_and_drops_wildcards(mock_en
                     "command(rg:*)",
                     "command(regex:rg (--files)?)",
                     "command(regex:git( .*)?)",
+                    r"command(regex:git [\s\S]*)",
+                    r"command(regex:git \S+)",
+                    "command(regex:git .{0,99})",
                     "command(npm install)",
                 ],
             },
@@ -210,5 +213,5 @@ def test_antigravity_ide_handles_parenthesized_regex_and_drops_wildcards(mock_en
     assert "command(rg)" in allows
     assert "command(regex:rg (--files)?)" in allows
     assert "command(rg:*)" not in allows
-    assert "command(regex:git( .*)?)" not in allows
+    assert not [a for a in allows if a.startswith("command(regex:git")]
     assert "command(npm install)" not in allows

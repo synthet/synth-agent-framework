@@ -26,6 +26,12 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- Antigravity 1.6 and Gemini 4 (scf-yzwfy). Generated agents use Antigravity's own tool names, and a read-only agent gets no
+  shell, edit or MCP tool. The permission gate answers `auto_approve`, so an approved command no longer prompts; the rendered
+  rules drop Claude's `:*` suffix, and repeating regex grants are removed. The global rule is written once, to
+  `~/.gemini/GEMINI.md`, and an unedited second copy is deleted on the next install. Antigravity's own MCP fields are kept.
+  The harness registry lists `agy acp` and all six hook events. `judge-panel` takes `--model` for `agy` and sends large
+  Windows prompts through stdin. The external review agents call `swarm_search` and `swarm_run`.
 - `flow-review-sessions` compares a ticket with the published tracker before calling it open, sends incomplete batches back,
   and drops items another session has. `verification-before-completion` compares what a check covered with the claim.
   `session-fanout`'s steps for moving a Herdr tab say how to tell which project a tab belongs to, and to compare every

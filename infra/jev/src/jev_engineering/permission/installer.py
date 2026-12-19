@@ -343,8 +343,8 @@ def plan_antigravity_ide(home: Path, policy: Policy) -> FilePlan:
                 continue
             if cmd.startswith("regex:"):
                 pattern = cmd[len("regex:"):].strip()
-                # Reject broad/wildcard regexes or chaining constructs in global allow grants.
-                if any(tok in pattern for tok in (".*", ".+", ";", "|", "&", "$", "`")):
+                # Reject repetition (`.*`, `[\s\S]*`, `\S+`, `.{0,99}`) and chaining in global allow grants.
+                if any(tok in pattern for tok in ("*", "+", "{", ";", "|", "&", "$", "`")):
                     continue
                 head_token = re.split(r"[\s(\\]", pattern.lstrip("^"), maxsplit=1)[0]
                 if head_token and head_token in t2_heads and head_token.lower() not in ("cmd", "cmd.exe", "powershell", "pwsh"):

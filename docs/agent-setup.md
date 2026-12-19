@@ -84,7 +84,7 @@ every file it deletes.
 | Project agents | `.claude/agents/*.md` | `.codex/agents/*.toml` | `.cursor/agents/*.md` | `.agents/agents/*.md` |
 | Project rules | `.claude/rules/*.md`, native `paths` | Always-on references in `AGENTS.md` | `.cursor/rules/*.mdc` | `.agents/rules/*.md`, native triggers |
 | Project MCP | `.mcp.json` | `.codex/config.toml` | `.cursor/mcp.json` | `.agents/mcp_config.json` |
-| Global guidance | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | `~/.cursor/rules/framework-shared.mdc` | `~/.gemini/GEMINI.md` and config rule |
+| Global guidance | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | `~/.cursor/rules/framework-shared.mdc` | `~/.gemini/GEMINI.md` |
 | Global skills | Plugins; `~/.claude/skills` for what no plugin ships | `~/.agents/skills` | Shared user skill roots | `~/.gemini/config/skills`, CLI skill root |
 | Global MCP | `~/.claude.json` | `~/.codex/config.toml` | `~/.cursor/mcp.json` | `~/.gemini/config/mcp_config.json` |
 

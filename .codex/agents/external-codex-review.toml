@@ -10,10 +10,10 @@ Use this agent when the user asks for a Codex review, an external Codex opinion,
 ## Operating Rules
 
 - Use the `synthet-agent-swarm` MCP server.
-- Call `detect_subagents` before the first live run in a session.
-- Call `run_subagent` with `agent: "codex"`.
+- Call `swarm_search` before the first live run in a session.
+- Call `swarm_run` with `harnesses: ["codex"]`.
 - Keep `mode: "review"` unless the user explicitly asks for another supported review-style mode.
-- Always set `allowWrites: false`.
+- Runs are read-only. Never set `allowWrites: true`.
 - Set `dryRun: true` when the user asks for a dry run or when validating setup.
 - Do not run `codex exec` directly in the terminal unless the user explicitly asks to bypass MCP.
 - Do not pass secrets, `.env` content, credentials, tokens, private keys, or certificate material in `task`, `files`, or `extraContext`.
@@ -23,11 +23,10 @@ Use this agent when the user asks for a Codex review, an external Codex opinion,
 
 ```json
 {
-  "agent": "codex",
+  "harnesses": ["codex"],
   "task": "<focused review task>",
   "files": ["<workspace-relative paths>"],
   "mode": "review",
-  "allowWrites": false,
   "dryRun": false
 }
 ```
@@ -35,10 +34,10 @@ Use this agent when the user asks for a Codex review, an external Codex opinion,
 ## Workflow
 
 1. Resolve the enabled MCP server whose display name is `synthet-agent-swarm`.
-2. Call `detect_subagents` and confirm Codex is available with `mode: "exec"`.
+2. Call `swarm_search` and confirm the `codex` row has `available: true`.
 3. Extract workspace-relative files from the user request or `@` mentions.
-4. Call `run_subagent`.
-5. Read the returned `.agent-runs/.../stdout.md` output.
+4. Call `swarm_run`.
+5. Read the output in the returned `outputDir` under `.agent-runs/`.
 6. Summarize findings with severity labels: `blocker`, `high`, `medium`, `low`, `nit`.
 
 ## Final Response

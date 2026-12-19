@@ -71,7 +71,7 @@ Same manifest as before, plus optional `harnesses`, `model`, and `transport`. Bl
 
 ## swarm_decide
 
-Evaluates Jev-compatible `noul`, `choice`, and `score` questions in one turn with tools disabled, using synchronous `PATHEXT` discovery (~34ms startup) and each harness's default lightweight model (`claude: "haiku"`, `codex: "gpt-6-luna"`, `cursor: "composer-2.5"`, `agy: "gemini-3.8-flash-medium"`, `grok: "grok-build-0.1"`).
+Evaluates Jev-compatible `noul`, `choice`, and `score` questions in one turn with tools disabled, using synchronous `PATHEXT` discovery (~34ms startup) and each harness's default lightweight model (`claude: "haiku"`, `codex: "gpt-6-luna"`, `cursor: "composer-2.5"`, `agy: "gemini-4-hydrogen-medium"`, `grok: "grok-build-0.1"`).
 
 ```json
 {
