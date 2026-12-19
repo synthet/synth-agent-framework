@@ -67,7 +67,7 @@ Run `review.py open`. It also lists items from earlier runs, so check cheaply wh
 request's state, the ticket, the file) and `mark` the finished ones `done` with the commit or pull request as `--ref`.
 
 When an open ticket or issue already covers the whole item, `mark` it `filed` with that ticket as `--ref`, name the
-ticket in the table, and don't offer the item in step 5. Otherwise it is listed again on every run.
+ticket in the table, and don't offer the item in step 5. Without the mark, every run lists it again.
 
 Show one table, sessions with the user's own requests first:
 

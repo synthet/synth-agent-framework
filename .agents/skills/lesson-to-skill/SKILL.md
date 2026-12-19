@@ -59,6 +59,14 @@ justify running this skill is its main failure mode, and it is how a skill tree 
 | Deterministic steps repeated every run | Harness via [`/compile-skill`](../../commands/compile-skill.md) |
 | Constraint that must hold on **every** task | Rule in `.claude/rules/` — ask the user first; rules load everywhere |
 
+**Find the owner first.** A skill here can be a copy that another repository owns. In the framework, look at
+`docs/skill-ownership.md` and at `external` in `.agent/setup/library.json`; elsewhere, at the plugin that ships the skill.
+Route the lesson to the owning repository, as a ticket when you may not edit there. Why: an edit to a copy never reaches the
+people who use the original, and the next sync can undo it.
+
+**Look for the same lesson elsewhere.** Search open pull requests, tickets and branches. When other sessions or PCs did the
+same work, check what they propose too. Leave out what one of them already has, and give it your addition instead.
+
 Default to enriching. A new skill must name the trigger surface that no current skill has; if you
 cannot name it, the lesson belongs in an existing asset.
 
