@@ -572,6 +572,13 @@ def item_problem(item: dict, folder: Path) -> str:
     return ""
 
 
+def submodule_changes(repo: Path, base: str, env: dict) -> list[str]:
+    """Submodule paths that differ between base and the index in env. Patch text can't tell: a rename has no mode line."""
+    raw = git(repo, "diff-index", "--cached", "--raw", "--no-renames", "--ignore-submodules=none", "-z", base, env=env)
+    parts = raw.split("\0")
+    return [path for meta, path in zip(parts[::2], parts[1::2]) if "160000" in meta[1:].split()[:2]]
+
+
 def verify(out: Path, repo: Path) -> dict:
     out = out.resolve()
     results = [{"id": "SHA256SUMS", "ok": not (e := check_sums(out)), "detail": "; ".join(e)}]
@@ -628,6 +635,9 @@ def verify(out: Path, repo: Path) -> dict:
                     else:
                         code, msg = git_rc(mirror, "apply", "--cached", "--check", "--binary", str(f), env=env)
                         res.update(ok=code == 0, detail="" if code == 0 else msg.strip()[-300:])
+                        if code == 0:
+                            git(mirror, "apply", "--cached", "--binary", "--whitespace=nowarn", str(f), env=env)
+                            res["submodules"] = submodule_changes(mirror, item["base"], env)
                         if git_rc(top, "cat-file", "-e", item["base"] + "^{commit}")[0] != 0:
                             res["needs"] = [i for i, ref in fetched.items()  # bundles that bring the missing base
                                             if git_rc(mirror, "merge-base", "--is-ancestor", item["base"], ref)[0] == 0]
@@ -640,10 +650,6 @@ def verify(out: Path, repo: Path) -> dict:
 
 
 # ---- restore -----------------------------------------------------------------------------------------------------
-
-# A submodule entry in a patch header. Content lines can't match: they start with a space, + or -.
-SUBMODULE_CHANGE = re.compile(rb"^(?:(?:new|deleted) file mode|(?:old|new) mode|index [0-9a-f]+\.\.[0-9a-f]+) 160000$", re.M)
-
 
 def plain(value) -> str:
     """Text from a set, safe to print: control characters could drive the terminal."""
@@ -731,6 +737,7 @@ def restore_plan(out: Path, repo: Path, wanted: list[str], prefix: str, parent: 
         raise GitError("this set holds an item of this repository twice, so it can't be restored as one")
     chosen = [i["id"] for i in rows if not wanted or i["id"] in wanted]
     needs = {r["item"]: r["needs"] for r in checked["results"] if "needs" in r}
+    modules = {r["item"]: r["submodules"] for r in checked["results"] if r.get("submodules")}
     plan["refused"] = [{"id": w, "reason": f"no such item in this set; it holds {', '.join(ids)}"}
                        for w in sorted(set(wanted) - set(ids))]
     main_tree = next((w["path"] for w in worktrees(top) if w["main"]), top)
@@ -765,9 +772,9 @@ def restore_plan(out: Path, repo: Path, wanted: list[str], prefix: str, parent: 
             if item["id"] in needs and not set(needs[item["id"]]) & set(chosen):
                 problem = f"its base {item['base'][:12]} is not in this checkout" + (
                     f"; add --item {needs[item['id']][0]}" if needs[item["id"]] else "")
-            if SUBMODULE_CHANGE.search(f.read_bytes()):
-                problem = (f"it changes a submodule, which git apply skips in a worktree; restore the others with --item, "
-                           f"and this one by hand from {f.name} with git apply --index")
+            if item["id"] in modules:
+                problem = (f"it changes a submodule ({', '.join(modules[item['id']])}), which git apply skips in a worktree; "
+                           f"restore the others with --item, and this one by hand from {f.name} with git apply --index")
             paths.append(step["path"])
             step["commands"] = [
                 {"cwd": top.as_posix(), "args": ["worktree", "add", "--quiet", "--no-track", "-b", name, step["path"],

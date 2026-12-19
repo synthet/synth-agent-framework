@@ -645,21 +645,27 @@ class Restore(RestoreBase):
         self.assertIn("existing work unchanged: not checked (git status: no answer)", text)
 
     def test_refuses_a_patch_with_a_submodule_change(self):
-        sub = self.work / "sub"
+        sub, moved = self.work / "sub", self.work / "moved"
         run(self.tmp, "init", "-q", str(sub))
         run(sub, "commit", "-q", "--allow-empty", "-m", "one")
         run(self.work, "add", "sub")
         run(self.work, "commit", "-q", "-m", "add sub")
         run(self.work, "push", "-q", "origin", "main")
-        run(sub, "commit", "-q", "--allow-empty", "-m", "two")
-        self.pack()
         self.clone()
         before = self.seen()
-        code, text = self.cli("--apply")  # git apply would skip the submodule and still succeed
-        self.assertEqual(code, 1, text)
-        self.assertIn("refused  uncommitted:.  it changes a submodule", text)
-        self.assertNotIn("refused  stash:0", text)
-        self.assert_untouched(before)
+        # a rename has no mode line in the patch
+        for name, change in (("moved", lambda: sub.rename(moved)),
+                             ("sub", lambda: (moved.rename(sub), run(sub, "commit", "-q", "--allow-empty", "-m", "two"))),
+                             ("sub", lambda: sw.rmtree(sub))):
+            change()
+            self.out = self.out.with_name(self.out.name + "-")
+            self.pack()
+            code, text = self.cli("--apply")  # git apply would skip the submodule and still succeed
+            self.assertEqual(code, 1, text)
+            self.assertIn("refused  uncommitted:.  it changes a submodule", text)
+            self.assertIn(name, text.split("it changes a submodule")[1].splitlines()[0])
+            self.assertNotIn("refused  stash:0", text)
+            self.assert_untouched(before)
         self.assertEqual(self.cli("--apply", "--item", "branch:feature", "--item", "stash:0")[0], 0)
 
     def test_refuses_a_name_held_by_a_dangling_symbolic_branch(self):
