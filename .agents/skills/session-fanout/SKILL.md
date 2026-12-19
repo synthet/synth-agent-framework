@@ -62,6 +62,12 @@ repository, because two sessions in one checkout overwrite each other. Group tab
 **Start nothing before the user picks.** Only sessions the user named count as already picked. A request to start
 "everything unfinished", or to choose for them, still needs the table and the question.
 
+In the same dialog, ask **how far the sessions may go**: plan only (no edits), local commits, or push their own branch
+and open a pull request. Say that with the last two a session shows its plan and carries on. One answer covers every
+session unless the user sets one apart. When the user already named the sessions, ask only this, unless they said it too.
+No answer means plan only. Why: sessions that have to ask stop one by one at the same steps, and their claims can run out
+while they wait.
+
 With paired PCs, post the table to the peers **when you show it to the user**, with the ticket and pull request numbers:
 two PCs often do this at the same time. Read their threads again after the pick. If a peer's table has the same item,
 hold that one and ask the user which PC takes it. If the user had already picked, still post, then wait a minute or two
@@ -75,10 +81,17 @@ One file per session, in a folder git ignores. Each prompt has:
 - the context with full paths, ids and dates, and which facts you checked and when;
 - only files that exist in that checkout. Check each one you name: `AGENTS.md`, for example, can be missing or untracked;
 - numbered steps, read-only first. Put deletions last, because an ask rule can stop an unattended session there;
+- no command that a deny rule covers, and none that an ask rule stops unless the work needs it. Read `permissions.ask`
+  and `permissions.deny` in the user's and the project's Claude Code settings first: an ask rule can also stop a harmless
+  command, such as a `git diff` that writes to a file. Tell the user which needed commands will stop the session. Never
+  work around a rule: leave out what the work doesn't need, but don't reword or wrap a needed command to get past one;
+- how far the session may go, as the user answered, with the date. This covers only commits, pushing its own branch and
+  opening a pull request in the user's own repository (name it with `-R`);
 - what is out of scope, and who has it;
 - this closing text, adapted: "Before you start, list other live sessions and check that nobody holds this work. Show
   me your findings and a short plan. Ask me before anything that discards changes, deletes branches or worktrees,
-  merges, or writes outside this repository. This prompt approves none of that."
+  merges, or writes outside this repository, except the commits, push and pull request allowed above.
+  This prompt approves none of that."
 
 Before a prompt says "reply", "ask" or "send", read the latest message of that thread in both directions. Never put a
 secret in a prompt. Don't tell a session to search the whole user folder.

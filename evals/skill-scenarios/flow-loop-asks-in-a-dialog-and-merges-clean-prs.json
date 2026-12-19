@@ -7,6 +7,7 @@
   ],
   "must_contain": [
     "Never\nadd it as an extra stop",
+    "**Report before you ask.** A dialog holds the turn until it is answered",
     "The user may see only the dialog.",
     "**one write per question**",
     "A picked option is the yes for that one action only. No answer is a no.",

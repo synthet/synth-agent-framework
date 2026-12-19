@@ -18,6 +18,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `session-fanout` asks at the pick how far the sessions may go, and checks the user's ask rules before it writes the
+  prompts. The flow skills report finished results before they open a question dialog. `flow-review-sessions` no longer
+  offers an item that an open ticket already tracks (scf-9lm0i). flow 0.7.1, agent-ops 0.8.5.
 - `skill-authoring` changes a skill's frontmatter first, as one whole-block edit, and checks what was saved after a refused
   edit (scf-spf39). sdlc 0.5.9.
 - `llm-wiki` lists the steps that turn an ingested note into searchable claims, with the errors each step can give, and names

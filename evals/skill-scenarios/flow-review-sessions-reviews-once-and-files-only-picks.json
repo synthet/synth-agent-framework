@@ -10,6 +10,7 @@
     "Give each batch file to one read-only subagent",
     "Check the evidence of every `unfinished` session yourself",
     "**File nothing the user didn't pick.**",
+    "When an open ticket or issue already covers the whole item,",
     "never change, move or delete one",
     "This skill starts no session."
   ],
