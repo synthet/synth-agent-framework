@@ -536,6 +536,8 @@ def test_two_different_notes_at_the_same_moment_need_human(tracker):
     ({"acceptance": [criterion("Verified", "old")]}, {"acceptance": [criterion("Verified", "mine")]},
      {"acceptance": [criterion("Verified", "origin proof")]}, "evidence"),
     ({"acceptance": [criterion()]}, {"acceptance": [criterion()]}, {"acceptance": [criterion("Failed")]}, "verdict"),
+    ({"acceptance": [criterion()]}, {"acceptance": [criterion()]},
+     {"acceptance": [criterion(text="origin text")]}, "text of AC-1"),
     ({}, {}, {"title": "Origin's title"}, "title"),
 ])
 def test_origin_work_that_a_newer_local_copy_would_hide_needs_human(tracker, base, mine, theirs, word):
@@ -545,13 +547,36 @@ def test_origin_work_that_a_newer_local_copy_would_hide_needs_human(tracker, bas
     assert "t-a" in row["reason"] and "origin" in row["reason"] and word in row["reason"]
 
 
+@pytest.mark.parametrize("mine, theirs", [
+    ((5, {"title": "L"}), (2, {"title": "O"})),
+    ((5, {"acceptance": [criterion("Verified", "mine")]}), (2, {"acceptance": [criterion("Failed", "theirs")]})),
+    ((5, {"acceptance": [criterion(text="L")]}), (2, {"acceptance": [criterion(text="O")]})),
+    ((2, {"labels": ["l"]}), (2, {"labels": ["o"]})),
+    ((2, {"priority": "p1"}), (2, {"priority": "p0"})),
+    ((5, {"status": "blocked", "blocked_reason": "L"}), (2, {"status": "blocked", "blocked_reason": "O"})),
+])
+@pytest.mark.parametrize("committed", [True, False])
+def test_origin_edit_is_never_dropped_in_silence(tracker, mine, theirs, committed):
+    """Whatever origin holds that the result lacks either blocks the row or is named in the plan."""
+    base = [ticket("t-a"), *([ticket("t-b", acceptance=[criterion()])] if committed else [])]
+    sides = [ticket("t-b", v, **{"acceptance": [criterion()], **kw}) for v, kw in (mine, theirs)]
+    tracker.start(base, [ticket("t-a"), sides[0]], [ticket("t-a"), sides[1]])
+    entry = tracker.plan()
+    if entry["rows"][0]["action"] == "tracker-ff":
+        assert any("origin's differs" in n and "t-b" in n for n in entry["notes"]), entry
+    else:
+        assert entry["rows"][0]["action"] == "needs-human" and "t-b" in entry["rows"][0]["reason"], entry
+
+
 def test_local_progress_on_what_origin_still_has_is_not_a_loss(tracker):
     """Origin holds the committed state, so newer local evidence and titles replace nothing."""
     old = {"acceptance": [criterion("Verified", "old")]}
     tracker.start([ticket("t-a", **old)],
                   [ticket("t-a", 5, title="Better", acceptance=[criterion("Verified", "new")])],
                   [ticket("t-a", **old), ticket("t-o")])
-    assert tracker.plan()["rows"][0]["action"] == "tracker-ff"
+    entry = tracker.plan()
+    assert entry["rows"][0]["action"] == "tracker-ff"
+    assert not any("origin's differs" in n for n in entry["notes"]), entry["notes"]
 
 
 def test_hidden_close_and_replaced_block_reason_are_named(tracker):

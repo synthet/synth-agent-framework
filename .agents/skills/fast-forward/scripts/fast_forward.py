@@ -433,6 +433,8 @@ def ticket_losses(before: list[dict], after: dict[str, dict], base: dict[str, di
                 what.append(f"criterion {a.get('ac_id')}")
             elif not local:
                 was = committed.get(a.get("ac_id"), {})
+                if known and not same_version and a.get("text") not in (b.get("text"), was.get("text")):
+                    what.append(f"text of {a.get('ac_id')}")
                 if a.get("evidence") and a["evidence"] not in (b.get("evidence"), was.get("evidence")) \
                         and not (b.get("evidence") and (same_version or not known)):
                     what.append(f"evidence of {a.get('ac_id')}")
@@ -454,20 +456,37 @@ def ticket_losses(before: list[dict], after: dict[str, dict], base: dict[str, di
     return [_plain(x) for x in dict.fromkeys(out)]
 
 
-def _plain(text: str) -> str:
+def _plain(text: str, limit: int = 300) -> str:
     """Ticket text goes into a table and a report: keep it on one line and inside its cell."""
-    return re.sub(r"[\x00-\x1f\x7f|`]", "?", text)[:300]
+    return re.sub(r"[\x00-\x1f\x7f|`]", "?", text)[:limit]
 
 
 def _some(items: list[str], limit: int = 8) -> str:
     return "; ".join(items[:limit]) + (f"; and {len(items) - limit} more" if len(items) > limit else "")
 
 
-def ticket_notes(local: list[dict], origin: list[dict], after: dict[str, dict]) -> list[str]:
-    """Differences that are normal, so they don't block, but that a reader should know about."""
-    def text(t: dict):
-        return [t.get("title"), t.get("body"), [c.get("body") for c in t.get("comments") or []],
-                [(a.get("text"), a.get("evidence")) for a in t.get("acceptance") or []]]
+def ticket_values(t: dict) -> dict:
+    """Everything a ticket says, apart from its comments, by name."""
+    out = {f: t.get(f) for f in (*TICKET_FIELDS, "status", "owner", "blocked_reason", "unblock_condition")}
+    for a in t.get("acceptance") or []:
+        out.update({(a.get("ac_id"), k): a.get(k) for k in ("text", "evidence", "verdict")})
+    return out
+
+
+def hides_origin(old: dict, new: dict, known: dict | None) -> bool:
+    """True when origin's ticket says something that the result doesn't. A higher local version may replace what
+    equals the committed snapshot; at the same version any difference counts, because it can be masked text."""
+    if match_comments(old, new)[1]:
+        return True
+    mine, now, was = ticket_values(old), ticket_values(new), ticket_values(known or {})
+    exempt = known is not None and old.get("version", 1) != new.get("version", 1)
+    return any(v != now.get(k) and not (exempt and v == was.get(k)) and (known or v not in (None, "", [], "Unknown"))
+               for k, v in mine.items())
+
+
+def ticket_notes(local: list[dict], origin: list[dict], after: dict[str, dict], base: dict[str, dict]) -> list[str]:
+    """Differences that don't block but that a reader must see. Together with ticket_losses this leaves no silent
+    case: what origin holds and the result lacks either blocks the row or is named here."""
     moved = sorted({t["id"] for t in local if t["id"] in after
                     and any(t.get(k) != after[t["id"]].get(k) for k in ("status", "owner", "blocked_reason",
                                                                             "unblock_condition"))})
@@ -475,19 +494,18 @@ def ticket_notes(local: list[dict], origin: list[dict], after: dict[str, dict]) 
     reopened = sorted({t["id"] for t in origin if t["id"] in after and t.get("status") in closed
                        and after[t["id"]].get("status") not in closed})
     masked = sorted({t["id"] for t in local if t["id"] in after and match_comments(t, after[t["id"]])[1]})
-    kept = sorted({t["id"] for t in origin if t["id"] in after and t.get("version") == after[t["id"]].get("version")
-                   and text(t) != text(after[t["id"]])})
+    kept = sorted({t["id"] for t in origin if t["id"] in after and hides_origin(t, after[t["id"]], base.get(t["id"]))})
     out = []
     if moved:
         out.append(_plain(f"{len(moved)} ticket(s) take a newer status, owner or block reason: {', '.join(moved[:8])}"))
     if reopened:
         out.append(_plain(f"{len(reopened)} ticket(s) closed on origin stay open here, because the local version is "
-                          f"higher; check which is right: {', '.join(reopened[:8])}"))
+                          f"higher; check which is right: {', '.join(reopened)}", 2000))
     if masked:
         out.append(_plain(f"{len(masked)} ticket(s) take origin's wording of a comment: {', '.join(masked[:8])}"))
     if kept:
-        out.append(_plain(f"{len(kept)} ticket(s) keep the local text where origin's differs at the same version; "
-                          f"compare before publishing the tracker: {', '.join(kept[:8])}"))
+        out.append(_plain(f"{len(kept)} ticket(s) keep the local content where origin's differs; "
+                          f"compare before publishing the tracker: {', '.join(kept)}", 2000))
     return out
 
 
@@ -530,7 +548,7 @@ def tracker_preview(top: Path, rec: dict, timeout: float) -> dict:
         return {"snapshot": hashlib.sha256(local).hexdigest(),
                 "store": hashlib.sha256(store).hexdigest() if store is not None else None,
                 "problems": ticket_losses(mine, after, base) + ticket_losses(theirs, after, base, local=False),
-                "notes": ticket_notes(mine, theirs, after)}
+                "notes": ticket_notes(mine, theirs, after, base)}
     except (GitError, TimeoutError, OSError, ValueError) as exc:
         return {"reason": _plain(str(exc))}
     finally:
