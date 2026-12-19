@@ -71,6 +71,10 @@ Invariants that hold for every owner:
 | Private repositories and the owner's private marketplace | Skills and tools that can't be public | Their own skills, listed in the owner's private workspace | Anything referenced from a public repository |
 | Product and template repositories | Their own product | Only project-prefixed skills used inside the repository, plus, in a public fork, the skills inherited from its upstream project ([details](#ownership-map)) | Any plugin or marketplace manifest, except a server-only plugin the spec gives an MCP server repository (rows above); seeded copies of library or plugin skills |
 
+The table keeps the repository names used in the spec. Four of them have a different name on GitHub:
+`synthet-agent-flow` is `synth-agent-flow`, `synthet-agent-mailbox` is `synth-agent-mail`,
+`synthet-agent-swarm` is `synth-agent-swarm`, and `synthet-llm-wiki` is `synth-agent-wiki`.
+
 ## flow and task
 
 The two plugins split on state, not on verb. Both have `status`, `next`, `plan`, `loop` and `retro`
@@ -145,12 +149,13 @@ Generated from `scripts/skill_inventory.py --json` on the main PC (2026-12-13) a
 Project-owned skills in product repositories stay with those repositories under rule 6.
 `skill_inventory.py` lists them per project.
 
-Two public product forks also carry skills inherited from their upstream projects: `synth-term` (from
-`warpdotdev/warp`), for example under `resources/bundled/`, and `synth-code` (from `zed-industries/zed`),
-for example `crates/agent_skills/builtin/create-skill`. Those skills belong to the upstream project, as in
-rule 1. They arrive through upstream merges, ship only as part of the fork's product, and are never copied
-into the framework library or another plugin. This covers only inherited skills: a skill the fork adds
-itself follows the placement rules, and a seeded copy of a library skill is still a defect to retire.
+A public fork also carries the skills inherited from its upstream project. Today these are `synth-term` (from
+`warpdotdev/warp`), for example under `resources/bundled/`; `synth-code` (from `zed-industries/zed`), for
+example `crates/agent_skills/builtin/create-skill`; and `herdr-app` (from `herdrdev/herdr-app`), `src/SKILL.md`.
+Those skills belong to the upstream project, as in rule 1. They ship only as part of the fork's product, any
+change the fork needs stays in the fork, and they are never copied into the framework library or another plugin.
+This covers only inherited skills: a skill the fork adds itself follows the placement rules, and a seeded copy of
+a library skill is still a defect to retire.
 
 Some MCP server repositories also carry `plugins/*.plugin.json` files. Those are the server's own
 declarative alias packs (tool and field aliases), not Claude Code plugins, and these rules don't cover them.
