@@ -52,6 +52,10 @@ All notable changes to this framework are documented here. The format follows
   (scf-iydu4).
 - The confirmation rule accepts the owner's standing instructions for side-effecting operations they name. Destructive
   operations still always need confirmation.
+- Skills: `fast-forward` explains how to update a checkout whose only change is the agent-flow snapshot without losing
+  tickets, and to publish tracker changes before updating checkouts. `cross-pc-ssh` covers private repositories a peer
+  can't fetch over ssh. `session-fanout` explains Herdr's "Add a machine" list. Plugins: git 0.5.8, cross-pc 0.5.14,
+  agent-ops 0.8.4. (scf-nooyb)
 
 ### Added
 

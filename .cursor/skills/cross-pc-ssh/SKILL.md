@@ -88,6 +88,15 @@ alone, and the guard then accepts exactly the boundary commits recorded when it 
   peer's login has expired (only the owner can log in again there), and codex `workspace-write` has no network,
   so `git fetch` fails. For a repo that is behind, ask the owner for a fresh login or use the coordination
   skill's SSH route.
+- A private repository can fail to fetch on the peer in any ssh session: Git Credential Manager reports "Unable to
+  persist credentials with the 'wincredman' credential store". Don't change the credential setup. A pull from a
+  session on that PC works. Otherwise send the commits from a PC that has them. This helper refuses those commands,
+  so use the owner-approved SSH route for repos that are behind in cross-pc-coordination, section 4 (one encoded
+  script per peer), with a bundle in place of its `git fetch origin`:
+  1. Here, after a fetch: `git bundle create <file> origin/<default> ^<peer HEAD>`. Copy it outside the peer checkout.
+  2. On the peer: `git bundle verify <file>`, then
+     `git fetch <file> refs/remotes/origin/<default>:refs/remotes/origin/<default>`.
+  3. Compare the peer's `origin/<default>` with the commit GitHub reports before anything moves, then fast-forward.
 
 ## Gates
 
@@ -95,7 +104,7 @@ alone, and the guard then accepts exactly the boundary commits recorded when it 
   (it uses the peer's account and quota); `--allow-edits` changes files on the peer. Both need the user's
   go-ahead for the task.
 - Don't widen the scope: no `--path` to another repository, no raw `ssh <alias> <command>` for things the
-  helper refuses, no edits to the peer's ssh, firewall or agent configuration.
+  helper refuses (only the owner-approved routes in cross-pc-coordination, section 4, are exempt), no edits to the peer's ssh, firewall or agent configuration.
 - Durable requests and results between the PCs go through `cross-pc-sync` or `cross-pc-message`, not
   through files written into the peer checkout.
 

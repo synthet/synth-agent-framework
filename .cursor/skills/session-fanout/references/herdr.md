@@ -35,6 +35,17 @@ herdr-app do tab.new '{"space":"<id>","name":"logs","folder":"C:/src/gallery","f
   asks for it.
 - After any unclear result, run `herdr-app ls` before you try again. A second call makes a second tab and session.
 
+## Other PCs
+
+In "Add a machine", the "Over SSH" tab offers the named `Host` entries from this PC's `~/.ssh/config` and the files it
+includes. It skips patterns such as `Host *`, shows machines that are already added separately, and doesn't search the
+network. So an empty list doesn't mean that a PC is unreachable.
+
+- If `ssh <name> hostname` works without a password, the user can type that name on that tab, under "Or type how ssh
+  reaches it", or run `hc machine add <name>`. No SSH config entry is needed.
+- `hc machine ls` shows each machine and its `state`. Check it before you retry an add that timed out: it can have connected since.
+- Adding a machine can install herdr-core there, so leave it to the user.
+
 ## Watch
 
 Use `session-watch`: `watch.py status --herdr` shows which tab each session is in, `read` prints its screen, and `show` brings it

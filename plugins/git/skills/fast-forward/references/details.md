@@ -12,6 +12,8 @@ Load this when a run crosses PCs, runs under Git Bash on Windows, or meets a gen
   it by normalized origin and root commits, as `cross-pc:ssh` does, never by folder name.
 - After a default branch moves, offer to draft the note telling the peers to fast-forward too. Sending it
   is the user's call.
+- Publish tracker changes first and update checkouts last: every merged tracker PR puts the checkouts you just
+  updated behind again. Finish with a fresh fetch and comparison, because other sessions push too.
 - Fetch in parallel; move refs one repository at a time, so the report and undo stay in order.
 
 ## Windows
@@ -29,6 +31,33 @@ A tracker snapshot such as `.agent-flow/tickets.jsonl` that both sides changed i
 timestamp. Use the tracker's own export or import, within the task's scope; otherwise it is a
 `needs-human` item. Build output that appears after a local test run (`*.egg-info/`, `__pycache__/`,
 `target/`) is worth one suggested `.gitignore` line, not a listing every run.
+
+**A checkout that is behind, with only the tracker snapshot changed.** With the owner's go-ahead, and after any
+session that writes to this tracker says it is safe:
+
+1. Before any other tracker command, copy `tickets.jsonl` outside the repository: it can hold tickets the store
+   doesn't know. Back up `flow.db` with SQLite's backup, because a plain file copy can miss `flow.db-wal`.
+2. Save `git show origin/<default>:.agent-flow/tickets.jsonl` to a second file. You will import both files, and an
+   import replaces a whole ticket when the incoming version is higher, or equal with a later time. So first list the
+   tickets each file would replace, and look for local work that the incoming copy lacks:
+   - a comment, criterion or evidence;
+   - an edit to any other field, such as the title, description, labels, scope or links: the local value differs both
+     from the incoming one and from `git show HEAD:.agent-flow/tickets.jsonl`.
+
+   If there is any, stop and show it to the owner. Three differences are normal, but name them: evidence that a later check
+   replaced, text with private names masked, and status, owner or lease taken from the newer version.
+3. Run `agent-flow import <file>` for your copy from step 1, then for origin's file.
+4. Only then run `git checkout -- .agent-flow/tickets.jsonl`, and
+   `git merge --ff-only --no-overwrite-ignore origin/<default>`.
+5. Run `agent-flow export`, also when step 4 failed: it puts the local tickets back in the snapshot.
+6. Compare by ticket id with both files. Every ticket must still be there, at the same or a newer version, and
+   everything step 2 looks for must be intact, apart from what it settled. Otherwise stop and report the backup path.
+   A matching version alone proves nothing: two PCs can give the same ticket different edits.
+
+When a ticket has the same version and time on both sides, import keeps the local text, even where origin's was
+cleaned of private names. Compare the text too before you publish that tracker.
+
+Why: the store doesn't know origin's new tickets until the import, so an export before it drops them from the snapshot.
 
 **A tracker that origin starts tracking.** agent-flow keeps its store in the git-ignored
 `.agent-flow/flow.db`; `tickets.jsonl` is only its export. When origin begins tracking `.agent-flow/`
