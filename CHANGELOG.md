@@ -22,6 +22,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `session-fanout` says how to move a running terminal to another Herdr space, when the user asks, and how to tell which
+  project a tab belongs to. `flow-review-sessions` compares a ticket with the published tracker before calling it open, sends
+  incomplete batches back, and drops items another session has. `verification-before-completion` compares what a check
+  covered with the claim (scf-jnzd1). agent-ops 0.8.7, flow 0.7.3, sdlc 0.5.11.
 - `session-fanout` groups tabs by project instead of by theme. Its prompts tell a session to carry on after the plan when
   the user allowed that, and the closing text fits every scope. `lesson-to-skill` finds the repository that owns a skill,
   and looks for the same lesson in other sessions, before it proposes one (scf-f1h2a, scf-a7czx). agent-ops 0.8.6,

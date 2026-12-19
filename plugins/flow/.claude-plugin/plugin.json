@@ -1,6 +1,6 @@
 {
   "name": "flow",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Stateless conversation loop: status, recap, plan, explain, next, until, loop, go, check, fix, retro and resume, from the conversation alone; plus tracks, a recap of the project's recent work, and review-sessions, which finds unfinished work in old sessions.",
   "author": {
     "name": "synthet"

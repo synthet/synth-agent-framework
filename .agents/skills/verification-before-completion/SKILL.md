@@ -37,6 +37,7 @@ python .claude/skills/verification-before-completion/scripts/harness.py --framew
 6. **Treat on-screen state as a proxy in desktop apps.** An app can show an edit it hasn't saved. Before saying a change is applied, trigger the app's save, then read the stored file or database and compare the values. If you can't read them, report the change as visible on screen only.
 7. **A saved setting is not a working one.** When a change takes effect only after a restart, reload or new login, report it as configured, not done, and name the check to run afterwards. Then read the live state, not the setting: a pagefile can be listed in the Windows settings and still be missing from `Win32_PageFileUsage`. Why: a setting that never took effect goes unnoticed until the protection is needed.
 8. **A lost result is unknown.** After a crash, timeout or restart swallowed a command's output, read what it would have changed (a version, a file, a PR, a row) before you say it ran or didn't, and before you run it again.
+9. **A check proves only what it covered.** Before you act on a pass, compare the number of things it checked with the number in the claim. If they differ, explain the difference first. Why: a comparison can match 14 distinct hashes and say nothing yet about the 43 entries it was meant to cover.
 
 ## Use with
 

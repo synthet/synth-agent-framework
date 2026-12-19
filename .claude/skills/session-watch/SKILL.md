@@ -90,7 +90,8 @@ the tab and confirms it from Herdr's own status. On any other error, say so and 
 
 Never identify a session by tab position or working folder alone. Never use `type_text`, `press_key`, `hotkey` or
 `set_value` on a Synth Term window: the user answers. For the same reason, in Herdr never use `hc send`, `hc keys`,
-`hc interrupt` or `terminal.send_key` on a session. Don't close, move, rename or regroup the user's tabs.
+`hc interrupt` or `terminal.send_key` on a session. Don't close, move, rename or regroup the user's tabs, unless
+they ask for it: then follow Regroup in `session-fanout`'s `references/herdr.md`.
 
 ## Report
 

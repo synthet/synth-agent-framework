@@ -56,3 +56,21 @@ forward. Its `wait` reports the next question.
 - Don't answer for the user. `hc send` and `hc keys` type into the session, and `hc send --force` can answer an open dialog.
 - Close only tabs you opened and the user no longer needs. Closing a tab or space ends its sessions. Closing the Herdr
   window doesn't.
+
+## Regroup
+
+Only when the user asks for it. There is no command that moves a tab to another space, and changing the labels of a terminal
+that has a pane leaves its tab where it is. Take the pane away first, then relabel it. The program keeps running.
+
+1. Save `herdr-app ls` to a file, and note `foreground.pid` from `hc get <t> --json` for every terminal.
+2. Decide the project from `foreground.cwd` in `hc get`, not from the tab name or the starting folder: a session can work in
+   another project than the one its tab was opened in.
+3. Prefer renaming (`space.rename`, `tab.rename`) to moving. This was tested with idle shells only: ask the user before you
+   move a terminal with an agent session, and never move one that is working.
+4. To move one: `herdr-app do terminal.park '{"terminal":"t7"}'`, wait until `herdr-app ls` no longer lists it, then
+   `hc label t7 herdr.space=<space id> herdr.tab=<new id>`, where a new id is `tb` (a space: `sp`) and 32 random hex digits.
+   An unknown space id makes a new space, which `space.rename` can name. An emptied space disappears by itself.
+5. Run `herdr-app ls` and `hc get <t> --json` again. Every terminal must be listed, with the same `foreground.pid` and with
+   `keep` true: `terminal.park` turns `keep` off, and Herdr turns it on again when it shows the terminal.
+
+Try it on a throwaway terminal first when the Herdr version differs from the one named at the top.

@@ -40,6 +40,8 @@ If `pending` is 0, go to step 4.
 
 Give each batch file to one read-only subagent with [references/reviewer-brief.md](references/reviewer-brief.md), at most
 four at a time. Review a single batch yourself. Digests are private: don't send them to another provider unless the user asks.
+Put the `tool`, `id` and `hash` of every session of the batch in the prompt and ask for exactly one entry for each, never a
+placeholder.
 
 | Verdict | Meaning |
 |---|---|
@@ -51,8 +53,14 @@ four at a time. Review a single batch yourself. Digests are private: don't send 
 
 ## 3. Check and record
 
-Check the evidence of every `unfinished` session yourself: open the pull request, ticket, file or commit it names. Then
-put all results in one file and store them:
+Check the evidence of every `unfinished` session yourself: open the pull request, ticket, file or commit it names.
+
+Check that every session has a real entry, and send the batch back to its reviewer if one is missing. Reviewers don't see
+each other's batches, so drop an item that another session or an open index item already has, and name that one in the
+reason. If that leaves a session without an open item, its verdict becomes `superseded`, naming the session or item that
+keeps it.
+
+Then put all results in one file and store them:
 
 ```bash
 python <skill-dir>/scripts/review.py record results.json --run <the --out folder>
