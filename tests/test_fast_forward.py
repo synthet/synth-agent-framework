@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shutil
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -297,3 +300,368 @@ def test_fetch_failure_is_reported_not_waited_on(env, tmp_path):
     p = plan(work, tmp_path)
     assert actions(p) == ["needs-human"]
     assert "fetch failed" in p["repos"][0]["rows"][0]["reason"]
+
+
+# ---------------------------------------------------------------- tracker-ff
+
+SNAP = ".agent-flow/tickets.jsonl"
+
+# A small agent-flow: the same store location, import rule and automatic export as the real one. FAKE_FAIL and
+# FAKE_DROP act only on the checkout named by FAKE_REAL, so the preview (which works on a copy) still passes.
+FAKE_FLOW = """
+import json, os, pathlib, sqlite3, sys
+root = pathlib.Path(os.environ["AGENT_FLOW_HOME"])
+home = root / ".agent-flow"
+assert "AGENT_FLOW_DB" not in os.environ
+if not (home / "config.json").exists():
+    sys.exit("no .agent-flow/ here")
+cmd, rest = sys.argv[1], sys.argv[2:]
+real = os.path.normcase(str(root)) == os.path.normcase(os.environ.get("FAKE_REAL", ""))
+if real and os.environ.get("FAKE_FAIL") in (cmd, f"{cmd}:{rest[0] if rest else ''}"):
+    sys.exit("fake failure")
+fresh = not (home / "flow.db").exists()
+db = sqlite3.connect(home / "flow.db")
+db.execute("PRAGMA journal_mode = WAL")
+db.execute("CREATE TABLE IF NOT EXISTS t (id TEXT PRIMARY KEY, body TEXT)")
+
+def load(path):
+    for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        row = db.execute("SELECT body FROM t WHERE id = ?", (r["id"],)).fetchone()
+        cur = json.loads(row[0]) if row else None
+        if cur is None or (r["version"], r["updated_at"]) > (cur["version"], cur["updated_at"]):
+            if r.get("external_key"):
+                for i, b in db.execute("SELECT id, body FROM t").fetchall():
+                    if i != r["id"] and json.loads(b).get("external_key") == r["external_key"]:
+                        db.execute("DELETE FROM t WHERE id = ?", (i,))
+            db.execute("INSERT OR REPLACE INTO t VALUES (?, ?)", (r["id"], json.dumps(r, sort_keys=True)))
+    if real and os.environ.get("FAKE_DROP"):
+        db.execute("DELETE FROM t WHERE id = ?", (os.environ["FAKE_DROP"],))
+    db.commit()
+
+def export(path):
+    rows = [b for (b,) in db.execute("SELECT body FROM t ORDER BY id")]
+    pathlib.Path(path).write_bytes("".join(b + "\\n" for b in rows).encode())
+
+if fresh and (home / "tickets.jsonl").exists():
+    load(home / "tickets.jsonl")
+if cmd == "import":
+    load(rest[0])
+    export(home / "tickets.jsonl")
+elif cmd == "export":
+    export(rest[rest.index("--out") + 1] if "--out" in rest else home / "tickets.jsonl")
+else:
+    sys.exit("unknown command")
+db.close()
+"""
+
+
+def ticket(tid: str, version: int = 1, **kw) -> dict:
+    stamp = f"2026-01-01T00:00:{version:02d}.000Z"
+    return {"id": tid, "title": f"Title {tid}", "body": "", "status": "ready", "version": version, "type": "feature",
+            "priority": "p2", "lane": "feature", "labels": [], "deps": [], "acceptance": [], "comments": [],
+            "owner": None, "external_key": None, "created_by": "agent:test", "created_at": "2026-01-01T00:00:00.000Z",
+            "updated_at": stamp, **kw}
+
+
+def note(body: str, second: int = 1, actor: str = "agent:a") -> dict:
+    return {"kind": "note", "actor": actor, "body": body, "created_at": f"2026-01-02T00:00:{second:02d}.000Z"}
+
+
+def criterion(verdict: str = "Unknown", evidence: str | None = None, text: str = "WHEN x THEN y") -> dict:
+    return {"ac_id": "AC-1", "text": text, "verdict": verdict, "evidence": evidence}
+
+
+def jsonl(*tickets: dict) -> str:
+    return "".join(json.dumps(t, sort_keys=True) + "\n" for t in tickets)
+
+
+def board(work: Path) -> dict[str, dict]:
+    return {t["id"]: t for t in map(json.loads, (work / SNAP).read_text(encoding="utf-8").splitlines())}
+
+
+class Tracker:
+    """A behind checkout with an agent-flow store, a local snapshot and a newer snapshot on origin."""
+
+    def __init__(self, tmp_path: Path, monkeypatch, command: list[str]):
+        self.tmp, self.command = tmp_path, command
+        self.work, self.other = setup(tmp_path)
+        monkeypatch.setenv("FAST_FORWARD_AGENT_FLOW", json.dumps(command))
+        monkeypatch.setenv("FAKE_REAL", str(self.work.resolve()))
+        # Settings of the calling session must not redirect the harness to another tracker.
+        monkeypatch.setenv("AGENT_FLOW_HOME", str(tmp_path / "elsewhere"))
+        monkeypatch.setenv("AGENT_FLOW_DB", str(tmp_path / "elsewhere.db"))
+
+    def flow(self, *args: str) -> None:
+        env = {k: v for k, v in os.environ.items() if k != "AGENT_FLOW_DB" and not k.startswith("FAKE_")}
+        subprocess.run([*self.command, *args], cwd=self.work, check=True, capture_output=True,
+                       env={**env, "AGENT_FLOW_HOME": str(self.work)})
+
+    def start(self, base: list[dict], local: list[dict], origin: list[dict], extra: dict | None = None) -> str:
+        """base is committed, local is in the store and the changed snapshot, origin is what the remote has now."""
+        commit(self.other, ".agent-flow/.gitignore", "flow.db\nflow.db-*\n")
+        commit(self.other, ".agent-flow/config.json", CONFIG)
+        push_new(self.other, SNAP, jsonl(*base))
+        g(self.work, "pull", "-q", "--ff-only")
+        (self.work / SNAP).write_bytes(jsonl(*local).encode())
+        self.flow("export")  # creates the store from the snapshot
+        for rel, text in (extra or {}).items():
+            commit(self.other, rel, text)
+        return push_new(self.other, SNAP, jsonl(*origin))
+
+    def plan(self) -> dict:
+        return plan(self.work, self.tmp)["repos"][0]
+
+    def apply(self) -> tuple[int, dict, dict]:
+        code, receipt = apply(self.tmp, "--backup-dir", str(self.tmp / "backup"))
+        return code, receipt["repos"][0], receipt["repos"][0]["outcomes"][0]
+
+
+CONFIG = json.dumps({"version": 1, "prefix": "t"}) + "\n"
+
+
+@pytest.fixture()
+def tracker(env, tmp_path, monkeypatch):
+    fake = tmp_path / "fake_flow.py"
+    fake.write_text(FAKE_FLOW, encoding="utf-8")
+    return Tracker(tmp_path, monkeypatch, [sys.executable, str(fake)])
+
+
+def files(root: Path) -> dict[str, bytes]:
+    """Every file outside .git, except SQLite's own shared-memory and log files."""
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*")
+            if p.is_file() and ".git" not in p.relative_to(root).parts and not p.name.startswith("flow.db-")}
+
+
+def test_tracker_ff_keeps_local_and_origin_tickets(tracker):
+    base = [ticket("t-a"), ticket("t-b")]
+    local = [ticket("t-a", 2, comments=[note("mine")]), ticket("t-b"), ticket("t-local")]
+    new = tracker.start(base, local, [ticket("t-a"), ticket("t-b", 3, title="Renamed"), ticket("t-origin")],
+                        {"code.txt": "new\n"})
+    before, cfg = files(tracker.work), digest(tracker.work)
+    entry = tracker.plan()
+    assert [r["action"] for r in entry["rows"]] == ["tracker-ff"], entry
+    assert files(tracker.work) == before  # planning changes nothing
+    code, repo, outcome = tracker.apply()
+    assert code == 0, repo
+    assert g(tracker.work, "rev-parse", "HEAD") == new
+    assert digest(tracker.work) == cfg
+    after = board(tracker.work)
+    assert sorted(after) == ["t-a", "t-b", "t-local", "t-origin"]
+    assert (after["t-a"]["version"], after["t-b"]["version"]) == (2, 3)
+    assert after["t-a"]["comments"] == [note("mine")] and after["t-b"]["title"] == "Renamed"
+    saved = Path(repo["tracker_backup"])
+    assert tracker.work.resolve() not in saved.resolve().parents
+    assert (saved / "tickets.jsonl").read_bytes() == before[SNAP]
+    db = sqlite3.connect(saved / "flow.db")
+    assert {i for (i,) in db.execute("SELECT id FROM t")} == {"t-a", "t-b", "t-local"}
+    db.close()
+
+
+def test_tracker_row_needs_a_backup_folder_outside_the_repository(tracker):
+    tracker.start([ticket("t-a")], [ticket("t-a", 2)], [ticket("t-a"), ticket("t-o")])
+    tracker.plan()
+    before = files(tracker.work)
+    assert apply(tracker.tmp)[0] == 2
+    code, receipt = apply(tracker.tmp, "--backup-dir", str(tracker.work / "bk"))
+    assert code == 1 and receipt["repos"][0]["outcomes"][0]["result"] != "ok"
+    assert files(tracker.work) == before
+
+
+def test_snapshot_ticket_unknown_to_the_store_is_kept(tracker):
+    tracker.start([ticket("t-a")], [ticket("t-a", 2)], [ticket("t-a"), ticket("t-o")])
+    (tracker.work / SNAP).write_bytes(jsonl(ticket("t-a", 2), ticket("t-file-only")).encode())
+    assert tracker.plan()["rows"][0]["action"] == "tracker-ff"
+    assert tracker.apply()[0] == 0
+    assert sorted(board(tracker.work)) == ["t-a", "t-file-only", "t-o"]
+
+
+def test_checkout_without_a_store_still_keeps_every_ticket(tracker):
+    tracker.start([ticket("t-a")], [ticket("t-a", 2)], [ticket("t-a"), ticket("t-o")])
+    for f in (tracker.work / ".agent-flow").glob("flow.db*"):
+        f.unlink()
+    assert tracker.plan()["rows"][0]["action"] == "tracker-ff"
+    assert not (tracker.work / ".agent-flow" / "flow.db").exists()
+    assert tracker.apply()[0] == 0
+    assert sorted(board(tracker.work)) == ["t-a", "t-o"]
+
+
+@pytest.mark.parametrize("mine, theirs, word", [
+    ({"comments": [note("mine")]}, {}, "note"),
+    ({"acceptance": [criterion()]}, {}, "AC-1"),
+    ({"acceptance": [criterion("Verified", "12 tests pass")]}, {"acceptance": [criterion()]}, "evidence"),
+    ({"acceptance": [criterion("Failed")]}, {"acceptance": [criterion()]}, "verdict"),
+    ({"title": "My better title"}, {}, "title"),
+    ({"labels": ["urgent"]}, {}, "labels"),
+])
+def test_import_that_would_drop_local_work_needs_human(tracker, mine, theirs, word):
+    """Origin's version is higher, so versions alone look fine."""
+    tracker.start([ticket("t-a")], [ticket("t-a", 2, **mine)], [ticket("t-a", 5, **theirs)])
+    before = files(tracker.work)
+    row = tracker.plan()["rows"][0]
+    assert row["action"] == "needs-human"
+    assert "t-a" in row["reason"] and word in row["reason"]
+    assert files(tracker.work) == before
+
+
+def test_ticket_removed_by_an_external_key_takeover_needs_human(tracker):
+    tracker.start([ticket("t-a")], [ticket("t-a"), ticket("t-mine", external_key="spec#1")],
+                  [ticket("t-a"), ticket("t-theirs", external_key="spec#1")])
+    row = tracker.plan()["rows"][0]
+    assert row["action"] == "needs-human" and "t-mine" in row["reason"]
+
+
+def test_origin_comment_that_the_local_copy_would_hide_needs_human(tracker):
+    tracker.start([ticket("t-a")], [ticket("t-a", 5)], [ticket("t-a", 2, comments=[note("theirs")])])
+    row = tracker.plan()["rows"][0]
+    assert row["action"] == "needs-human" and "t-a" in row["reason"] and "origin" in row["reason"]
+
+
+def test_note_with_a_masked_author_is_the_same_note(tracker):
+    mine, masked = note("same text", actor="agent:host1"), note("same text", actor="agent:peer-a")
+    tracker.start([ticket("t-a", comments=[masked])], [ticket("t-a", comments=[mine]), ticket("t-b")],
+                  [ticket("t-a", comments=[masked]), ticket("t-o")])
+    assert tracker.plan()["rows"][0]["action"] == "tracker-ff"
+
+
+def test_two_different_notes_at_the_same_moment_need_human(tracker):
+    tracker.start([ticket("t-a")], [ticket("t-a", 2, comments=[note("mine", actor="agent:a")])],
+                  [ticket("t-a", 5, comments=[note("theirs", actor="agent:b")])])
+    assert tracker.plan()["rows"][0]["action"] == "needs-human"
+
+
+def test_normal_differences_are_named_not_blocking(tracker):
+    base = [ticket("t-a", comments=[note("seen on host1")]), ticket("t-b", owner="agent:a")]
+    local = [*base, ticket("t-c")]
+    tracker.start(base, local, [ticket("t-a", comments=[note("seen on <host>")]),
+                                ticket("t-b", 4, owner="agent:b", status="in_progress")])
+    entry = tracker.plan()
+    assert entry["rows"][0]["action"] == "tracker-ff", entry
+    notes = " ".join(entry["notes"])
+    assert "t-a" in notes and "t-b" in notes
+
+
+def test_missing_agent_flow_needs_human(tracker, monkeypatch):
+    tracker.start([ticket("t-a")], [ticket("t-a", 2)], [ticket("t-a"), ticket("t-o")])
+    before = files(tracker.work)
+    monkeypatch.setenv("FAST_FORWARD_AGENT_FLOW", json.dumps([str(tracker.tmp / "no-such-program")]))
+    row = tracker.plan()["rows"][0]
+    assert row["action"] == "needs-human" and "agent-flow" in row["reason"]
+    assert files(tracker.work) == before
+
+
+def test_agent_flow_that_disappears_after_planning_is_refused(tracker, monkeypatch):
+    tracker.start([ticket("t-a")], [ticket("t-a", 2)], [ticket("t-a"), ticket("t-o")])
+    tracker.plan()
+    before = files(tracker.work)
+    monkeypatch.setenv("FAST_FORWARD_AGENT_FLOW", json.dumps([str(tracker.tmp / "no-such-program")]))
+    code, _, outcome = tracker.apply()
+    assert code == 1 and outcome["result"] == "refused"
+    assert files(tracker.work) == before
+
+
+@pytest.mark.parametrize("failure", ["import:tickets.jsonl", "import:origin.jsonl", "export", "export:--actor"])
+def test_agent_flow_failure_keeps_the_local_tickets(tracker, monkeypatch, failure):
+    local = [ticket("t-a", 2, comments=[note("mine")]), ticket("t-local")]
+    tracker.start([ticket("t-a")], local, [ticket("t-a"), ticket("t-o")])
+    assert tracker.plan()["rows"][0]["action"] == "tracker-ff"
+    monkeypatch.setenv("FAKE_FAIL", failure)
+    code, repo, outcome = tracker.apply()
+    assert code == 1 and outcome["result"] == "failed"
+    assert repo["tracker_backup"] in outcome["reason"]
+    after = board(tracker.work)
+    assert "t-local" in after and after["t-a"]["comments"] == [note("mine")]
+
+
+def test_failed_merge_keeps_the_local_tickets(tracker):
+    old_local = [ticket("t-a", 2), ticket("t-local")]
+    tracker.start([ticket("t-a")], old_local, [ticket("t-a"), ticket("t-o")], {"code.txt": "new\n"})
+    old = g(tracker.work, "rev-parse", "HEAD")
+    tracker.plan()
+    hook = tracker.work / ".git" / "refs" / "heads" / "main.lock"  # git can't move the branch while this exists
+    hook.write_bytes(b"")
+    code, repo, outcome = tracker.apply()
+    hook.unlink()
+    assert code == 1 and outcome["result"] == "failed" and repo["tracker_backup"] in outcome["reason"]
+    assert g(tracker.work, "rev-parse", "HEAD") == old
+    assert {"t-a", "t-local"} <= set(board(tracker.work))
+
+
+def test_ticket_lost_during_the_run_is_reported_as_failed(tracker, monkeypatch):
+    tracker.start([ticket("t-a")], [ticket("t-a", 2), ticket("t-local")], [ticket("t-a"), ticket("t-o")])
+    tracker.plan()
+    monkeypatch.setenv("FAKE_DROP", "t-local")
+    code, repo, outcome = tracker.apply()
+    assert code == 1 and outcome["result"] == "failed"
+    assert "t-local" in outcome["reason"] and repo["tracker_backup"] in outcome["reason"]
+    assert "t-local" in board(tracker.work)  # put back from the backup
+
+
+@pytest.mark.parametrize("where", ["store", "snapshot"])
+def test_ticket_change_after_planning_is_refused(tracker, where):
+    tracker.start([ticket("t-a")], [ticket("t-a", 2)], [ticket("t-a"), ticket("t-o")])
+    tracker.plan()
+    if where == "store":
+        extra = tracker.tmp / "extra.jsonl"
+        extra.write_bytes(jsonl(ticket("t-a", 3)).encode())
+        kept = (tracker.work / SNAP).read_bytes()
+        tracker.flow("import", str(extra))
+        (tracker.work / SNAP).write_bytes(kept)
+    else:
+        (tracker.work / SNAP).write_bytes(jsonl(ticket("t-a", 3)).encode())
+    before = files(tracker.work)
+    code, _, outcome = tracker.apply()
+    assert code == 1 and outcome["result"] == "refused" and "tracker" in outcome["reason"]
+    assert files(tracker.work) == before
+
+
+@pytest.mark.parametrize("incoming", [True, False])
+def test_second_changed_file_needs_human(tracker, incoming):
+    tracker.start([ticket("t-a")], [ticket("t-a", 2)], [ticket("t-a"), ticket("t-o")],
+                  {"a.txt": "theirs\n"} if incoming else None)
+    (tracker.work / "a.txt").write_bytes(b"mine\n")
+    before = files(tracker.work)
+    assert [r["action"] for r in tracker.plan()["rows"]] == ["needs-human"]
+    assert files(tracker.work) == before
+
+
+def test_staged_and_changed_again_needs_human(tracker):
+    tracker.start([ticket("t-a")], [ticket("t-a", 2)], [ticket("t-a"), ticket("t-o")])
+    g(tracker.work, "add", SNAP)
+    assert tracker.plan()["rows"][0]["action"] == "tracker-ff"
+    (tracker.work / SNAP).write_bytes(jsonl(ticket("t-a", 3)).encode())
+    assert tracker.plan()["rows"][0]["action"] == "needs-human"
+
+
+def test_unreadable_snapshot_needs_human(tracker):
+    tracker.start([ticket("t-a")], [ticket("t-a", 2)], [ticket("t-a"), ticket("t-o")])
+    (tracker.work / SNAP).write_bytes(b"<<<<<<< not json\n")
+    assert tracker.plan()["rows"][0]["action"] == "needs-human"
+
+
+@pytest.mark.skipif(not shutil.which("agent-flow"), reason="agent-flow is not installed")
+def test_tracker_ff_with_the_real_agent_flow(env, tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_FLOW_REGISTRY", str(tmp_path / "registry.json"))
+    real = Tracker(tmp_path, monkeypatch, [shutil.which("agent-flow")])
+    base = [ticket("t-aaaaa"), ticket("t-bbbbb")]
+    local = [ticket("t-aaaaa", 2, comments=[note("mine")], acceptance=[criterion("Verified", "ran it")]),
+             ticket("t-bbbbb"), ticket("t-ccccc")]
+    new = real.start(base, local, [ticket("t-aaaaa"), ticket("t-bbbbb", 3, title="Renamed"), ticket("t-ddddd")])
+    entry = real.plan()
+    assert entry["rows"][0]["action"] == "tracker-ff", entry
+    code, repo, _ = real.apply()
+    assert code == 0, repo
+    assert g(real.work, "rev-parse", "HEAD") == new
+    after = board(real.work)
+    assert {k: v["version"] for k, v in after.items()} == {"t-aaaaa": 2, "t-bbbbb": 3, "t-ccccc": 1, "t-ddddd": 1}
+    assert after["t-aaaaa"]["comments"][0]["body"] == "mine"
+    assert after["t-aaaaa"]["acceptance"][0]["evidence"] == "ran it"
+    assert not (tmp_path / "elsewhere").exists() and not (tmp_path / "elsewhere.db").exists()
+
+
+@pytest.mark.skipif(not shutil.which("agent-flow"), reason="agent-flow is not installed")
+def test_real_agent_flow_import_that_would_drop_a_comment_needs_human(env, tmp_path, monkeypatch):
+    real = Tracker(tmp_path, monkeypatch, [shutil.which("agent-flow")])
+    real.start([ticket("t-aaaaa")], [ticket("t-aaaaa", 2, comments=[note("mine")])], [ticket("t-aaaaa", 5)])
+    row = real.plan()["rows"][0]
+    assert row["action"] == "needs-human" and "t-aaaaa" in row["reason"]
