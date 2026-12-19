@@ -32,8 +32,20 @@ timestamp. Use the tracker's own export or import, within the task's scope; othe
 `needs-human` item. Build output that appears after a local test run (`*.egg-info/`, `__pycache__/`,
 `target/`) is worth one suggested `.gitignore` line, not a listing every run.
 
-**A checkout that is behind, with only the tracker snapshot changed.** With the owner's go-ahead, and after any
-session that writes to this tracker says it is safe:
+**A checkout that is behind, with only the tracker snapshot changed.** The harness does this as a `tracker-ff` row,
+after any session that writes to this tracker says it is safe. `plan` rehearses the import with agent-flow on a
+temporary copy, and offers the row only when no ticket, comment or criterion from either side, and no local evidence
+or edit, would be lost. An edit on origin that a higher local version would hide also blocks the row, if the committed
+snapshot shows that origin changed it. Every other value that one side holds and the result lacks is named in the
+plan's notes, ticket by ticket: a status, owner, block reason or branch, a withdrawn verdict, or an edit with no
+committed version to compare with. Two things are left out: a value that equals the committed snapshot and was
+replaced by a higher version, and bookkeeping (leases, counters, claim, close and update times). `plan` changes no
+ticket data, but reading the database can leave SQLite's `flow.db-wal` and `flow.db-shm` beside it.
+`apply` does steps 1 to 6 and reports `failed` with the backup path if anything is missing. A comment counts as the
+same when its kind and time match, and its author or text does, because published snapshots can have names masked.
+
+The row is `needs-human` when agent-flow is missing, when another tracked file changed too, in a linked worktree, or
+when something would be lost. Then use the list in the row, and these steps by hand with the owner's go-ahead:
 
 1. Before any other tracker command, copy `tickets.jsonl` outside the repository: it can hold tickets the store
    doesn't know. Back up `flow.db` with SQLite's backup, because a plain file copy can miss `flow.db-wal`.

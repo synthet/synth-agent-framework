@@ -68,6 +68,7 @@ python -I "$FF" apply --plan <scratch>/ff-plan.json [--backup-dir <folder outsid
 | `ff` | `merge --ff-only` to the fetched SHA in the checkout holding the default branch; unrelated edits stay | apply |
 | `ff-ref` | No worktree holds the default branch: `update-ref` with the expected old SHA | apply |
 | `archive-ff` | Untracked or ignored files identical (git-normalized) to incoming ones: backed up, verified, removed, then `ff` | apply, with `--backup-dir` |
+| `tracker-ff` | `.agent-flow/tickets.jsonl` is the only tracked change, and a rehearsed import on a copy of the tracker keeps every ticket: back up the snapshot and database, import both sides' tickets, `ff`, export, compare each ticket | apply, with `--backup-dir` |
 | `switch` | The current branch is merged (in origin's history, or with `--gh` a PR merged at this exact head) and clean | apply |
 | `needs-human` | Diverged, local commits, overlapping edits, a different untracked or ignored file, the default branch checked out elsewhere, an operation in progress, a fetch that failed or timed out | you, with the user |
 
@@ -75,6 +76,8 @@ python -I "$FF" apply --plan <scratch>/ff-plan.json [--backup-dir <folder outsid
   HEAD, SHAs, holder, tracked changes or collision hashes moved since planning; re-plan instead of forcing.
 - It compares the git configuration digest after each action and stops all writes on drift. Report a
   drift; never restore or "fix" the configuration yourself.
+- `tracker-ff` writes to the tracker, so ask any session that uses it first. The plan's notes name tickets that take a
+  newer status or origin's wording, or stay open though origin closed them; show them. A failed row gives the backup path: stop there and show the user.
 - A timed-out fetch usually waits on a credential prompt. Report it as `needs-human: auth`.
 - Without the harness (no Python), the manual rules are:
 

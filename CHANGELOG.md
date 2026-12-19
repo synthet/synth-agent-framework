@@ -14,8 +14,11 @@ All notable changes to this framework are documented here. The format follows
   flow 0.7.0.
 - `cross-pc-save-work` has a `restore` command. It verifies a saved set, prints every step, and with `--apply` rebuilds it
   in new branches and worktrees. An existing branch name or path refuses the restore before anything is written, and tracker
-  lines are listed, not imported. Saved manifests name this command instead of git commands. `verify` also checks the manifest's file names, branch names, commit ids and hashes before
-  git uses them (scf-1ke3e). cross-pc 0.6.0.
+  lines are listed, not imported. Saved manifests name this command instead of git commands. `verify` also checks the
+  manifest's file names, branch names, commit ids and hashes before git uses them (scf-1ke3e). cross-pc 0.6.0.
+- `repo-inventory` reads a peer that doesn't have the skill: an `ssh_python` entry in the config names that peer's
+  Python, and the script goes over ssh stdin, so nothing is written there. A link or folder that can't be read is now
+  skipped and reported, and no longer stops the snapshot (scf-nk8be). cross-pc 0.5.15.
 
 ### Changed
 
@@ -27,6 +30,9 @@ All notable changes to this framework are documented here. The format follows
   (scf-z42dy). dev-tools 0.5.5.
 - `session-watch` on a timer writes one line when nothing changed. It also says what to check before waiting again, and
   to look for the timer after a resume (scf-aalni). agent-ops 0.8.3.
+- `fast-forward` has a `tracker-ff` row for a checkout that is behind and whose only tracked change is the agent-flow
+  ticket snapshot. The plan rehearses the import on a copy and stops for a person when ticket content would be lost.
+  Apply backs up the snapshot and database, merges both sides' tickets and compares every ticket (scf-7pk2i). git 0.5.9.
 - `flow-tracks` compares a ticket with the copies on paired PCs before it lists the ticket as waiting on the user, so
   work already closed on another PC isn't handed back to them. flow 0.6.10.
 - The shared global instructions tell every agent to use the question dialog for approvals and for any closing question
