@@ -37,11 +37,18 @@ session that writes to this tracker says it is safe:
 
 1. Before any other tracker command, copy `tickets.jsonl` outside the repository: it can hold tickets the store
    doesn't know. Back up `flow.db` with SQLite's backup, because a plain file copy can miss `flow.db-wal`.
-2. Save `git show origin/<default>:.agent-flow/tickets.jsonl` to a file and run `agent-flow import <file>`.
-3. Only then run `git checkout -- .agent-flow/tickets.jsonl` and `git merge --ff-only --no-overwrite-ignore origin/<default>`.
-4. Run `agent-flow export`, also when step 3 failed: it puts the local tickets back in the snapshot.
-5. Compare by ticket id: every ticket in the backup and in origin's snapshot must still be there, at the same or a
-   newer version. If one isn't, stop and report the backup path.
+2. Save `git show origin/<default>:.agent-flow/tickets.jsonl` to a second file. You will import both files, and an import
+   replaces a whole ticket, comments and evidence included, when the incoming version is higher, or equal with a
+   later time. So first list the tickets each file would replace, and look for a comment, criterion or evidence that only the
+   store has. If there is one, stop and show it to the owner. Evidence that a later check replaced, or text
+   with private names masked, is normal, but say so.
+3. Run `agent-flow import <file>` for your copy from step 1, then for origin's file.
+4. Only then run `git checkout -- .agent-flow/tickets.jsonl`, and
+   `git merge --ff-only --no-overwrite-ignore origin/<default>`.
+5. Run `agent-flow export`, also when step 4 failed: it puts the local tickets back in the snapshot.
+6. Compare by ticket id with both files. Every ticket must still be there, at the same or a newer version, with its
+   comments, criteria and evidence, apart from what step 2 settled. Otherwise stop and report the backup path. A matching version
+   alone proves nothing: two PCs can give the same ticket different edits.
 
 When a ticket has the same version and time on both sides, import keeps the local text, even where origin's was
 cleaned of private names. Compare the text too before you publish that tracker.
