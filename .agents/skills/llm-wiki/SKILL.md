@@ -21,7 +21,8 @@ or `LLMWIKI_ROOT`. Do not initialize or relocate it implicitly. In examples belo
 ## Find and answer
 
 1. Prefer MCP tools from `llmwiki-ro-core` when connected.
-2. Start with reviewed-only search/ask. Non-reviewed states need an explicit filter and visible labels.
+2. Start with reviewed-only search/ask. Non-reviewed states need an explicit filter (`--include-status candidate`, repeatable)
+   and visible labels. A fact ingested and compiled today is a candidate, so default search doesn't show it.
 3. Return exact source-revision/evidence citations. If support is inadequate, say so; do not invent facts.
 
 CLI fallback:
@@ -37,6 +38,23 @@ llmwiki --root "<wiki-root>" sources --json
 Writes and review require elevated MCP flags (`--allow-writes` / `--allow-review`) or explicit CLI
 commands with the user's reviewer identity. Generated facts stay `candidate` until human review.
 After canonical changes: `llmwiki --root "<wiki-root>" validate` then `render`.
+
+Ingesting stores a source; only compiling makes claims that search and ask can return. In agent mode you write the claims. If
+the target wiki has its own skill for this (such as `wiki-operations`), follow that one. Otherwise:
+
+1. **Ingest** the note and compare the returned `digest` with the file's SHA-256. The path must be under `allowed_roots` in the
+   wiki's config (`path_outside_allowed_roots`). Adding a root is the owner's decision.
+2. **Export** the request for the returned `revision_id`:
+   `llmwiki --root "<wiki-root>" --mode agent --json compile --revision-id <id> --export-request <request.json>`
+3. **Write the result file** in the request's `expected_response_schema`, with its `run_id` and `state_version`. Make one claim
+   per fact, and reuse an existing entity's name or id where one fits.
+   Compute each locator in code: find the quote in the source, require exactly one match, and set `char_start`, `char_end`
+   and the line numbers to the quote alone. The request's locators span a whole block, and a quote that isn't exactly the
+   text at its locator is refused (`evidence_quote_mismatch`).
+4. **Apply** it with `compile --apply-result <result.json>`. Any other canonical write after the export refuses it
+   (`stale_compilation_result`): export again, put the new `run_id` and `state_version` in the file, and apply at once.
+5. **Check:** `validate` reports 0 errors, `render` completes (add `--include-unreviewed` to show candidates), and a search with
+   `--include-status candidate` finds a new claim. Tell the user that the claims wait for their review.
 
 ## Copy a store to another PC
 

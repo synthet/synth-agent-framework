@@ -80,7 +80,7 @@ commands or edit code/config as part of its procedure.
 | lint-format-security | ruff, eslint, clippy, trivy, shellcheck (**compiled harness**) | L2 | 2026-08-14 |
 | mcp-code-intelligence | MCP tiers; fff, Graphify, Serena, Zoekt, embeddings | L2 | 2026-07-21 |
 | graphify-knowledge-graph | Query/refresh Graphify MCP or CLI for architecture paths and communities | L2 | 2026-07-21 |
-| windows-agent-tooling | Native Windows agent workflows; CLI resolution, persistence and host-context diagnostics; launching CLIs as applications in scripts; PowerShell 5.1 module path | L2 | 2026-12-14 |
+| windows-agent-tooling | Native Windows agent workflows; CLI resolution, persistence and host-context diagnostics; launching CLIs as applications in scripts; PowerShell 5.1 module path; SSH keys for administrator accounts | L2 | 2026-12-18 |
 | wsl2-agent-tooling | WSL2 build/test/MCP workflows | L2 | 2026-07-03 |
 
 ### Consolidated reusable setup library
@@ -109,7 +109,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 | unity-testing | Unity compile/EditMode/PlayMode validation | L2 | 2026-10-11 |
 | windows-keep-awake | Explicit bounded Windows sleep prevention | L2 | 2026-10-11 |
 | jev-mcp | Typed semantic Choice/Score/Noul decisions over sanitized state | L2 | 2026-10-11 |
-| llm-wiki | Explicit-root local wiki query, ingestion and validation; copying a store to another PC | L2 | 2026-11-27 |
+| llm-wiki | Explicit-root local wiki query, ingestion, agent-mode compilation and validation; copying a store to another PC | L2 | 2026-12-18 |
 | centralized-permissions | Centralized cross-harness permission gate (`infra/jev` + `_agent-infra/jev`), T0-T4 classification, and coin-flip adjudication; auto-mode custom-rule authoring reference; Claude rule-writing notes | L2 | 2026-12-16 |
 
 Git/fork/PR guidance, environment/dependency guidance and MCP diagnostics were

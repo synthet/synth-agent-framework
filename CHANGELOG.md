@@ -17,6 +17,10 @@ All notable changes to this framework are documented here. The format follows
 
 - `skill-authoring` changes a skill's frontmatter first, as one whole-block edit, and checks what was saved after a refused
   edit (scf-spf39). sdlc 0.5.9.
+- `llm-wiki` lists the steps that turn an ingested note into searchable claims, with the errors each step can give, and names
+  the option that shows unreviewed claims (scf-1pzfa).
+- `windows-agent-tooling` says where an administrator's SSH key goes on Windows, and what to keep when adding one
+  (scf-z42dy). dev-tools 0.5.5.
 - `session-watch` on a timer writes one line when nothing changed. It also says what to check before waiting again, and
   to look for the timer after a resume (scf-aalni). agent-ops 0.8.3.
 - `flow-tracks` compares a ticket with the copies on paired PCs before it lists the ticket as waiting on the user, so
