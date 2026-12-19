@@ -11,7 +11,9 @@
     "This prompt approves none of that.",
     "ask **how far the sessions may go**",
     "No answer means plan only.",
-    "Never work around a rule",
+    "Read `permissions.ask`",
+    "don't reword or wrap a needed command",
+    "except the commits, push and pull request allowed above",
     "Never put a\nsecret in a prompt.",
     "Only sessions the user named count as already picked.",
     "post the table to the peers **when you show it to the user**"

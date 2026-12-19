@@ -66,6 +66,9 @@ lists sessions without a result, which stay pending.
 Run `review.py open`. It also lists items from earlier runs, so check cheaply whether those were done since (the pull
 request's state, the ticket, the file) and `mark` the finished ones `done` with the commit or pull request as `--ref`.
 
+When an open ticket or issue already covers the whole item, `mark` it `filed` with that ticket as `--ref`, name the
+ticket in the table, and don't offer the item in step 5. Otherwise it is listed again on every run.
+
 Show one table, sessions with the user's own requests first:
 
 | Project | Session | Verdict | Open items | Evidence | Resume |
@@ -75,9 +78,6 @@ Below it, count the completed, superseded and abandoned sessions, and say what w
 evidence a row needs. Without a transcript there is no resume command.
 
 ## 5. Ask once what to do
-
-Don't offer an item that an open ticket or issue already tracks. Name that ticket in the table and run
-`review.py mark <item> filed --ref <id>`; otherwise the item is listed again on every run.
 
 Use the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), multi-select, following the
 [interaction rules](../loop/references/interaction-rules.md). If more items are open than the dialog holds, group
