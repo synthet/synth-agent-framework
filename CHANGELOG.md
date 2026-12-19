@@ -26,6 +26,9 @@ All notable changes to this framework are documented here. The format follows
   (scf-z42dy). dev-tools 0.5.5.
 - `session-watch` on a timer writes one line when nothing changed. It also says what to check before waiting again, and
   to look for the timer after a resume (scf-aalni). agent-ops 0.8.3.
+- `fast-forward` has a `tracker-ff` row for a checkout that is behind and whose only tracked change is the agent-flow
+  ticket snapshot. The plan rehearses the import on a copy and stops for a person when ticket content would be lost.
+  Apply backs up the snapshot and database, merges both sides' tickets and compares every ticket (scf-7pk2i). git 0.5.9.
 - `flow-tracks` compares a ticket with the copies on paired PCs before it lists the ticket as waiting on the user, so
   work already closed on another PC isn't handed back to them. flow 0.6.10.
 - The shared global instructions tell every agent to use the question dialog for approvals and for any closing question
