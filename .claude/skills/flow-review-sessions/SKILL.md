@@ -76,6 +76,9 @@ evidence a row needs. Without a transcript there is no resume command.
 
 ## 5. Ask once what to do
 
+Don't offer an item that an open ticket or issue already tracks. Name that ticket in the table and run
+`review.py mark <item> filed --ref <id>`; otherwise the item is listed again on every run.
+
 Use the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), multi-select, following the
 [interaction rules](../flow-loop/references/interaction-rules.md). If more items are open than the dialog holds, group
 them by project and offer "none of these". **File nothing the user didn't pick.**

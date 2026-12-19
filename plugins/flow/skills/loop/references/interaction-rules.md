@@ -12,6 +12,9 @@ add it as an extra stop, and never use it for a step the user's own standing rul
 - **Look for an earlier answer first.** When the question is about a ticket, read its newest notes
   (`agent-flow show <id> -C <repository>`). A blocked reason keeps its old text after the user decides. If the user
   already approved or decided it, don't ask again: act within what they approved, and say what the work still waits for.
+- **Report before you ask.** A dialog holds the turn until it is answered, and that can take hours. First give the
+  finished results, and name any session or job that already waits for the user. Don't promise work "while you decide":
+  its result can't reach the user before the answer.
 - **Each question stands alone.** The user may see only the dialog. Name the repository and the PR, file or
   ticket, its state, and what the action does.
 - Up to four questions in one dialog, and **one write per question**. With more items of one kind, use a
