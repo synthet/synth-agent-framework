@@ -4,6 +4,9 @@
   status [--json]   one row per live interactive session: name, state, what it waits for, age, folder
   wait [--timeout S] [--interval S]
                     block until a session newly starts waiting, then print its row as JSON
+  wait --stopped [WHO ...] [--settle S]
+                    block until a session that worked after the call has stopped (waiting, idle or gone) and
+                    stayed so for S seconds (default 30), then print every such session as a JSON list
   status --herdr    the same rows with the Herdr terminal (t4) and tab each session runs in, when that is certain
   read WHO          the text on that session's Herdr screen as JSON, with the state it belongs to; changes nothing
   show WHO [--seconds N]
@@ -33,6 +36,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 WAITING = "waiting"
+WORKING = ("busy", "shell")  # "shell": a background command of the session still runs
 # Everything this script may run in Herdr, with the folder each program is installed in on Windows. No entry types,
 # answers, closes or starts anything.
 HERDR = {
@@ -261,6 +265,46 @@ def wait(folder: Optional[Path], timeout: float, interval: float) -> Optional[di
     return None
 
 
+def wait_stopped(folder: Optional[Path], who: Sequence[str], timeout: float, interval: float, settle: float) -> list:
+    """Sessions that worked after the call and have now been stopped for "settle" seconds. Empty: the timeout.
+
+    A session already stopped at the start counts once it works again. A new status_updated_at shows that too, when
+    the work was shorter than the interval. Without names, the caller's own session is left out. A stop seen before
+    the timeout is waited out, because the next call would take it for an old one.
+    """
+    start = rows(folder)
+    chosen = set()
+    for name in who:
+        found = [r["session_id"] for r in start if name in (r["session_id"], r["name"])]
+        if len(found) != 1:
+            raise LookupError(f"{len(found)} live sessions are called {name!r}; use a session_id from status --json")
+        chosen.add(found[0])
+    own = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    known, worked, since = {}, set(), {}
+    deadline = time.monotonic() + timeout
+    while True:
+        now = time.monotonic()
+        current = {r["session_id"]: r for r in rows(folder)
+                   if (r["session_id"] in chosen if chosen else r["session_id"] != own)}
+        for key in known.keys() - current.keys():
+            current[key] = {**known[key], "status": "gone", "waiting_for": None, "age_seconds": None, "candidate": False}
+        for key, item in current.items():
+            if item["status"] in WORKING:
+                worked.add(key)
+                since.pop(key, None)
+                continue
+            if key in known and item["status_updated_at"] != known[key]["status_updated_at"]:
+                worked.add(key)
+            state = (item["status"], item["status_updated_at"])
+            if key in worked and since.get(key, (None, 0))[0] != state:
+                since[key] = (state, now)
+        known = current
+        stopped = [current[key] for key, (_, when) in since.items() if now - when >= settle]
+        if stopped or (now >= deadline and not since):
+            return stopped
+        time.sleep(interval)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sessions-dir", help="Claude Code session files (default ~/.claude/sessions)")
@@ -275,6 +319,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     waiter = sub.add_parser("wait", help="wait until a session starts waiting")
     waiter.add_argument("--timeout", type=float, default=600.0)
     waiter.add_argument("--interval", type=float, default=5.0)
+    waiter.add_argument("--stopped", action="store_true", help="return for any stop, also a session that finished")
+    waiter.add_argument("--settle", type=float, default=30.0, help="with --stopped: seconds a stop must last")
+    waiter.add_argument("who", nargs="*", help="with --stopped: only these sessions (names or ids)")
     idle = sub.add_parser("user-idle", help="exit 0 when the user hasn't touched keyboard or mouse for a while")
     idle.add_argument("--seconds", type=float, default=10.0)
     args = parser.parse_args(argv)
@@ -328,6 +375,17 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace, folder: Path)
         return 0
     if args.timeout <= 0 or args.interval <= 0:
         parser.error("--timeout and --interval must be positive")
+    if args.settle < 0:
+        parser.error("--settle can't be negative")
+    if args.who and not args.stopped:
+        parser.error("session names need --stopped")
+    if args.stopped:
+        stopped = wait_stopped(folder, args.who, args.timeout, args.interval, args.settle)
+        if not stopped:
+            print("no session stopped before the timeout", file=sys.stderr)
+            return 3
+        print(json.dumps(stopped, indent=2))
+        return 0
     item = wait(folder, args.timeout, args.interval)
     if item is None:
         print("no session started waiting before the timeout", file=sys.stderr)
