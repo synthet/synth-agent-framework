@@ -1,10 +1,10 @@
 ---
 name: session-fanout
-description: "Use when the user wants several Claude Code sessions started at once to continue unfinished work, one per project: 'fan out sessions', 'start sessions for everything unfinished', 'which workspaces should I open and with what prompt', 'open my projects in Warp / Synth Term / Herdr and continue', 'spin up Claude in each repo'. Finds unfinished work in old sessions, tickets, pull requests and checkouts, drops what another session or PC already has, lets the user pick, writes a prompt per session and opens them as named, grouped tabs in Synth Term (Warp fork) or Herdr. Not for a recap only (flow-tracks), resuming one thread here (flow-resume), messaging a running session (session-messages), or subagents inside this session."
-capability: "Turns unfinished work across projects into a user-approved set of new Claude Code sessions: overlap checks against live sessions, trackers and paired PCs, one self-contained prompt file each, a checked Synth Term layout or Herdr spaces with named tabs, and a verified start. Posts the table to paired PCs when there are any."
+description: "Start several Claude Code or Codex sessions to continue unfinished work, one per project. Use for 'fan out sessions', 'start sessions for everything unfinished', 'open my projects in Herdr and continue', or 'spin up Codex in these repos'. Checks old sessions, tickets, PRs and checkouts for overlap, lets the user pick, and opens named, grouped tabs in Herdr. Claude Code also supports Synth Term layouts. For a recap use flow-tracks. For a single earlier thread use flow-resume."
+capability: "Turns unfinished work across projects into a user-approved set of Claude Code or Codex sessions with overlap checks, private prompt files, named tabs and launch verification."
 side_effect_level: remote_write
 approval_required: true
-requires_tools: "Python 3.9+ (scripts/fanout.py), Claude Code with ListAgents, Synth Term with its warposs:// link handler or a running Herdr window, PowerShell 7 on Windows. Optional: cross-pc-sync and agent-mail when PCs are paired, win-gui-mcp for looking at tabs."
+requires_tools: "Python 3.9+ (scripts/fanout.py), the requested agent CLI, Herdr and hc for Codex or Synth Term for Claude layouts, PowerShell 7 on Windows. Optional: cross-pc-sync and agent-mail when PCs are paired."
 output_schema: "The proposed table, then per session: name, group, folder, goal, state (working, waiting for what, or failed) and prompt file; what was left out and why; what waits for the user."
 risk_class: medium
 ---
@@ -39,7 +39,7 @@ before you propose the ticket. No match isn't proof: the branch may not name the
 
 Leave out, and say why:
 
-- **Live sessions:** anything in `ListAgents` or `fanout.py status`, and this session's own unfinished work.
+- **Live sessions:** check `hc ls --all --json` in Herdr and Claude Code sessions via `fanout.py status` or Claude Code's `ListAgents` when available. Exclude this session's own unfinished work.
 - **Claims:** tickets with a live owner in the tracker, including claims a paired PC hasn't committed yet.
 - **Other PCs:** when PCs are paired, follow `cross-pc-coordination`: read the threads of the last day in both
   directions, and each peer's list of running sessions. An automatic reply from a peer doesn't prove that the work is free.
@@ -83,8 +83,8 @@ One file per session, in a folder git ignores. Each prompt has:
 - the context with full paths, ids and dates, and which facts you checked and when;
 - only files that exist in that checkout. Check each one you name: `AGENTS.md`, for example, can be missing or untracked;
 - numbered steps, read-only first. Put deletions last, because an ask rule can stop an unattended session there;
-- no command that a deny rule covers, and none that an ask rule stops unless the work needs it. Read `permissions.ask`
-  and `permissions.deny` in the user's and the project's Claude Code settings first: an ask rule can also stop a harmless
+- no command that the selected harness denies, and none that requires approval unless the work needs it. Use the current sandbox
+  and approval evidence in Codex, and check `permissions.ask` and `permissions.deny` in Claude Code: an ask rule can stop a harmless
   command, such as a `git diff` that writes to a file. Tell the user which needed commands will stop the session. Never
   work around a rule: leave out what the work doesn't need, but don't reword or wrap a needed command to get past one. If
   the work needs a command that a deny rule covers, tell the user before the start that the session can't do that part;
@@ -102,11 +102,11 @@ secret in a prompt. Don't tell a session to search the whole user folder.
 
 ## 5. Start them
 
-Write a plan file beside the prompts:
+Write a plan file beside the prompts. Set `"agent": "codex"` on Codex entries and use Herdr for any plan containing one. Entries without an agent retain the Claude Code default. In Codex, choose Codex unless the user names a different harness.
 
 ```json
 {"name": "monday", "sessions": [
-  {"name": "gallery-pr-12", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md"}]}
+  {"name": "gallery-pr-12", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md", "agent": "codex"}]}
 ```
 
 ```bash
@@ -126,8 +126,8 @@ Don't type into tabs when the layout works: keys go to whatever has focus. When 
 
 ## 6. Verify, then clean up
 
-1. After about 15 seconds, run `fanout.py verify monday`, or `verify plan.json` when there is no layout. It checks that
-   every session runs and that its first message is the whole prompt. A link that matches no layout opens nothing and
+1. After about 15 seconds, run `fanout.py verify monday`, or `verify plan.json` when there is no layout. It checks Claude's first message
+   and verifies Codex's Herdr process and launch argument. If it can't verify Codex's argument, inspect the first message with `hc read` before reporting success. A link that matches no layout opens nothing and
    shows no error, so don't skip this.
 2. A missing session usually waits at the folder trust question. Tell the user. Don't open the layout again: to retry one
    session, write a new plan with only that one. **Never answer trust, permission or

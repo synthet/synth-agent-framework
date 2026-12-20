@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "scripts" / "build_plugin_manifests.py"
@@ -60,6 +61,43 @@ def test_flow_plugin_ships_the_flow_skills_under_bare_names() -> None:
         text = (REPO_ROOT / "plugins" / "flow" / "skills" / verb / "SKILL.md").read_text(encoding="utf-8")
         assert f"\nname: {verb}\n" in text
         assert "/flow-" not in text
+
+
+def test_codex_marketplace_ships_session_workflows_with_helpers() -> None:
+    docs = build_plugin_manifests.documents(REPO_ROOT)
+    market = docs[".agents/plugins/marketplace.json"]
+    required = {
+        "flow": {"tracks": "scripts/collect.py", "review-sessions": "scripts/review.py",
+                 "resume": "scripts/harvest.py"},
+        "agent-ops": {"session-fanout": "scripts/fanout.py"},
+        "cross-pc": {"move-sessions": None, "save-work": "scripts/save_work.py"},
+    }
+    assert {entry["name"] for entry in market["plugins"]} == set(required)
+    for entry in market["plugins"]:
+        name = entry["name"]
+        assert entry["source"] == {"source": "local", "path": f"./plugins/{name}"}
+        manifest = docs[f"plugins/{name}/.codex-plugin/plugin.json"]
+        assert manifest["name"] == name
+        assert manifest["version"] == docs[f"plugins/{name}/.claude-plugin/plugin.json"]["version"]
+        for skill, helper in required[name].items():
+            folder = PLUGINS / name / manifest["skills"] / skill
+            assert (folder / "SKILL.md").is_file()
+            if helper:
+                assert (folder / helper).is_file()
+
+
+@pytest.mark.parametrize(
+    "skill", sorted((REPO_ROOT / ".claude" / "skills").glob("*/SKILL.md"))
+    + sorted(PLUGINS.glob("*/skills/*/SKILL.md")),
+    ids=lambda skill: skill.relative_to(REPO_ROOT).as_posix(),
+)
+def test_skill_frontmatter_is_portable_yaml(skill: Path) -> None:
+    lines = skill.read_text(encoding="utf-8-sig").splitlines()
+    assert lines[0] == "---", skill
+    meta = yaml.safe_load("\n".join(lines[1:lines.index("---", 1)]))
+    assert isinstance(meta, dict), skill
+    assert meta["name"] == skill.parent.name
+    assert isinstance(meta["description"], str) and meta["description"].strip()
 
 
 def _live_skills() -> list[dict]:

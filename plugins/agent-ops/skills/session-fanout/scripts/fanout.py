@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start several Claude Code sessions in Synth Term (the Warp fork) or Herdr, one tab each, from a plan file.
+"""Start Claude Code sessions in Synth Term or Herdr, and Codex sessions in Herdr, from a plan file.
 
   check PLAN   validate the plan and show free memory; writes nothing
   write PLAN   validate, then write the layout file and print its link
@@ -10,11 +10,11 @@
   status       running Claude Code sessions on this PC: name, state, what it waits for, folder
   list         layouts this script wrote that are still there
 
-Plan (JSON, paths absolute, "group" optional; "allow_live": true starts a session beside one that already runs there):
+Plan (JSON, paths absolute; "agent" is "claude" by default or "codex" for Herdr):
   {"name": "monday", "sessions": [
     {"name": "gallery-pr-12", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md"}]}
 
-Each tab runs "claude -n <name> <prompt>" in its folder. Sessions with the same group share one named, coloured tab
+Each tab runs its chosen agent in its folder. Sessions with the same group share one named, coloured tab
 group, or one Herdr space. The prompt is read from the file when the tab opens, so keep the file until the session has started.
 Exit 1: the plan was refused. Exit 2: wrong usage or a missing layout. Standard library only.
 Set SYNTH_TERM_DATA_DIR or --data-dir when the app keeps its data somewhere else.
@@ -199,9 +199,26 @@ def first_message(session_id: str, projects: Path | None = None) -> str | None:
 
 
 def verify(plan: dict, live: Sequence[dict], projects: Path | None = None) -> bool:
-    """Print one line per planned session. True when all run and got their whole prompt."""
+    """Verify Claude's first message and identify live Codex sessions through Herdr."""
     good = True
+    terminals = herdr_sessions() if any(item.get("agent") == "codex" for item in plan["sessions"]) else []
     for item in plan["sessions"]:
+        if item.get("agent") == "codex":
+            session = next((s for s in terminals if s["agent"] == "codex" and s["name"] == item["name"]
+                            and checkout(s["cwd"]) == checkout(item["cwd"])), None)
+            if session is None:
+                print(f"{item['name']} | Codex not verified: inspect its Herdr tab for a prompt or launch error")
+                good = False
+            else:
+                terminal = herdr_json("hc", "herdr-core", "get", session["terminal"], "--json")
+                foreground = terminal.get("foreground") or {}
+                argv = foreground.get("argv") or []
+                expected = Path(item["prompt_file"]).read_text(encoding="utf-8-sig")
+                same = bool(argv and isinstance(argv[-1], str) and argv[-1].split() == expected.split())
+                good = good and same
+                result = "launch received the whole prompt" if same else "prompt unverified; inspect the Herdr tab"
+                print(f"{item['name']} | {state_of(session)} | {result}")
+            continue
         session = next((s for s in live if s.get("name") == item["name"]), None)
         if session is None:
             print(f"{item['name']} | not running: its tab may wait for folder trust, or it failed")
@@ -247,7 +264,7 @@ def check_prompt(path: Path) -> list[str]:
     if not text.strip():
         found.append("prompt is empty")
     if text.lstrip().startswith("-"):
-        found.append("prompt starts with '-', so claude would read it as an option")
+        found.append("prompt starts with '-', so the agent could read it as an option")
     if len(text) > MAX_PROMPT:
         found.append(f"prompt is over {MAX_PROMPT} characters; point to a file instead")
     if SECRET.search(text):
@@ -277,6 +294,9 @@ def check(
             errors.append(f'session {number}: needs text values for "name", "cwd" and "prompt_file"')
             continue
         label = item["name"]
+        agent = item.get("agent", "claude")
+        if agent not in ("claude", "codex"):
+            errors.append(f"{label}: agent must be claude or codex")
         if not NAME.fullmatch(label):
             errors.append(f"session {number}: name must use lowercase letters, digits and single hyphens")
         if label in names:
@@ -304,7 +324,7 @@ def check(
                     warnings.append(text)
                 else:
                     errors.append(f'{text}; if the user wants both, set "allow_live": true')
-            known = trusted(cwd, state)
+            known = trusted(cwd, state) if agent == "claude" else None
             if known is not True:
                 why = "is not trusted yet" if known is False else "may ask for trust"
                 warnings.append(f"{label}: the folder {why}; the tab then waits for the user's answer")
@@ -312,12 +332,13 @@ def check(
     return errors, warnings
 
 
-def command(name: str, prompt_file: str, shell: str) -> str:
+def command(name: str, prompt_file: str, shell: str, agent: str = "claude") -> str:
+    launch = "codex --" if agent == "codex" else f"claude -n {name}"
     if shell == "pwsh":
         quoted = PWSH_QUOTE.sub(r"\1\1", prompt_file)
-        return f"claude -n {name} (Get-Content -Raw -Encoding utf8 -LiteralPath '{quoted}')"
+        return f"{launch} (Get-Content -Raw -Encoding utf8 -LiteralPath '{quoted}')"
     quoted = prompt_file.replace("'", "'\\''")
-    return f"claude -n {name} \"$(cat '{quoted}')\""
+    return f"{launch} \"$(cat '{quoted}')\""
 
 
 def render(plan: dict, shell: str) -> str:
@@ -350,23 +371,49 @@ class HerdrError(RuntimeError):
     """Herdr isn't there, or refused a command."""
 
 
-def herdr_app(*args: str) -> dict:
-    """Run one herdr-app command in the open window and return its JSON answer."""
-    path = shutil.which("herdr-app")
-    if not path and os.environ.get("LOCALAPPDATA"):  # the Windows installer doesn't add it to PATH
-        path = str(Path(os.environ["LOCALAPPDATA"], "Programs", "herdr-app", "herdr-app.exe"))
+def herdr_json(program: str, install: str, *args: str) -> dict:
+    """Read the structured reply from the Herdr window or core."""
+    path = shutil.which(program)
+    if not path and os.environ.get("LOCALAPPDATA"):
+        path = str(Path(os.environ["LOCALAPPDATA"], "Programs", install, f"{program}.exe"))
     try:
         done = subprocess.run(
-            [path or "herdr-app", *args], capture_output=True, encoding="utf-8", errors="replace", timeout=60
+            [path or program, *args], capture_output=True, encoding="utf-8", errors="replace", timeout=60
         )
         answer = json.loads(done.stdout)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise HerdrError(f"herdr-app {args[0]}: {exc}") from exc
+        raise HerdrError(f"{program} {args[0]}: {exc}") from exc
     except ValueError as exc:
-        raise HerdrError(f"herdr-app {args[0]}: no JSON answer (is the Herdr window open?)") from exc
-    if done.returncode or "error" in answer:
-        raise HerdrError(f"herdr-app {args[0]}: {answer.get('error', answer)}")
+        raise HerdrError(f"{program} {args[0]}: no JSON answer (is Herdr running?)") from exc
+    if not isinstance(answer, dict) or done.returncode or "error" in answer:
+        error = answer.get("error", answer) if isinstance(answer, dict) else answer
+        raise HerdrError(f"{program} {args[0]}: {error}")
     return answer
+
+
+def herdr_app(*args: str) -> dict:
+    return herdr_json("herdr-app", "herdr-app", *args)
+
+
+def herdr_sessions() -> list[dict]:
+    spaces = herdr_app("ls")["spaces"]
+    tabs = {pane["terminal"]: (tab["name"], pane.get("app"), pane.get("status"))
+            for space in spaces if not space.get("machine")
+            for tab in space["tabs"] for pane in tab.get("terminals", [])}
+    found = []
+    for item in herdr_json("hc", "herdr-core", "ls", "--all", "--json")["terminals"]:
+        address = item["address"]
+        if "/" in address or not item.get("cwd") or item.get("state") == "finished":
+            continue
+        name, app, status = tabs.get(address, (address, None, None))
+        agent = item.get("agent")
+        if isinstance(agent, dict):
+            agent = agent.get("app")
+        agent = app or agent
+        if agent:
+            found.append({"name": name, "cwd": item["cwd"], "agent": agent, "terminal": address,
+                          "status": status or item.get("state") or "unknown"})
+    return found
 
 
 def open_in_herdr(plan: dict, shell: str) -> int:
@@ -389,7 +436,7 @@ def open_in_herdr(plan: dict, shell: str) -> int:
         return 1
     for item in plan["sessions"]:
         name, group = item["name"], item.get("group") or item["name"]
-        start = command(name, item["prompt_file"], shell)
+        start = command(name, item["prompt_file"], shell, item.get("agent", "claude"))
         tab = {
             "folder": item["cwd"],
             "focus": False,  # the user may be typing in the tab that is in front
@@ -443,7 +490,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (OSError, ValueError) as exc:
             print(f"error: can't read the plan: {exc}", file=sys.stderr)
             return 2
-        errors, warnings = check(plan, args.max, live=running())
+        live = running()
+        if isinstance(plan, dict) and isinstance(plan.get("sessions"), list):
+            wants_codex = any(isinstance(item, dict) and item.get("agent") == "codex" for item in plan["sessions"])
+            if wants_codex:
+                if args.action == "write":
+                    print("refused: Codex fan-out uses Herdr; run the herdr command instead", file=sys.stderr)
+                    return 1
+                try:
+                    live += herdr_sessions()
+                except (HerdrError, KeyError, TypeError) as exc:
+                    print(f"refused: cannot check running Herdr sessions: {exc}", file=sys.stderr)
+                    return 1
+        errors, warnings = check(plan, args.max, live=live)
         for line in warnings:
             print(f"warning: {line}")
         for line in errors:
@@ -481,7 +540,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (OSError, ValueError, LookupError, TypeError) as exc:
             print(f"error: can't read the plan: {exc!r}", file=sys.stderr)
             return 2
-        return 0 if verify(plan, running()) else 1
+        try:
+            return 0 if verify(plan, running()) else 1
+        except (HerdrError, KeyError, TypeError, OSError, ValueError) as exc:
+            print(f"error: cannot verify Herdr sessions: {exc}", file=sys.stderr)
+            return 1
     folder = layout_dir(args.data_dir)
     if args.action == "list":
         for path in sorted(folder.glob("fanout-*.yaml")):

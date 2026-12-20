@@ -4,7 +4,7 @@ description: "Recap recent work in the current project, checkout or workspace fo
 capability: "Group the current project's recent commits, pull requests and tickets (or all projects', when asked) into working tracks with epic progress, features in progress and items waiting on the user."
 side_effect_level: read_only
 approval_required: false
-requires_tools: "Python 3.11+; bundled scripts/collect.py; git; gh, the agent-flow CLI and Claude Code's local session files when available."
+requires_tools: "Python 3.11+; bundled scripts/collect.py; git; gh, agent-flow, and local Claude Code or Codex session metadata when available."
 output_schema: "One-sentence summary, a table of tracks, then short In progress, Landed and Waiting on you sections (empty ones left out), plus what could not be read."
 risk_class: low
 ---
@@ -45,9 +45,9 @@ python <skill-dir>/scripts/collect.py --all                  # the current proje
 - `checkout` describes where the user is now: the branch and its uncommitted files. Mention it when it belongs to
   a track.
 
-- **Sessions** are the user's interactive Claude Code sessions on this machine. Other tools' sessions aren't read.
-  A session counts for every repository it worked in during the period, with its last date and branch there. One
-  marked "run from" worked elsewhere but linked a PR here. Scripted and untitled sessions are only counted, under
+- **Sessions** are the user's interactive Claude Code and Codex sessions on this machine. Claude Code sessions count for
+  each repository they worked in. Codex sessions use the rollout's starting folder, branch and modification time, plus the
+  local title index. A session marked "run from" worked elsewhere but linked a PR here. Scripted and untitled sessions appear under
   "sessions left out". `--no-sessions` skips the source.
 - A removed worktree still counts when it was at `<repository>.worktrees/<name>`. Any other folder that is gone is
   listed under "unread", because its repository can't be told: some of those sessions may belong to this recap.

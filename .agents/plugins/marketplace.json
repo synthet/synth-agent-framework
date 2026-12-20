@@ -1,0 +1,44 @@
+{
+  "name": "synthet-code-framework",
+  "interface": {
+    "displayName": "Synthet Code Framework"
+  },
+  "plugins": [
+    {
+      "name": "agent-ops",
+      "source": {
+        "source": "local",
+        "path": "./plugins/agent-ops"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "cross-pc",
+      "source": {
+        "source": "local",
+        "path": "./plugins/cross-pc"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "flow",
+      "source": {
+        "source": "local",
+        "path": "./plugins/flow"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

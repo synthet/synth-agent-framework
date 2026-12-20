@@ -425,6 +425,45 @@ def test_herdr_opens_one_space_per_group_without_taking_focus(plan, tmp_path, he
     assert "engine | t2 | Photo" in capsys.readouterr().out
 
 
+def test_codex_plan_starts_native_cli_in_herdr_and_keeps_claude_default(plan, tmp_path, herdr, monkeypatch):
+    fake = herdr()
+    plan["sessions"][0]["agent"] = "codex"
+    monkeypatch.setattr(fanout, "herdr_sessions", lambda: [])
+    path = save(tmp_path, plan)
+    assert fanout.main(["write", path, "--shell", "pwsh"]) == 1
+    assert fanout.main(["herdr", path, "--shell", "pwsh"]) == 0
+    assert fake.made[0][1]["argv"][3].startswith("codex -- (Get-Content")
+    assert fake.made[1][1]["argv"][3].startswith("claude -n engine (Get-Content")
+    assert fanout.command("gallery", "/it's/a.md", "posix", "codex") == (
+        "codex -- \"$(cat '/it'\\''s/a.md')\""
+    )
+
+
+def test_codex_herdr_refuses_live_checkout_overlap(plan, tmp_path, herdr, monkeypatch):
+    fake = herdr()
+    item = plan["sessions"][0]
+    item["agent"] = "codex"
+    monkeypatch.setattr(fanout, "herdr_sessions", lambda: [{"name": "old-tab", "cwd": item["cwd"]}])
+    assert fanout.main(["herdr", save(tmp_path, plan)]) == 1
+    assert not fake.made
+
+
+def test_codex_verify_matches_herdr_checkout_and_foreground_prompt(plan, tmp_path, monkeypatch, capsys):
+    item = plan["sessions"][0]
+    item["agent"] = "codex"
+    plan["sessions"] = [item]
+    monkeypatch.setattr(fanout, "herdr_sessions", lambda: [{
+        "name": item["name"], "cwd": item["cwd"], "agent": "codex", "terminal": "t9", "status": "working",
+    }])
+    argv = ["codex", "--", Path(item["prompt_file"]).read_text(encoding="utf-8")]
+    monkeypatch.setattr(fanout, "herdr_json", lambda *args: {"foreground": {"argv": argv}})
+    path = save(tmp_path, plan)
+    assert fanout.main(["verify", path]) == 0
+    assert "received the whole prompt" in capsys.readouterr().out
+    argv[-1] = "Other prompt"
+    assert fanout.main(["verify", path]) == 1
+
+
 def test_herdr_reuses_a_space_and_gives_an_ungrouped_session_its_own(plan, tmp_path, herdr):
     fake = herdr(space("Photo", "old"), space("engine", machine="vps"))
     plan["sessions"][0]["group"] = "Photo"

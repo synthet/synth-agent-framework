@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the Claude family-plugin manifests, the marketplace, and the Cursor manifests.
+"""Write the family-plugin manifests and marketplaces for Claude, Codex, and Cursor.
 
 ``.claude/`` remains the source of truth for skills, commands, agents, and rules.
 ``sync_assistant_trees.py`` generates each family plugin's files under
@@ -29,6 +29,8 @@ CURSOR_DESCRIPTION = (
     "from the synthet code framework."
 )
 FAMILY_KEYWORDS = {"flow": ["workflow", "status", "plan", "retro"]}
+# These families' local-session workflows are supported on Codex.
+CODEX_FAMILIES = {"flow": "Flow", "agent-ops": "Agent Ops", "cross-pc": "Cross-PC"}
 REPOSITORY = "https://github.com/synthet/synthet-code-framework"
 LIBRARY = Path(".agent/setup/library.json")
 FAMILY_DESCRIPTIONS = {
@@ -85,6 +87,7 @@ def documents(root: Path) -> dict[str, dict]:
     }
     docs: dict[str, dict] = {".cursor/.cursor-plugin/plugin.json": cursor_plugin}
     entries = []
+    codex_entries = []
     for family in families(root):
         description = family_description(family)
         docs[f"plugins/{family}/.claude-plugin/plugin.json"] = {
@@ -95,11 +98,33 @@ def documents(root: Path) -> dict[str, dict]:
             "keywords": FAMILY_KEYWORDS.get(family, [family, "skills"]),
         }
         entries.append({"name": family, "source": f"./plugins/{family}", "description": description})
+        if family in CODEX_FAMILIES:
+            docs[f"plugins/{family}/.codex-plugin/plugin.json"] = {
+                "name": family,
+                "version": plugin_version(root, family),
+                "description": description,
+                "author": base["author"],
+                "homepage": base["homepage"],
+                "repository": base["repository"],
+                "skills": "./skills/",
+                "interface": {"displayName": CODEX_FAMILIES[family], "category": "Developer Tools"},
+            }
+            codex_entries.append({
+                "name": family,
+                "source": {"source": "local", "path": f"./plugins/{family}"},
+                "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+                "category": "Developer Tools",
+            })
     docs[".claude-plugin/marketplace.json"] = {
         "name": MARKETPLACE,
         "description": DESCRIPTION,
         "owner": {"name": "synthet"},
         "plugins": entries,
+    }
+    docs[".agents/plugins/marketplace.json"] = {
+        "name": MARKETPLACE,
+        "interface": {"displayName": "Synthet Code Framework"},
+        "plugins": codex_entries,
     }
     docs[".cursor-plugin/marketplace.json"] = {
         "name": MARKETPLACE,

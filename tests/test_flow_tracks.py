@@ -62,6 +62,7 @@ def tools(monkeypatch, tmp_path):
     monkeypatch.setattr(collect, "run", fake)
     (tmp_path / "claude" / "projects").mkdir(parents=True)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))  # never the real sessions
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
     return replies, calls
 
 
@@ -229,6 +230,28 @@ def test_missing_session_folder_is_reported(tmp_path, tools, capsys, monkeypatch
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "nowhere"))
     data = report(capsys, "--repo", str(repo), "--no-prs")
     assert data["unread"] == [{"source": "Claude Code sessions", "reason": f"no folder {tmp_path / 'nowhere' / 'projects'}"}]
+
+
+def test_codex_sessions_use_only_index_and_rollout_metadata(tmp_path, tools, capsys):
+    repo = make_repo(tmp_path / "widget")
+    codex = tmp_path / "codex"
+    rollouts = codex / "sessions" / "2026" / "12" / "20"
+    rollouts.mkdir(parents=True)
+    index = [{"id": "interactive", "thread_name": "Fix the widget"}, {"id": "worker", "thread_name": "Review"}]
+    (codex / "session_index.jsonl").write_text("\n".join(map(json.dumps, index)), encoding="utf-8")
+    for entry, source in zip(index, ("cli", {"subagent": "review"})):
+        meta = {"type": "session_meta", "payload": {
+            "id": entry["id"], "cwd": str(repo), "source": source, "git": {"branch": "topic"},
+        }}
+        (rollouts / f"rollout-{entry['id']}.jsonl").write_text(
+            json.dumps(meta) + '\n{"type":"event_msg","payload":{"message":"private words"}}\n', encoding="utf-8"
+        )
+    entry = report(capsys, "--repo", str(repo), "--no-prs")["repositories"][0]
+    assert [(s["title"], s["branch"], s["harness"]) for s in entry["sessions"]] == [
+        ("Fix the widget", "topic", "codex"),
+    ]
+    assert entry["sessions_left_out"]["scripted"] == 1
+    assert "private words" not in json.dumps(entry)
 
 
 def test_exported_chats_in_the_checkout_root_are_listed(tmp_path, tools, capsys):
