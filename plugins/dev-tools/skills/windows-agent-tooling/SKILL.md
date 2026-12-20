@@ -114,6 +114,12 @@ See [commands-requiring-confirmation.md](../cli-tools-overview/references/comman
   `Get-ExecutionPolicy` fail with "the module could not be loaded". At the top of a 5.1 script, reset it:
   `$env:PSModulePath = "$HOME\Documents\WindowsPowerShell\Modules;$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot\system32\WindowsPowerShell\v1.0\Modules"`,
   or call the .NET API directly (`[IO.File]::ReadAllText`, `[Security.Cryptography.SHA256]`).
+- Git Bash's `/tmp` is not the folder that Windows Python or other native programs see as `/tmp`, so a file written to
+  `/tmp/x` in bash shows up as `FileNotFoundError` in `python`. Pipe the data (`cmd | python -c ...`) or use a
+  Windows path such as `$LOCALAPPDATA/Temp`.
+- Grok updates itself while it runs. A Grok tab opened before the update then never confirms new prompts: the screen
+  waits on "Waiting for the agent to accept the prompt" and `~/.grok/logs/unified.jsonl` shows `prompt.ack_timeout`
+  from the old version. Restart those tabs; `grok --version` shows the new one.
 - `node -e` with a regex, backslashes or nested quotes: PowerShell and Git Bash both mangle the escapes, and Node reports `Unterminated regexp literal` or `Invalid hexadecimal escape sequence`. Write the script to a `.js` or `.mjs` file and run `node` on that file.
 - Python in terminal sandboxes: Microsoft Store Python execution aliases (`WindowsApps\python.exe`) fail under process isolation with `ResourceUnavailable`. For sandboxed inspection/scripting, use native PowerShell cmdlets (`Select-String`, `ConvertFrom-Json`, `Get-Content`); invoke `python.exe` with sandbox bypass approval or use standalone Python/uv executables.
 - **Antigravity CLI desktop isolation (`WinSta0\exebox-*`):** `run_command` executes on an isolated `WinSta0\exebox-*` desktop even with sandbox bypass; TCP loopback and Docker work, but spawned UIA bridges (`WinGuiMcp.exe`, `LightroomMcp.dll`) return `windows: []` because they cannot enumerate `WinSta0\Default`. Register Windows GUI MCP servers in `~/.gemini/config/mcp_config.json` and reload the harness so they run on the interactive desktop, then verify with `list_windows` or the host MCP's status tool.
