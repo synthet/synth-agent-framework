@@ -62,6 +62,7 @@ Read at session start, after compaction, and before a handoff. Where the agent-m
 
 - `fetch_inbox` with a small `limit` (CLI `inbox --limit`) returns unacknowledged messages, oldest first. It doesn't lease them, so another session or the tray's consumer may see the same messages.
 - Oldest first means a backlog hides new mail: when `queue_status` shows more `unread` than your `limit`, the recent messages are past the page. To find one peer's recent mail, fetch a larger page and filter by `sender` (the peer's fingerprint from `list_agents`, not its name) and `created_at` (epoch milliseconds).
+- **Clear a backlog before starting several sessions.** The hook keeps a seen list per session, so every new session gets the whole unacknowledged backlog, five messages per hook event, and a `Stop` with unseen mail forces one more turn to read it. With ten sessions, every message costs ten turns. Read the backlog once, save what still needs the owner, and acknowledge the rest. Check: `agent-mail --home <home> digest --session <new id> --unseen` lists only the mail you kept.
 - Use `get_thread` (CLI `thread <conversation_id>`) only for a conversation that matters to the task. Do not load the whole inbox into the prompt.
 
 ## When to write
