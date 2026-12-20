@@ -26,6 +26,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- Lessons from a Herdr session review (scf-xisrw). `cross-pc-message`: clear an agent-mail backlog before starting several
+  sessions, because each new session gets all of it and the `Stop` hook adds a turn. `session-fanout`'s Herdr page: review
+  and tidy Codex, Grok and Pi tabs (`hc ls --all`, the Codex session index, `keep --off` before `kill`). `move-session`:
+  check each moved tab's `cwd`. `windows-agent-tooling`: Git Bash's `/tmp` isn't Windows Python's, and Grok tabs opened
+  before a self-update stop confirming prompts. agent-ops 0.8.10, cross-pc 0.6.2, dev-tools 0.5.6.
 - `flow-review-sessions` compares a ticket with the published tracker before calling it open, sends incomplete batches back,
   and drops items another session has. `verification-before-completion` compares what a check covered with the claim.
   `session-fanout`'s steps for moving a Herdr tab say how to tell which project a tab belongs to, and to compare every

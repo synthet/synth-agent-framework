@@ -84,6 +84,19 @@ forward. Its `wait` reports the next question, and `wait --stopped <names>` also
 - Close only tabs you opened and the user no longer needs. Closing a tab or space ends its sessions. Closing the Herdr
   window doesn't.
 
+## Codex, Grok and Pi tabs
+
+`agent-ops:session-watch` reads Claude Code's own files only. For other agents in Herdr:
+
+- `hc ls --all` gives each terminal's `status.app` and `status.state`. `error` is often a provider usage limit, so read
+  the screen before you call it a fault. `hc read <t>` prints the screen and a little history, not the whole conversation.
+- Codex history: `~/.codex/session_index.jsonl` maps each thread id to the name that Herdr shows as the tab title, and
+  the conversation is in `~/.codex/sessions/<yyyy>/<mm>/<dd>/*<id>.jsonl`. Grok logs to `~/.grok/logs/unified.jsonl`.
+- A tab that the user asks to tidy up: save `hc read <t>` to a private file, note the thread id for `codex resume <id>`,
+  and list uncommitted work in its checkout. Then run `hc keep <t> --off`, `hc kill <t>` and `hc rm <t>`. Kept
+  terminals are recovered after their program dies, so a kill without `keep --off` can come back. Do one terminal first
+  and check that `hc get <t>` shows it `finished` with reason `killed`. Herdr removes the empty tab itself.
+
 ## Run a UI command in open sessions
 
 Only when the user asks for it and names the command, such as `/reload-plugins`. Never use this to answer a question or a

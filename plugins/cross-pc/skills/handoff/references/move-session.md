@@ -46,7 +46,9 @@ Leave quotes and apostrophes out of that message, because it passes through seve
 `hc run --on <machine> --bg --keep --no-parent --outlive-parent --cwd <checkout> --label herdr.space=<space id> -- <command>`
 opens it as a new tab in that space.
 
-Check that the same id and the history show, and that it answered the message. If it stops at a trust or permission
+Check that the same id and the history show, and that it answered the message. Then check that the tab runs in that
+session's own checkout: `hc get <t>` must show its `cwd`. When several sessions move at once, a tab can end up in another
+session's folder, and its next command then changes the wrong repository. If it stops at a trust or permission
 question, leave that to the owner.
 
 ## 4. Close the original last
