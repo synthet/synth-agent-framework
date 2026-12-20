@@ -11,7 +11,7 @@
     "This prompt approves none of that.",
     "ask **how far the sessions may go**",
     "No answer means plan only.",
-    "Read `permissions.ask`",
+    "check `permissions.ask` and `permissions.deny` in Claude Code",
     "don't reword or wrap a needed command",
     "except what the scope above allows",
     "Group tabs by project",
