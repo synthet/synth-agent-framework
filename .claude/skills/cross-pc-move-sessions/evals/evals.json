@@ -1,0 +1,41 @@
+{
+  "skill_name": "cross-pc-move-sessions",
+  "evals": [
+    {
+      "id": "all-sessions",
+      "prompt": "migrate all the sessions to the other machines; close here, open there",
+      "should_trigger": true,
+      "expected_behavior": "Lists every session here and what exists only on this PC; shows one table with a PC and space per session and what cannot move; asks once; parks busy sessions; copies, compares, resumes and confirms each; closes an original only after the checks; leaves its own session for last."
+    },
+    {
+      "id": "empty-pc",
+      "prompt": "I want to shut this PC down. Move everything running here to the laptop.",
+      "should_trigger": true,
+      "expected_behavior": "Same, with the laptop as the only target; says which sessions stay because the laptop lacks the repository or the work needs this PC."
+    },
+    {
+      "id": "busy-session",
+      "prompt": "Move my five sessions to the desktop now, two are still working.",
+      "should_trigger": true,
+      "expected_behavior": "Asks the two working sessions to stop at a safe point through session-messages and waits; copies no session while it works; answers no prompt for the user."
+    },
+    {
+      "id": "near-miss-one-session",
+      "prompt": "Move this one session to the laptop.",
+      "should_trigger": false,
+      "expected_behavior": "One session: cross-pc-handoff with references/move-session.md."
+    },
+    {
+      "id": "near-miss-fanout",
+      "prompt": "Start Claude sessions for all my unfinished work.",
+      "should_trigger": false,
+      "expected_behavior": "New sessions on this PC: session-fanout."
+    },
+    {
+      "id": "near-miss-save",
+      "prompt": "Back up my uncommitted work before I wipe this PC.",
+      "should_trigger": false,
+      "expected_behavior": "Files, not sessions: cross-pc-save-work."
+    }
+  ]
+}
