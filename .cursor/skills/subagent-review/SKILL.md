@@ -33,7 +33,7 @@ Old names `detect_subagents`, `run_subagent`, and `run_judge_swarm` still work a
 
 ## Models
 
-- `model` applies to every selected harness. `modelChains` sets an ordered list per harness and replaces it: `{"claude": ["claude-opus-5-5", "claude-sonnet-5-5"], "agy": ["gemini-4-argon-high"]}`. A one-item list pins one harness. Keys accept harness aliases.
+- `model` applies to every selected harness. `modelChains` sets an ordered list per harness and replaces it: `{"claude": ["claude-opus-5-6", "claude-sonnet-5-6"], "agy": ["gemini-4-argon-high"]}`. A one-item list pins one harness. Keys accept harness aliases.
 - A chain moves to the next model only when a run fails or returns nothing. It never reads the answer, so a wrong answer doesn't move it on. Don't retry a model that failed a scored check; that defeats the check.
 - Each attempt keeps its own artifacts. Rows and panel judges report `model`, `reportedModel` (what an ACP session confirmed) and `attempts`.
 - Cursor pins only over ACP, using the session's model option, so `auto` uses ACP for it when a model is set. Use base names from that option, such as `grok-4.7` or `composer-2.5`, which can differ from `agent --list-models`.
