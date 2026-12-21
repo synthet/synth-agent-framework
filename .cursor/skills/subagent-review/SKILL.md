@@ -33,7 +33,7 @@ Old names `detect_subagents`, `run_subagent`, and `run_judge_swarm` still work a
 
 ## Models
 
-- `model` applies to every selected harness. `modelChains` sets an ordered list per harness and replaces it: `{"claude": ["claude-opus-5-5", "claude-sonnet-5-5"], "agy": ["gemini-4-neon-high", "gemini-helium-medium"]}`. A one-item list pins one harness. Keys accept harness aliases.
+- `model` applies to every selected harness. `modelChains` sets an ordered list per harness and replaces it: `{"claude": ["claude-opus-5-6", "claude-sonnet-5-6"], "agy": ["gemini-4-neon-high", "gemini-helium-medium"]}`. A one-item list pins one harness. Keys accept harness aliases.
 - For `agy`, use `gemini-helium-medium` for a fast answer and `gemini-4-neon-high` for a deep review. `agy models` lists what the signed-in plan offers. `gemini-3.8-flash-*` and `gemini-4-argon-*` need an Enterprise plan.
 - A chain moves to the next model only when a run fails or returns nothing. It never reads the answer, so a wrong answer doesn't move it on. Don't retry a model that failed a scored check; that defeats the check.
 - Each attempt keeps its own artifacts. Rows and panel judges report `model`, `reportedModel` (what an ACP session confirmed) and `attempts`.
