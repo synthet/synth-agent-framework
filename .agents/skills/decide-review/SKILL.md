@@ -1,6 +1,6 @@
 ---
 name: decide-review
-description: Use when something must be approved or rejected against criteria, e.g. "approve the plan", "review by fable sub-agent to decide", "should this PR be approved", "accept or reject this spec", "is this design ready", "check the acceptance criteria and decide", "run reviewers then use jev". Part of the decide family. Deterministic gates run first (CI, tests, lint, evidence present). An independent reviewer that never worked on the artifact returns a per-criterion approve/reject/escalate verdict in a fixed JSON shape. Cited evidence is spot-checked, the verdict is aggregated by rule, and Jev settles only the judgment left. Approval is a recorded verdict, never a merge. Not for hunting bugs in a diff (code-review), agent-flow tickets in review (task-review and task:reviewer, which this routes to), or other providers' opinions without an explicit request (subagent-review).
+description: Use when something must be approved or rejected against criteria, e.g. "approve the plan", "review by opus sub-agent to decide", "should this PR be approved", "accept or reject this spec", "is this design ready", "check the acceptance criteria and decide", "run reviewers then use jev". Part of the decide family. Deterministic gates run first (CI, tests, lint, evidence present). An independent reviewer that never worked on the artifact returns a per-criterion approve/reject/escalate verdict in a fixed JSON shape. Cited evidence is spot-checked, the verdict is aggregated by rule, and Jev settles only the judgment left. Approval is a recorded verdict, never a merge. Not for hunting bugs in a diff (code-review), agent-flow tickets in review (task-review and task:reviewer, which this routes to), or other providers' opinions without an explicit request (subagent-review).
 capability: "Approve, reject or escalate a plan, PR, ticket, spec or design: deterministic gates, an independent typed reviewer verdict, checked evidence, rule-based aggregation, Jev for the residual judgment."
 side_effect_level: remote_write
 approval_required: false
@@ -29,11 +29,12 @@ The author never approves its own work.
 | Artifact | Reviewer |
 |---|---|
 | An agent-flow ticket in review | `task-review`, or the `task:reviewer` agent, which records verdicts under its own identity |
-| A plan, spec or design | A **Fable** sub-agent |
-| A large or multi-module diff | An **Opus** sub-agent (add a Fable reviewer for policy trade-offs) |
+| A plan, spec or design | An **Opus** sub-agent at `xhigh` effort |
+| A large or multi-module diff | An **Opus** sub-agent (add a second one at `xhigh` effort for policy trade-offs) |
 | A narrow factual criterion ("does the file exist", "is the licence MIT") | A deterministic check, else **Sonnet** |
 
-If you wrote the artifact in this session, a sub-agent reviews it, not you.
+Set the model and `xhigh` effort with the `Agent` tool's `model` and `effort` parameters. If you wrote
+the artifact in this session, a sub-agent reviews it, not you.
 
 ## 3. Deterministic gates first
 

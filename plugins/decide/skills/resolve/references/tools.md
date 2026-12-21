@@ -11,7 +11,7 @@ around it; an installed server can still be down.
 | `jev_decide` | Task type, complexity, whether it needs clarification | Advisory | Jev-backed | Classifying the task itself |
 | `jev_route_task` | A model recommendation | Advisory | Jev-backed | A model at a task or sub-agent boundary; keep it for the whole task |
 | `jev_select_context` | hide, short, long or full per evidence chunk | Advisory | Jev-backed | Trimming large evidence before a call |
-| `Agent` sub-agents (Fable, Opus, Sonnet) | Free text; ask for a final fenced JSON block | No | In-harness; can read files and run read-only commands | Investigations and reviews (`decide:investigate`, `decide:review`) |
+| `Agent` sub-agents (Opus, Sonnet) | Free text; ask for a final fenced JSON block | No | In-harness; can read files and run read-only commands | Investigations and reviews (`decide:investigate`, `decide:review`) |
 | `swarm_decide`, `swarm_system_one`, `swarm_choice`, `swarm_score`, `swarm_noul` | Jev-shaped answers from fast models on local harnesses, validated locally | **No**: votes, not probabilities | Exports state to other providers. Opt-in through `subagent-review` | Cheap multi-model votes when the user asks |
 | `swarm_structured` | One reply per harness matching your JSON Schema, with `structuredVia` and typed failures | No | Same export rule | Typed verdicts from other providers |
 | `swarm_run`, `swarm_panel` | Read-only reviews or frozen-manifest panels with strict-majority agreement | No | Same export rule. Up to 15 minutes | Second opinions, blind panels |
