@@ -31,6 +31,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `decide-review` and `decide-investigate` use Opus at `xhigh` effort for plan reviews and policy decisions, not Fable
+  (scf-c849m). decide 0.5.6.
 - Antigravity 1.6 and Gemini 4 (scf-yzwfy). Generated agents use Antigravity's own tool names, and a read-only agent gets no
   shell, edit or MCP tool. The permission gate answers `auto_approve`, so an approved command no longer prompts; the rendered
   rules drop Claude's `:*` suffix, and repeating regex grants are removed. The global rule is written once, to

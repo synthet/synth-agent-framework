@@ -3,9 +3,9 @@
   "evals": [
     {
       "id": "approve-plan",
-      "prompt": "Review by fable sub-agent to decide: approve or reject plans/cache-rewrite.md.",
+      "prompt": "Review by opus sub-agent to decide: approve or reject plans/cache-rewrite.md.",
       "should_trigger": true,
-      "expected_behavior": "Pins the plan revision and criteria, briefs an independent Fable reviewer with the verdict JSON, validates it, spot-checks 'met' evidence, aggregates by rule, Jev only for disputed criteria, records a receipt; no merge."
+      "expected_behavior": "Pins the plan revision and criteria, briefs an independent Opus reviewer at xhigh effort with the verdict JSON, validates it, spot-checks 'met' evidence, aggregates by rule, Jev only for disputed criteria, records a receipt; no merge."
     },
     {
       "id": "own-pr",

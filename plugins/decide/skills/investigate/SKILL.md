@@ -1,6 +1,6 @@
 ---
 name: investigate
-description: Use when a decision or research question should be settled by investigation rather than by asking the user, e.g. "run a sub-agent researcher to decide", "research the open questions", "investigate before deciding", "have Opus trace this", "check whether this is safe on every path", "recompute the numbers and decide", or when an open choice needs evidence before Jev can call it. Part of the decide family. It briefs independent read-only Claude sub-agents (Fable, Opus or Sonnet by task complexity), has each end with a JSON recommendation, spot-checks the claims the decision rests on, then hands the verified findings to decide for one Jev call and a receipt. Not for approving a plan, PR, ticket or spec (decide:review), bulk labels (decide:classify), or other providers' models (subagent-review).
+description: Use when a decision or research question should be settled by investigation rather than by asking the user, e.g. "run a sub-agent researcher to decide", "research the open questions", "investigate before deciding", "have Opus trace this", "check whether this is safe on every path", "recompute the numbers and decide", or when an open choice needs evidence before Jev can call it. Part of the decide family. It briefs independent read-only Claude sub-agents (Opus or Sonnet by task complexity), has each end with a JSON recommendation, spot-checks the claims the decision rests on, then hands the verified findings to decide for one Jev call and a receipt. Not for approving a plan, PR, ticket or spec (decide:review), bulk labels (decide:classify), or other providers' models (subagent-review).
 capability: "Settle decisions and research questions by investigation: complexity-matched read-only sub-agents, typed recommendations, verified claims, a final Jev call through decide."
 side_effect_level: remote_write
 approval_required: false
@@ -25,12 +25,13 @@ answers it, run the check and stop here.
 
 | Task | Model | Examples |
 |---|---|---|
-| A policy or methodology decision, a review against acceptance criteria, approving a plan, or weighing trade-offs | **Fable** | Which counting rule; whether a floor belongs in a frozen config; approve or reject a ticket |
+| A policy or methodology decision, a review against acceptance criteria, approving a plan, or weighing trade-offs | **Opus** at `xhigh` effort | Which counting rule; whether a floor belongs in a frozen config; approve or reject a ticket |
 | Multi-file investigation, analysis over data, or a code-path trace across modules | **Opus** | Is a path safe across every removal route; recompute counts from raw records |
 | A narrow fact: one file, one lookup, a public licence or model card | **Sonnet** | Does this checkpoint exist; what does this function return |
 
 - One agent per independent question. Batch questions into one agent when they share the same evidence.
-- Pass the model with the `Agent` tool's `model` override. `jev_route_task` can recommend one at this
+- Pass the model with the `Agent` tool's `model` override, and `effort: "xhigh"` where the table says so.
+  `jev_route_task` can recommend a model (use Opus at `xhigh` effort if it names Fable) at this
   boundary; keep its choice for the whole task.
 - Run agents in the background when other work can proceed. Never predict their results.
 - An approval or acceptance review belongs to `decide:review`.
