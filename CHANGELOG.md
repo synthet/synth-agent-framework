@@ -8,6 +8,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-move-sessions` moves all open agent sessions from this PC to paired PCs and closes them here. It shows what
+  exists only on this PC, parks busy sessions, copies and resumes each Claude Code session, briefs new ones for other
+  harnesses, and closes an original only after the moved session has answered (scf-ydkp3). The steps for one session in
+  `cross-pc-handoff` now say which folder and file to use, name the lookups on the peer, and compare every copied file
+  (scf-nca4d). cross-pc 0.7.0.
 - `session-watch` has `wait --stopped [names]`: it returns when a session that was working has finished, asks something or
   has closed, and stayed so for 30 seconds. Plain `wait` is unchanged. The skill also says not to describe the pages of a
   dialog that can't be seen, and `session-fanout` says how to move a running tab to another Herdr space (scf-ncp2s).
@@ -32,6 +37,11 @@ All notable changes to this framework are documented here. The format follows
   `~/.gemini/GEMINI.md`, and an unedited second copy is deleted on the next install. Antigravity's own MCP fields are kept.
   The harness registry lists `agy acp` and all six hook events. `judge-panel` takes `--model` for `agy` and sends large
   Windows prompts through stdin. The external review agents call `swarm_search` and `swarm_run`.
+- Lessons from a Herdr session review (scf-xisrw). `cross-pc-message`: clear an agent-mail backlog before starting several
+  sessions, because each new session gets all of it and the `Stop` hook adds a turn. `session-fanout`'s Herdr page: review
+  and tidy Codex, Grok and Pi tabs (`hc ls --all`, the Codex session index, `keep --off` before `kill`). `move-session`:
+  check each moved tab's `cwd`. `windows-agent-tooling`: Git Bash's `/tmp` isn't Windows Python's, and Grok tabs opened
+  before a self-update stop confirming prompts. agent-ops 0.8.10, cross-pc 0.6.2, dev-tools 0.5.6.
 - `flow-review-sessions` compares a ticket with the published tracker before calling it open, sends incomplete batches back,
   and drops items another session has. `verification-before-completion` compares what a check covered with the claim.
   `session-fanout`'s steps for moving a Herdr tab say how to tell which project a tab belongs to, and to compare every

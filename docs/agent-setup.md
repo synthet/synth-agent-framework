@@ -55,9 +55,25 @@ Provider-owned plugins retain their native ownership and activation settings.
 Claude Code gets a skill, command or agent that a plugin ships from that plugin
 only. The global plan writes no copy under `~/.claude/skills`, `commands` or
 `agents`, and plans deletes for copies the installer wrote that nobody edited.
-Edited and unowned copies stay and are reported as `tier-review`. Codex, Cursor
-and Antigravity still get flat copies under full names. A project gets no new
+Edited and unowned copies stay and are reported as `tier-review`. The setup
+installer still supports flat copies under full names for Codex, Cursor and
+Antigravity. A project gets no new
 copy of a plugin-shipped skill; copies it already has are left alone.
+
+### Codex session workflow plugins
+
+The framework's Codex marketplace is generated at `.agents/plugins/marketplace.json`.
+It offers `flow` (Tracks, Review Sessions, Resume), `agent-ops` (Herdr fan-out
+and session tools), and `cross-pc` (Move Sessions and Save Work). They use the
+same skill sources and companion scripts as the Claude Code families.
+
+On a local Codex host, inventory installed versions and flat skill copies before
+changing setup. Use the supported marketplace installer after reviewing the
+plan, then reload Codex and verify each plugin is discoverable. Avoid enabling
+two distributions of the same workflow. Herdr fan-out supports native Codex
+tabs. A cross-PC Codex move uses a private continuation brief and leaves the
+original conversation on the source PC. Restore in Save Work recreates Git
+work in new branches and worktrees.
 
 A library entry with `external` belongs to another repository. Its flat copy
 comes from that repository's checkout under `--projects-root`, with plugin names

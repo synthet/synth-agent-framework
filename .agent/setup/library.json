@@ -750,6 +750,14 @@
       "family": "cross-pc"
     },
     {
+      "id": "cross-pc-move-sessions",
+      "source": ".claude/skills/cross-pc-move-sessions",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "family": "cross-pc"
+    },
+    {
       "id": "cross-pc-save-work",
       "source": ".claude/skills/cross-pc-save-work",
       "pack": "global",
