@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Run Gemini review (MCP)
 
-Delegate a **review-only** task to **Gemini** (run by Antigravity, `agy`) through the **synthet-agent-swarm** MCP server. Do **not** run `gemini -p` directly in the terminal unless the user explicitly asks to bypass the orchestrator.
+Delegate a **review-only** task to **Gemini** (run by Antigravity, `agy`) through the **synthet-agent-swarm** MCP server. Do **not** run `agy -p` or the retired `gemini -p` directly in the terminal unless the user explicitly asks to bypass the orchestrator.
 
 ## Inputs
 
@@ -20,31 +20,30 @@ Examples:
 ## Steps
 
 1. Apply skill **`subagent-review`**.
-2. Optionally call **`detect_subagents`**; confirm the `antigravity` row has `mode: prompt`.
+2. Optionally call **`swarm_search`**; confirm the `agy` row has `available: true`.
 3. Collect workspace-relative **files** from `@` paths.
-4. Call **`run_subagent`**:
+4. Call **`swarm_run`**:
 
 ```json
 {
-  "agent": "antigravity",
+  "harnesses": ["agy"],
   "task": "<user task>",
   "files": ["..."],
   "mode": "review",
-  "allowWrites": false,
   "dryRun": false
 }
 ```
 
 Set `"dryRun": true` when the user said "dry run".
 
-5. Read **`outputFile`**; summarize with severity labels.
+5. Read the output in **`outputDir`**; summarize with severity labels.
 6. Do **not** apply file changes automatically.
 
 ## Guardrails
 
 - Never `allowWrites: true` (v0.1).
 - No secrets in prompts.
-- If antigravity unavailable, report detection notes and stop.
+- If `agy` is unavailable, report its `notes` and stop.
 
 ## Related
 

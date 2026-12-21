@@ -144,6 +144,8 @@ def validate(data: Any) -> list[str]:
                 problems.append(f"{where}.hooks: needs exactly path, format, key, events")
             else:
                 _check_path(f"{where}.hooks.path", hooks["path"], problems)
+                if hooks["key"] is not None and not isinstance(hooks["key"], str):
+                    problems.append(f"{where}.hooks.key: must be a string or null")
                 if not hooks["events"]:
                     problems.append(f"{where}.hooks.events: must not be empty")
         gate = h["gate"]
@@ -220,7 +222,7 @@ PROBES = (
     Probe("synthet-agent-swarm", "agent-orchestrator/src/harness/registry.ts", r'^\s+id: "([a-z-]+)"'),
     Probe("synthet-agent-swarm", "agent-orchestrator/config.default.json", r'"([a-z-]+)"',
           within=r'"allowedAgents"\s*:\s*\[[^\]]*\]'),
-    Probe("synthet-code-framework", "infra/jev/src/jev_engineering/permission/adapters.py", r'"([a-z-]+)"',
+    Probe("synth-agent-framework", "infra/jev/src/jev_engineering/permission/adapters.py", r'"([a-z-]+)"',
           within=r"^HARNESSES = \([^)]*\)"),
     Probe("_agent-infra", "jev/src/jev_engineering/permission/adapters.py", r'"([a-z-]+)"',
           within=r"^HARNESSES = \([^)]*\)"),

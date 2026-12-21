@@ -46,6 +46,7 @@ PROMPT = """... {items} ..."""     # demand EXACT one-line-per-answer output, no
 def items(manifest): return [{"key": "g12", "files": [...], "text": "(3 frames: A, B, C)"}]
 def parse(text): return {key: value}          # tolerant regexes, see pitfalls
 # optional: jev_batches(manifest, votes), jev_collect(batch, answers), analyze(manifest, votes, jev, out_dir)
+# optional: AGENT_MODEL = {"agy": "gemini-4-neon-high"}   only agy reads it; run --model ID overrides it
 # optional: WORKDIR = "<dir>"            claude/codex/agy run there (e.g. a scrubbed blind folder)
 # optional: def batches(items, n): ...   your own grouping (e.g. one call per pose) instead of chunks of n
 ```
@@ -106,7 +107,7 @@ per-judge agreement with the human (exact agreement plus Cohen's kappa), not jus
 |---|---|---|
 | claude | `claude -p --allowedTools Read --add-dir <dir>` | Echoes image file stems instead of the item key (`1_A` for `g1_A`): make key regexes accept both. |
 | codex | `codex.cmd exec --sandbox read-only -i <img>... -` | Images are attachments: refer to them as "attached image N", not paths. |
-| agy | `agy --add-dir <dir> -p` | Requires a verified local permission setup; never bypass approvals to run unattended. |
+| agy | `agy --add-dir <dir> --disable-slash-commands [--model <id>] -p`; on Windows a prompt over 8,000 characters goes through stdin as `stream-json` | Requires a verified local permission setup; never bypass approvals to run unattended. |
 | cursor | `node.exe index.js -p --trust --mode ask` from `%LOCALAPPDATA%\cursor-agent\versions\<latest>` | `agent.cmd` goes through cmd.exe, which mangles the `| < >` characters in prompts. |
 
 Other traps: judges add numbering/markdown bullets (the regexes skip leading `\W*` and `N.`); a `[timeout]`

@@ -76,7 +76,7 @@
               "properties": {
                 "path": { "$ref": "#/$defs/path" },
                 "format": { "const": "json" },
-                "key": { "type": "string" },
+                "key": { "type": ["string", "null"] },
                 "events": { "type": "array", "minItems": 1, "items": { "type": "string" } }
               }
             }

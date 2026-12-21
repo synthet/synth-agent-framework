@@ -8,6 +8,7 @@ A panel is described by a *spec module* (a .py file) that exposes:
     def parse(text) -> dict        judge raw output -> {key: value}; missing keys = not answered
     # optional
     AGENT_HINT: dict               extra line per agent (default: "view every image before answering")
+    AGENT_MODEL: dict              model per agent; only agy reads it (default: the CLI's own model)
     WORKDIR: str                   working directory for the claude, codex and agy calls (default: inherited)
     def batches(items, n) -> list  group items into calls (default: consecutive chunks of n)
     def jev_batches(manifest, votes) -> list   [{"keys": [...], "state": {...}, "questions": {...}}]
@@ -17,7 +18,7 @@ A panel is described by a *spec module* (a .py file) that exposes:
 The manifest is a JSON file the panel's own build step writes (renders, ground truth, whatever the spec needs).
 
 Commands (all resumable; raw outputs are kept and re-used):
-    python panel.py run     --spec S --manifest M [--agents claude,codex,agy,cursor] [--batch 3] [--test]
+    python panel.py run     --spec S --manifest M [--agents claude,codex,agy,cursor] [--batch 3] [--model ID] [--test]
     python panel.py votes   --spec S --manifest M            -> <panel>/votes.json
     python panel.py jev     --spec S --manifest M [--dry-run] -> <panel>/jev_payloads.json, jev_raw.jsonl, jev.json
     python panel.py analyze --spec S --manifest M
@@ -38,6 +39,7 @@ from pathlib import Path
 
 AGENTS = ("claude", "codex", "agy", "cursor")
 DEFAULT_HINT = "Open and view every image file listed before answering."
+AGY_ARGV_PROMPT_LIMIT = 8000  # Windows caps a whole command line at 32767 characters
 JEV_HOME = Path(os.environ["JEV_MCP_HOME"]) if os.environ.get("JEV_MCP_HOME") else None
 
 
@@ -96,6 +98,23 @@ def render_items(batch, attached: bool) -> str:
     return "\n".join(lines)
 
 
+def agy_reply(out: str) -> str:
+    """The answer in agy's stream-json output. Partial text is never returned as an answer."""
+    result = None
+    for line in out.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("event") == "result":
+            result = event.get("result") or {}
+    if result is None:
+        return "[agy: no result event]\n" + out.partition("\n[stderr]\n")[2]
+    if result.get("status") != "SUCCESS":
+        return f"[agy: {result.get('status')}] {result.get('error') or ''}"
+    return result.get("response") or ""
+
+
 def call(spec, agent: str, batch) -> str:
     hint = getattr(spec, "AGENT_HINT", {}).get(agent, DEFAULT_HINT)
     workdir = getattr(spec, "WORKDIR", None)
@@ -116,6 +135,14 @@ def call(spec, agent: str, batch) -> str:
         cmd = ["agy"]
         for d in dirs:
             cmd += ["--add-dir", d]
+        cmd.append("--disable-slash-commands")  # prompt text must never expand a command or skill
+        model = getattr(spec, "AGENT_MODEL", {}).get("agy")
+        if model:
+            cmd += ["--model", model]
+        if os.name == "nt" and len(prompt) > AGY_ARGV_PROMPT_LIMIT:
+            message = json.dumps({"event": "user", "message": {"content": prompt}})
+            return agy_reply(run_cmd(cmd + ["--input-format", "stream-json", "--output-format", "stream-json"],
+                                     message + "\n", cwd=workdir))
         return run_cmd(cmd + ["-p", prompt], cwd=workdir)
     if agent == "cursor":
         return run_cmd([*_cursor_cmd(), "-p", "--trust", "--mode", "ask", "--output-format", "text", prompt],
@@ -270,6 +297,7 @@ def main() -> None:
     ap.add_argument("--manifest", required=True, type=Path)
     ap.add_argument("--agents", default="claude,codex")
     ap.add_argument("--batch", type=int, default=3, help="prompt items per judge call")
+    ap.add_argument("--model", help="model for the agy judge; overrides the spec's AGENT_MODEL")
     ap.add_argument("--keep", type=float, default=0.8, help="re-run a raw batch below this parsed fraction")
     ap.add_argument("--test", action="store_true", help="one batch per agent, printed, nothing saved")
     ap.add_argument("--authorized-export", action="store_true", help="Confirm explicit user authority for the selected provider calls and cost")
@@ -279,7 +307,11 @@ def main() -> None:
         ap.error("provider calls require explicit task authority and --authorized-export")
     if a.batch < 1 or not 0 < a.keep <= 1 or any(ag not in AGENTS for ag in a.agents.split(",")):
         ap.error("invalid agents, batch size or keep ratio")
+    if a.model and "agy" not in a.agents.split(","):
+        ap.error("--model applies to the agy judge; add agy to --agents")
     spec = load_spec(a.spec)
+    if a.model:
+        spec.AGENT_MODEL = {**getattr(spec, "AGENT_MODEL", {}), "agy": a.model}
     manifest = json.loads(a.manifest.read_text(encoding="utf-8"))
     {"run": cmd_run, "votes": cmd_votes, "jev": cmd_jev, "analyze": cmd_analyze, "status": cmd_status}[a.command](
         spec, manifest, a)

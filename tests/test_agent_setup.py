@@ -58,8 +58,31 @@ def test_native_adapters_translate_rules_and_do_not_invent_model_names():
     assert "trigger: glob" in converted
     assert 'globs: "*.py"' in converted
     agent = '---\nname: reviewer\ndescription: Review code\nmodel: opus\n---\nCheck correctness.\n'
-    assert "opus" not in setup.antigravity_agent(agent)
-    assert "inherit" in setup.antigravity_agent(agent)
+    rendered = setup.antigravity_agent(agent)
+    assert "opus" not in rendered
+    assert "model: inherit" in rendered
+    assert "view_file" not in rendered and "grep_search" not in rendered and "replace_file_content" not in rendered
+    flash_lite = '---\nname: fast\ndescription: Fast check\nmodel: flash_lite\nside_effect_level: read_only\n---\nCheck.\n'
+    rendered_ro = setup.antigravity_agent(flash_lite)
+    assert "model: flash_lite" in rendered_ro
+    assert "tools: [read_file, send_message]" in rendered_ro
+    assert "inheritMcp: false" in rendered_ro
+    assert "commandExecutionPolicy: off" in rendered_ro
+    assert "run_command" not in rendered_ro
+    explicit_ro = '---\nname: opt\ndescription: Options\ntools: Read, Grep, Glob\nside_effect_level: read_only\n---\nCompare.\n'
+    rendered_explicit = setup.antigravity_agent(explicit_ro)
+    assert "tools: [read_file, send_message]" in rendered_explicit
+    assert "inheritMcp: false" in rendered_explicit
+    assert "commandExecutionPolicy: off" in rendered_explicit
+    ext = '---\nname: ext\ndescription: External\nside_effect_level: external_export\n---\nUse MCP.\n'
+    rendered_ext = setup.antigravity_agent(ext)
+    assert "tools:" not in rendered_ext
+    assert "inheritMcp: true" in rendered_ext
+    assert "commandExecutionPolicy: off" in rendered_ext
+    writer = '---\nname: fixer\ndescription: Fix bugs\nside_effect_level: local_write\n---\nPatch.\n'
+    rendered_w = setup.antigravity_agent(writer)
+    assert "tools: [read_file, edit_file, write_file, run_command, send_message]" in rendered_w
+    assert "commandExecutionPolicy: sandbox" in rendered_w
 
 
 def test_rule_adapters_preserve_conditional_scope(tmp_path):
@@ -580,6 +603,50 @@ def test_plugin_skill_skips_the_claude_tree_and_prunes_its_old_copy(tmp_path):
     _apply(plan, state, projects, user)
     assert not (user / '.claude/skills/demo').exists()
     assert (user / '.agents/skills/demo/SKILL.md').is_file()
+
+
+AGY_RULE = '.gemini/config/rules/framework-shared.md'
+
+
+def _own_old_agy_rule(tmp_path):
+    """A workspace where an earlier install wrote the second copy of the global Antigravity rule."""
+    framework, projects, user, state, repo = _tier_workspace(tmp_path)
+    content = b'---\ntrigger: always_on\n---\n\nUse project instructions.\n'
+    run = setup.apply_operations([{
+        'path': str((user / AGY_RULE).absolute()), 'relative': AGY_RULE, 'action': 'create', 'before_sha256': None,
+        'after_sha256': setup.digest(content), 'content': base64.b64encode(content).decode(), 'before_content': None,
+    }], state, [projects, user])
+    setup.save_ownership(state, run, user)
+    assert (user / AGY_RULE).is_file()
+    return framework, projects, user, state
+
+
+def test_antigravity_gets_one_global_rule_and_the_old_copy_is_retired(tmp_path):
+    framework, projects, user, state = _own_old_agy_rule(tmp_path)
+    assert (user / '.gemini/GEMINI.md').is_file()
+    plan = setup.build_plan(framework, projects, user, state)
+    assert [op['action'] for op in plan['operations'] if op['relative'] == AGY_RULE] == ['delete']
+    _apply(plan, state, projects, user)
+    assert not (user / AGY_RULE).exists() and (user / '.gemini/GEMINI.md').is_file()
+    again = setup.build_plan(framework, projects, user, state)
+    assert AGY_RULE not in {op['relative'] for op in again['operations']}
+
+
+def test_an_edited_old_antigravity_rule_is_kept_and_reported(tmp_path):
+    framework, projects, user, state = _own_old_agy_rule(tmp_path)
+    (user / AGY_RULE).write_text('My own rule\n')
+    plan = setup.build_plan(framework, projects, user, state)
+    assert AGY_RULE not in {op['relative'] for op in plan['operations']}
+    assert any('edited file: ' + AGY_RULE in str(item.get('reason')) for item in plan['diagnostics'])
+
+
+def test_only_antigravity_keeps_its_own_mcp_fields():
+    own = {'timeoutSeconds': 30, 'enabledTools': ['a'], 'disabledTools': ['b'], 'tools': {'eager': ['a']}}
+    source = {'url': 'https://example.com/mcp', **own}
+    converted, issues = setup.convert_server(source, 'antigravity')
+    assert converted == {'serverUrl': 'https://example.com/mcp', **own} and not issues
+    for harness in ('claude', 'codex', 'cursor'):
+        assert not own.keys() & setup.convert_server(source, harness)[0].keys()
 
 
 def test_library_marks_skills_the_task_plugin_ships():

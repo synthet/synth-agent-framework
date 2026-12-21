@@ -97,8 +97,18 @@ rule you want to keep to `native.claude`. MCP tool rules can't be listed there, 
 | **Claude Code** | `PermissionRequest` (`Bash\|PowerShell`) | `{"decision": {"behavior": "allow"}}` | `{}` (abstain to native auto mode prompt) |
 | **Codex** | `PermissionRequest` | `{"decision": {"behavior": "allow"}}` | `{}` (abstain to native reviewer prompt) |
 | **Cursor** | `beforeShellExecution` | `{"permission": "allow"}` | `{"permission": "ask"}` |
-| **Antigravity** | `PreToolUse` (`run_command\|ask_permission`) | `{"decision": "allow"}` | `{"decision": "force_ask"}` (T1) / `{"decision": "ask"}` |
+| **Antigravity** | `PreToolUse` (`run_command\|ask_permission`) | `{"decision": "auto_approve"}` | `{"decision": "force_ask"}` (T1) / `{"decision": "ask"}` |
 | **Grok** | `PreToolUse` | *(Cannot approve directly; allow = "not blocked")* | `{"decision": "ask"}` (T1) / defer |
+
+Antigravity notes:
+
+- `"allow"` only hands the call to the normal permission checks, so an approved command would still prompt. `"auto_approve"`
+  skips the default prompt and still honors the user's own deny and ask rules.
+- `~/.gemini/config/hooks.json` has no top-level `hooks` key. Its top-level keys are hook names, and each holds events:
+  `SessionStart`, `PreToolUse`, `PostToolUse`, `PreInvocation`, `PostInvocation` or `Stop`.
+- The rendered rules use `command(<prefix>)`. Claude's `:*` suffix is not valid there. On Windows such a rule matches only
+  the exact command, so the hook, which splits chained commands, decides commands with arguments. Don't replace it with
+  `command(regex:<prefix>.*)`: that would also allow `<prefix>; <anything>`.
 
 ---
 

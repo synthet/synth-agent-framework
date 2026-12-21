@@ -112,7 +112,7 @@ class Homes:
             codex=home_of("codex"),
             cursor=home_of("cursor"),
             cursor_user=_registry.expand("%APPDATA%/Cursor/User", home=h),
-            gemini=home_of("gemini"),
+            gemini=home_of("antigravity"),
             grok=home_of("grok"),
         )
 
