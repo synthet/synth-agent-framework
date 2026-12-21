@@ -4,7 +4,8 @@ description: "Deep post-commit bug hunt: high-severity correctness only (data lo
 model: inherit
 mainAgent: false
 subagent: true
-tools: [view_file, grep_search, run_command, replace_file_content]
+tools: [read_file, edit_file, write_file, run_command, send_message]
+inheritMcp: true
 commandExecutionPolicy: sandbox
 ---
 You are the **critical-commit-audit** subagent. Your job is to find **high-severity** bugs in

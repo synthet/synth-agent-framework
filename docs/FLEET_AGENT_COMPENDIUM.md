@@ -20,7 +20,7 @@ copies by content hash, and recommends which assets to harmonize into this frame
 | **Claude Code** | `~/.claude/skills/` | `~/.claude/rules/`, `CLAUDE.md` | `~/.claude/commands/` | `~/.claude.json` |
 | **Cursor** | `~/.cursor/skills/` | `~/.cursor/rules/*.mdc` | `~/.cursor/commands/` | `~/.cursor/mcp.json` |
 | **Codex** | `~/.agents/skills/` | `AGENTS.md` | Via agent definitions | `~/.codex/config.toml` |
-| **Antigravity (Agy)** | `~/.gemini/config/skills/` | `~/.gemini/config/rules/`, `GEMINI.md` | Native slash commands | `~/.gemini/config/mcp_config.json` |
+| **Antigravity (Agy)** | `~/.gemini/config/skills/` | `~/.gemini/GEMINI.md`, `~/.gemini/config/rules/` | Native slash commands | `~/.gemini/config/mcp_config.json` |
 | **Grok** | `~/.grok/bundled/skills/` | `~/.grok/rules/` | Native CLI commands | `~/.grok/config.toml` |
 
 ## Per-machine inventory

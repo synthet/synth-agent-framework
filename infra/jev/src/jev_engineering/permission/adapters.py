@@ -5,7 +5,7 @@
 | claude      | PermissionRequest             | decision.behavior=allow                   | {} (native dialog)               |
 | codex       | PermissionRequest             | decision.behavior=allow                   | {} (native approval / reviewer)  |
 | cursor      | beforeShellExecution          | permission=allow                          | permission=ask                   |
-| antigravity | PreToolUse run_command        | decision=allow                            | force_ask (T1) / ask (fallback)  |
+| antigravity | PreToolUse run_command        | decision=auto_approve                     | force_ask (T1) / ask (fallback)  |
 | grok        | PreToolUse                    | (cannot approve: allow = "not blocked")   | ask (T1) / defer                 |
 """
 
@@ -71,6 +71,8 @@ def normalize(harness: str, event: dict[str, Any]) -> Operation | None:
         return Operation(harness, "beforeShellExecution", "Shell", command, cwd if isinstance(cwd, str) else None,
                          None, event.get("conversation_id"))
     if harness == "antigravity":
+        if event.get("hookEventName", "PreToolUse") != "PreToolUse":
+            return None
         call = event.get("toolCall")
         call = call if isinstance(call, dict) else {}
         name, args = call.get("name"), call.get("args")
@@ -116,7 +118,7 @@ def encode(harness: str, v: Verdict, event: dict[str, Any] | None = None) -> dic
         call = (event or {}).get("toolCall")
         if isinstance(call, dict) and call.get("name") == "ask_permission":
             return {"decision": "force_ask", "reason": "explicit permission grants stay manual"}
-        decision = {"approve": "allow", "deny": "deny", "ask": "force_ask"}.get(v.outcome, "ask")
+        decision = {"approve": "auto_approve", "deny": "deny", "ask": "force_ask"}.get(v.outcome, "ask")
         return {"decision": decision, "reason": msg}
     if harness == "grok":
         decision = {"deny": "deny", "ask": "ask"}.get(v.outcome, "defer")

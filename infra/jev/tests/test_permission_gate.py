@@ -159,8 +159,9 @@ def test_adapters_roundtrip(env):
     assert normalize("codex", {**codex, "tool_input": {**codex["tool_input"], "prefix_rule": ["git"]}}) is None
     cursor = {"hook_event_name": "beforeShellExecution", "command": "git status", "cwd": str(repo)}
     assert normalize("cursor", cursor).tool == "Shell"
-    ag = {"toolCall": {"name": "run_command", "args": {"CommandLine": "git status", "Cwd": str(repo)}}}
+    ag = {"hookEventName": "PreToolUse", "toolCall": {"name": "run_command", "args": {"CommandLine": "git status", "Cwd": str(repo)}}}
     assert normalize("antigravity", ag).cwd == str(repo)
+    assert normalize("antigravity", {**ag, "hookEventName": "PostToolUse"}) is None
     ag_ws = {"toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}, "workspacePaths": [str(repo)]}
     assert normalize("antigravity", ag_ws).cwd == str(repo)
     grok = {"hook_event_name": "PreToolUse", "tool_name": "run_terminal_command", "tool_input": {"command": "ls"}, "cwd": str(repo)}
@@ -172,7 +173,7 @@ def test_adapters_roundtrip(env):
     assert encode("claude", approve)["hookSpecificOutput"]["decision"]["behavior"] == "allow"
     assert encode("claude", ask) == {} and encode("codex", ask) == {}
     assert encode("cursor", approve)["permission"] == "allow" and encode("cursor", ask)["permission"] == "ask"
-    assert encode("antigravity", approve)["decision"] == "allow"
+    assert encode("antigravity", approve)["decision"] == "auto_approve"
     assert encode("antigravity", ask)["decision"] == "force_ask"
     assert encode("grok", ask)["decision"] == "ask"
     assert encode("grok", decide(op(repo, "git status", harness="grok"), policy, high, approve_allowed=False)) == {"decision": "defer"}
@@ -224,6 +225,14 @@ def test_render_native_rules(env):
     assert render("grok", policy)["ui"]["permission_mode"] == "auto"
     ag_rendered = render("antigravity", policy)
     assert ag_rendered["allowNonWorkspaceAccess"] is True
+    for bucket in ("allow", "ask", "deny"):
+        for entry in ag_rendered["permissions"][bucket]:
+            assert ":*)" not in entry, f"Invalid Claude wildcard syntax in Antigravity {bucket}: {entry}"
+            if bucket == "allow":
+                assert not entry.startswith("command(regex:"), f"Unbounded regex allow forbidden: {entry}"
+    assert "command(git status)" in ag_rendered["permissions"]["allow"]
+    assert "command(git push)" in ag_rendered["permissions"]["ask"]
+    assert "command(git push --force)" in ag_rendered["permissions"]["deny"]
     for entry in ag_rendered["permissions"]["deny"]:
         if entry.startswith(("read_file(", "write_file(")):
             inner = entry.split("(", 1)[1][:-1]

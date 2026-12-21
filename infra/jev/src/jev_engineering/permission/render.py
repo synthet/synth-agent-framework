@@ -93,6 +93,13 @@ def render_antigravity(policy: Policy) -> dict[str, Any]:
             if os.path.isabs(expanded):
                 deny_paths.append(expanded)
 
+    # Antigravity does not use Claude's `:*` suffix syntax; valid targets are `command(prefix)`,
+    # `command(regex:pattern)`, and `command(*)`. Emit plain `command(prefix)` only:
+    # - On POSIX, plain prefixes preserve Antigravity's built-in exact-match guard against `$(...)`,
+    #   backticks, and env-var hijacking (and avoid POSIX whitespace-splitting of `regex:` tokens).
+    # - On Windows (v1.5.8+), plain prefixes require exact full-line matches without opening a
+    #   `;`/`|` command-chaining bypass; the Jev PreToolUse hook (`gate.py` segment splitter +
+    #   `auto_approve`/`deny`/`force_ask`) governs multi-arg and chained commands safely.
     return {
         "agentMode": "auto",
         # Note: On Windows, allowNonWorkspaceAccess=False causes Antigravity's sandbox to emit
@@ -100,9 +107,9 @@ def render_antigravity(policy: Policy) -> dict[str, Any]:
         # Keep True on Windows while enforcing workspace boundaries via PreToolUse hook & explicit deny_paths.
         "allowNonWorkspaceAccess": True,
         "permissions": {
-            "allow": [f"command({p})" for p in n["allow"]] + [f"command({p}:*)" for p in n["allow"]],
-            "ask": [f"command({p})" for p in n["ask"]] + [f"command({p}:*)" for p in n["ask"]],
-            "deny": [f"command({p})" for p in n["deny"]] + [f"command({p}:*)" for p in n["deny"]]
+            "allow": [f"command({p})" for p in n["allow"]],
+            "ask": [f"command({p})" for p in n["ask"]],
+            "deny": [f"command({p})" for p in n["deny"]]
                     + [f"read_file({p})" for p in deny_paths] + [f"write_file({p})" for p in deny_paths],
         },
     }

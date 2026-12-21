@@ -21,6 +21,13 @@ def test_registry_is_valid_and_lists_the_five_active_harnesses():
     assert hr.validate(REGISTRY) == []
     assert hr.active_ids(REGISTRY) == ("claude", "codex", "cursor", "antigravity", "grok")
     assert [h["id"] for h in hr.harnesses(REGISTRY, include_retired=True)][-1] == "gemini"
+    agy = hr.resolve(REGISTRY, "agy")
+    assert agy is not None
+    assert agy["cli"]["acp_argv"] == ["agy", "acp"]
+    assert agy["hooks"]["key"] is None
+    assert set(agy["hooks"]["events"]) == {
+        "SessionStart", "PreToolUse", "PostToolUse", "PreInvocation", "PostInvocation", "Stop"
+    }
 
 
 def test_schema_file_names_every_harness_key():

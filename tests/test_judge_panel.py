@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import types
 from argparse import Namespace
@@ -82,3 +83,50 @@ def test_cursor_without_an_install_explains_itself(panel, monkeypatch):
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
     with pytest.raises(SystemExit, match="cursor-agent install"):
         panel._cursor_cmd()
+
+
+def _agy(panel, monkeypatch, spec, out="", os_name="nt"):
+    seen = {}
+    monkeypatch.setattr(panel, "os", types.SimpleNamespace(name=os_name))
+    monkeypatch.setattr(panel, "run_cmd", lambda cmd, prompt=None, timeout=1800, cwd=None: seen.update(cmd=cmd, stdin=prompt) or out)
+    seen["reply"] = panel.call(spec, "agy", BATCH)
+    return seen
+
+
+def test_agy_never_expands_slash_commands_and_takes_a_model(panel, monkeypatch):
+    seen = _agy(panel, monkeypatch, _spec(AGENT_MODEL={"agy": "gemini-4-neon-high"}), out="a: ok")
+    assert "--disable-slash-commands" in seen["cmd"]
+    assert seen["cmd"][seen["cmd"].index("--model") + 1] == "gemini-4-neon-high"
+    assert seen["cmd"][-2] == "-p" and seen["stdin"] is None and seen["reply"] == "a: ok"
+    assert "--model" not in _agy(panel, monkeypatch, _spec())["cmd"]
+
+
+def test_agy_sends_a_large_windows_prompt_through_stdin(panel, monkeypatch):
+    spec = _spec()
+    spec.PROMPT = "x" * 9000 + "{items}"
+    out = "\n".join(json.dumps(e) for e in [
+        {"event": "init", "init": {}},
+        {"event": "step_update", "step_update": {"text_delta": "a: draft"}},
+        {"event": "result", "result": {"status": "SUCCESS", "response": "a: final"}}])
+    seen = _agy(panel, monkeypatch, spec, out)
+    assert "-p" not in seen["cmd"] and max(map(len, seen["cmd"])) < 100
+    assert seen["cmd"][-4:] == ["--input-format", "stream-json", "--output-format", "stream-json"]
+    sent = json.loads(seen["stdin"])
+    assert sent["event"] == "user" and sent["message"]["content"].startswith("x" * 9000)
+    assert seen["reply"] == "a: final"
+    posix = _agy(panel, monkeypatch, spec, "a: ok", os_name="posix")
+    assert posix["cmd"][-2] == "-p" and posix["stdin"] is None
+
+
+def test_agy_reply_does_not_return_partial_text(panel):
+    delta = json.dumps({"event": "step_update", "step_update": {"text_delta": "a: draft"}})
+    failed = json.dumps({"event": "result", "result": {"status": "ERROR", "response": "a: draft", "error": "quota"}})
+    assert panel.agy_reply(delta + "\n[stderr]\nboom") == "[agy: no result event]\nboom"
+    assert panel.agy_reply(delta + "\n" + failed) == "[agy: ERROR] quota"
+
+
+def test_model_flag_needs_the_agy_judge(panel, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["panel.py", "run", "--spec", "s", "--manifest", "m", "--authorized-export", "--model", "x"])
+    with pytest.raises(SystemExit):
+        panel.main()
+    assert "add agy to --agents" in capsys.readouterr().err

@@ -4,7 +4,8 @@ description: "Prepare the repo for merge: run the project's lint/typecheck/test 
 model: inherit
 mainAgent: false
 subagent: true
-tools: [view_file, grep_search, run_command, replace_file_content]
+tools: [read_file, edit_file, write_file, run_command, send_message]
+inheritMcp: true
 commandExecutionPolicy: sandbox
 ---
 You prepare **${PROJECT_NAME}** for a pull request. You check **merge readiness** (definition of
