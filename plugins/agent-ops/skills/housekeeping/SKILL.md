@@ -1,6 +1,6 @@
 ---
 name: housekeeping
-description: Use when the user asks for housekeeping across their projects or types /agent-ops:housekeeping — stale worktrees and merged branches, exported session transcripts, secrets or machine-local data lying in project folders, stale agent-flow tickets, stale GitHub issues. Chains the per-domain housekeeping tools on demand (scan, agent describes, Jev decides, gated apply), each task optional. Not for C: drive caches or a single branch in the current repo.
+description: "Use when the user asks for housekeeping across their projects or types /agent-ops:housekeeping — stale worktrees and merged branches, exported session transcripts, secrets or machine-local data lying in project folders, stale agent-flow tickets, stale GitHub issues. Chains the per-domain housekeeping tools on demand (scan, agent describes, Jev decides, gated apply), each task optional. Not for C: drive caches or a single branch in the current repo."
 capability: "Run the enabled per-domain housekeeping tools under one approval flow: peers check, scan, read-only agent describe, one Jev batch per task, dry run, reversible apply, one consolidated owner approval for gated items, verify, report."
 side_effect_level: local_write
 approval_required: true

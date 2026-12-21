@@ -19,7 +19,7 @@ what changes when there are many.
 
 ## 1. List, read-only
 
-- **Sessions here:** `hc ls`, `ListAgents`, and the last screen of each tab (`hc read`). Note what each has left to do. Many
+- **Sessions here:** use `hc ls --all --json` and the last screen of each tab (`hc read`). In Claude Code, cross-check with `ListAgents` when available. Note what each has left to do. Many
   turn out to be finished.
 - **What exists only here, per repository:** uncommitted files, unpushed branches, worktrees, newer ticket rows.
 - **Each peer:** does it have the repository, how far behind and how dirty is the checkout, which sessions already use it,
@@ -37,7 +37,7 @@ One row per session: what is left, the proposed PC and space, and what must happ
 | Codex, Antigravity or another harness | Its history stays. A new session on the peer takes the work from a brief |
 | Your own session | It goes last, and another session moves it. See step 6 |
 
-Ask in the question dialog which ones move, how far the sessions may go there, and how uncommitted work travels: pushed on
+Ask in the current harness's question dialog which ones move, how far the sessions may go there, and how uncommitted work travels: pushed on
 its own branch, or packed with `cross-pc-save-work`. A push to a public repository needs a yes that names the repository.
 "Move them all" covers copying, starting and closing. It doesn't cover commits, merges, installs or tracker publishing.
 
@@ -72,7 +72,7 @@ Follow `move-session.md`: check, copy, compare, start, confirm. With several ses
   checkout that aren't its own, and questions that were only about this PC.
 
 **New sessions for other harnesses:** write a brief that stands alone, as in `session-fanout` step 4. Put it in a folder that
-git ignores on the peer, with the plan documents and only the ticket rows it needs. Say which old session must stay stopped.
+git ignores on the peer, with the plan documents and only the ticket rows it needs. Start the selected peer harness. For Codex, use a native Codex session with the approved brief and keep the original conversation on its source PC. Say which old session must stay stopped.
 
 ## 5. Close an original only when all of this holds
 

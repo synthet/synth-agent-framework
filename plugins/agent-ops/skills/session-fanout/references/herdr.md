@@ -18,6 +18,8 @@ python <skill-dir>/scripts/fanout.py verify plan.json    # after about 15 second
 - It refuses a tab name that is already there. That tab can hold a session that waits for folder trust, which no session list
   shows. Look at it with `hc read`, and tell the user. Never close a tab to make room.
 - It stops at the first error, and the sessions printed before it run. Use a new plan with only the missing ones.
+- Add `"agent": "codex"` to a plan entry to start a Codex CLI session in its named tab. The plan checks for live Herdr agents in that checkout.
+- `verify plan.json` checks that the matching tab runs Codex in the checkout and that its process received the prompt. If the launch argument cannot be inspected, use `hc read` to check the first message.
 
 ## By hand
 

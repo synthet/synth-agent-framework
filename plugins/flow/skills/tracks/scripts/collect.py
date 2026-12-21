@@ -7,7 +7,7 @@ repository it covers the repositories directly under it. `--all`, `--root` and `
 Read-only. It runs `git` queries, `gh` reads and `agent-flow list`, and prints a digest (or `--json`) to
 stdout. It never fetches, and it uses no `agent-flow` command that changes a tracker (`ready` expires
 leases, so it isn't used). Worktrees, clones and renamed remotes of one repository are reported once.
-Sessions come from Claude Code's local session files: only the title, dates, branch, folder and linked PRs are
+Sessions come from Claude Code and Codex: only titles, dates, branches, folders and linked PRs are
 read, never the conversation. Scripted and untitled sessions are only counted. Chats exported to the checkout's root folder are listed by file name.
 Commits and PRs count only when they are the user's own, so a fork doesn't report its upstream's work;
 `--everyone` lifts that. A source that can't be read is listed under "unread", so a gap is never mistaken
@@ -201,7 +201,7 @@ def read_session(path: Path) -> dict | None:
     return {"id": path.stem, "title": title, "scripted": folders[0]["scripted"], "folders": folders, "prs": prs}
 
 
-def read_sessions(since: datetime) -> tuple[list[dict], list[dict]]:
+def read_claude_sessions(since: datetime) -> tuple[list[dict], list[dict]]:
     """Sessions active in the period, newest first, each with only the folders it worked in during the period."""
     root = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
     if not root.is_dir():
@@ -224,6 +224,67 @@ def read_sessions(since: datetime) -> tuple[list[dict], list[dict]]:
             found.append(s)
     unread = [{"source": "Claude Code sessions", "reason": f"{failed} files could not be read"}] if failed else []
     return sorted(found, key=lambda s: s["folders"][0]["at"], reverse=True), unread
+
+
+def read_codex_sessions(since: datetime) -> tuple[list[dict], list[dict]]:
+    """Read Codex's title index and rollout metadata. Never read conversation turns."""
+    root = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    index = root / "session_index.jsonl"
+    if not root.is_dir():
+        return [], []
+    if not index.is_file():
+        return [], [{"source": "Codex sessions", "reason": "no local session title index"}]
+    try:
+        titles = {}
+        with index.open(encoding="utf-8-sig", errors="replace") as handle:
+            for line in handle:
+                try:
+                    entry = json.loads(line)
+                    if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+                        titles[entry["id"]] = text(entry.get("thread_name"))
+                except (ValueError, RecursionError):
+                    continue
+    except OSError as exc:
+        return [], [{"source": "Codex sessions", "reason": str(exc)}]
+
+    found, unread = [], 0
+    for path in (root / "sessions").glob("*/*/*/rollout-*.jsonl"):
+        try:
+            modified = datetime.fromtimestamp(path.stat().st_mtime, UTC)
+            if modified < since:
+                continue
+            with path.open(encoding="utf-8-sig", errors="replace") as handle:
+                line = handle.readline()
+            if not line:
+                continue  # a new rollout can still be empty
+            head = json.loads(line)
+            if not isinstance(head, dict) or head.get("type") != "session_meta":
+                continue
+            meta = head.get("payload")
+            if not isinstance(meta, dict):
+                continue
+            session_id, cwd = meta.get("id"), meta.get("cwd")
+            if not isinstance(session_id, str) or not isinstance(cwd, str) or not Path(cwd).is_absolute():
+                continue
+            git = meta.get("git")
+            branch = text(git.get("branch")) if isinstance(git, dict) else ""
+            source = meta.get("source")
+            scripted = source == "exec" or (isinstance(source, dict) and "subagent" in source)
+            found.append({
+                "id": session_id, "title": titles.get(session_id, ""), "scripted": scripted,
+                "folders": [{"path": cwd, "branch": branch, "at": modified.isoformat()}],
+                "prs": set(), "harness": "codex",
+            })
+        except (OSError, ValueError, RecursionError):
+            unread += 1
+    errors = [{"source": "Codex sessions", "reason": f"{unread} metadata files could not be read"}] if unread else []
+    return found, errors
+
+
+def read_sessions(since: datetime) -> tuple[list[dict], list[dict]]:
+    claude, claude_errors = read_claude_sessions(since)
+    codex, codex_errors = read_codex_sessions(since)
+    return claude + codex, claude_errors + codex_errors
 
 
 def inside(path: str, folder: Path) -> bool:
@@ -250,7 +311,8 @@ def repo_sessions(repo: dict, folders: list[Path], sessions: list[dict]) -> tupl
             left_out["scripted" if s["scripted"] else "untitled"] += 1
             continue
         latest = here or s["folders"][0]
-        row = {"id": s["id"], "title": s["title"], "last_active": latest["at"], "prs": prs}
+        row = {"id": s["id"], "title": s["title"], "last_active": latest["at"], "prs": prs,
+               "harness": s.get("harness", "claude-code")}
         rows.append({**row, "branch": here["branch"]} if here else {**row, "from": text(latest["path"], 300)})
     return sorted(rows, key=lambda r: r["last_active"], reverse=True), left_out
 
@@ -618,7 +680,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--days", type=float, default=7, help="how far back to look (default 7)")
     ap.add_argument("--all", action="store_true", help="also every registered agent-flow project")
     ap.add_argument("--no-prs", action="store_true", help="skip GitHub pull requests")
-    ap.add_argument("--no-sessions", action="store_true", help="skip Claude Code sessions and exported chats")
+    ap.add_argument("--no-sessions", action="store_true", help="skip agent sessions and exported chats")
     ap.add_argument("--everyone", action="store_true", help="count everyone's commits and PRs, not only the user's")
     ap.add_argument("--json", action="store_true", help="print the full data instead of the digest")
     args = ap.parse_args(argv)

@@ -38,8 +38,7 @@ If `pending` is 0, go to step 4.
 
 ## 2. Judge them with read-only subagents
 
-Give each batch file to one read-only subagent with [references/reviewer-brief.md](references/reviewer-brief.md), at most
-four at a time. Review a single batch yourself. Digests are private: don't send them to another provider unless the user asks.
+Use [the reviewer brief](references/reviewer-brief.md) to review one batch yourself, or each batch with a read-only subagent when the harness and user allow delegation. Use at most four reviewers at a time. When delegation isn't available, review the batches in this session. Digests are private: don't send them to another provider unless the user asks.
 Put the `tool`, `id` and `hash` of every session of the batch in the prompt and ask for exactly one entry for each, never a
 placeholder.
 
@@ -87,7 +86,7 @@ evidence a row needs. Without a transcript there is no resume command.
 
 ## 5. Ask once what to do
 
-Use the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`), multi-select, following the
+Use the current harness's question dialog, following the
 [interaction rules](../flow-loop/references/interaction-rules.md). If more items are open than the dialog holds, group
 them by project and offer "none of these". **File nothing the user didn't pick.**
 
