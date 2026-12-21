@@ -343,10 +343,12 @@ def plan_antigravity_ide(home: Path, policy: Policy) -> FilePlan:
                 continue
             if cmd.startswith("regex:"):
                 pattern = cmd[len("regex:"):].strip()
-                # Reject repetition (`.*`, `[\s\S]*`, `\S+`, `.{0,99}`) and chaining in global allow grants.
-                if any(tok in pattern for tok in ("*", "+", "{", ";", "|", "&", "$", "`")):
+                # Allow a single unescaped trailing `$` end-of-line anchor, while rejecting shell `$` expansion,
+                # repetition (`.*`, `[\s\S]*`, `\S+`, `.{0,99}`), and chaining in global allow grants.
+                body = pattern[:-1] if re.search(r"(?<!\\)(?:\\\\)*\$$", pattern) else pattern
+                if any(tok in body for tok in ("*", "+", "{", ";", "|", "&", "$", "`")):
                     continue
-                head_token = re.split(r"[\s(\\]", pattern.lstrip("^"), maxsplit=1)[0]
+                head_token = re.split(r"[\s(\\]", body.lstrip("^"), maxsplit=1)[0]
                 if head_token and head_token in t2_heads and head_token.lower() not in ("cmd", "cmd.exe", "powershell", "pwsh"):
                     new_allows.append(grant)
                 continue
@@ -384,7 +386,7 @@ def plan_antigravity_hooks(home: Path) -> FilePlan:
         data = {}
 
     venv_py = _default_root() / ".venv" / "Scripts" / "python.exe"
-    hook_cmd = f"{venv_py} -m jev_engineering.permission hook --harness antigravity"
+    hook_cmd = f'"{venv_py}" -m jev_engineering.permission hook --harness antigravity'
     # Antigravity requires top-level keys to be hook names mapping to JSONHookSpec.
     # Prune any incorrectly structured root-level "PreToolUse" array from older runs.
     if "PreToolUse" in data and isinstance(data["PreToolUse"], list):

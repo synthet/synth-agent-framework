@@ -166,7 +166,7 @@ def test_cursor_hooks_file_has_a_version_and_only_the_shell_gate(tmp_path):
 
 
 def test_antigravity_hooks_uses_jev_root_and_replaces_stale_gate(tmp_path, monkeypatch):
-    jev_root = tmp_path / "custom-jev"
+    jev_root = tmp_path / "custom jev"
     monkeypatch.setenv("JEV_ENGINEERING_ROOT", str(jev_root))
     hooks_path = tmp_path / ".gemini" / "config" / "hooks.json"
     hooks_path.parent.mkdir(parents=True)
@@ -184,7 +184,8 @@ def test_antigravity_hooks_uses_jev_root_and_replaces_stale_gate(tmp_path, monke
     data = json.loads(plan.after)
     groups = data["jev-permission-gate"]["PreToolUse"]
     assert len(groups) == 2
-    assert str(jev_root / ".venv" / "Scripts" / "python.exe") in groups[0]["hooks"][0]["command"]
+    expected_py = str(jev_root / ".venv" / "Scripts" / "python.exe")
+    assert groups[0]["hooks"][0]["command"].startswith(f'"{expected_py}" ')
     assert groups[0]["matcher"] == "run_command|ask_permission"
     assert groups[1]["hooks"][0]["command"] == "other-hook"
 
@@ -199,6 +200,11 @@ def test_antigravity_ide_handles_parenthesized_regex_and_drops_wildcards(mock_en
                     "command(rg)",
                     "command(rg:*)",
                     "command(regex:rg (--files)?)",
+                    "command(regex:^rg$)",
+                    "command(regex:^rg --files$)",
+                    "command(regex:^rg $HOME$)",
+                    "command(regex:^rg $(whoami)$)",
+                    r"command(regex:^rg\$)",
                     "command(regex:git( .*)?)",
                     r"command(regex:git [\s\S]*)",
                     r"command(regex:git \S+)",
@@ -212,6 +218,11 @@ def test_antigravity_ide_handles_parenthesized_regex_and_drops_wildcards(mock_en
     allows = json.loads(plan.after)["userSettings"]["globalPermissionGrants"]["allow"]
     assert "command(rg)" in allows
     assert "command(regex:rg (--files)?)" in allows
+    assert "command(regex:^rg$)" in allows
+    assert "command(regex:^rg --files$)" in allows
+    assert "command(regex:^rg $HOME$)" not in allows
+    assert "command(regex:^rg $(whoami)$)" not in allows
+    assert r"command(regex:^rg\$)" not in allows
     assert "command(rg:*)" not in allows
     assert not [a for a in allows if a.startswith("command(regex:git")]
     assert "command(npm install)" not in allows
