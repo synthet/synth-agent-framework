@@ -8,6 +8,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-update-checkouts` has an `apply` command. `check --plan-out` saves the safe rows and prints an approval code;
+  `apply` needs both and fast-forwards only those rows, on this PC and its peers. A row whose commits, branch, changed files
+  or sessions differ from the plan is left alone. Then a fresh check reports each checkout as updated, skipped, failed or
+  unchecked. `fast-forward` now names this as the only way to run `apply` on a peer (scf-8kkec). cross-pc 0.9.0, git 0.5.11.
 - `cross-pc-update-checkouts` checks every configured PC and prints one table: each checkout as current, safe to update,
   needing a person with the reason, skipped because an agent session works there, or not checked. It fetches and updates
   nothing else. A PC that can't be reached or a failed fetch is never counted as current (scf-51tlq). cross-pc 0.8.0.

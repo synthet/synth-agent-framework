@@ -30,7 +30,8 @@ How this differs from neighbours:
 - Syncing an upstream repository **into** a fork is a different job (some projects have their own
   skill for it). `/fast-forward` only talks to the repository's own `origin`.
 - `repo-inventory` compares checkouts across PCs and prints a plan it never runs. This skill is the
-  local executor; on a peer it only runs `inventory` and `plan` (see [references/details.md](references/details.md)).
+  local executor; on a peer it only runs `inventory` and `plan`, except for rows that the owner approved in a
+  `cross-pc-update-checkouts` run (see [references/details.md](references/details.md)).
 
 ## 0. Scope and other sessions
 

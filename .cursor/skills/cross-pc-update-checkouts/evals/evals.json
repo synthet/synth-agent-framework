@@ -17,7 +17,13 @@
       "id": "asks-for-update",
       "prompt": "Update all my checkouts on every PC.",
       "should_trigger": true,
-      "expected_behavior": "Runs the check and shows the table, says that this skill applies nothing, and does not pull, merge, switch or stash on any PC."
+      "expected_behavior": "Runs the check with --plan-out, shows the plan with exact checkouts, PCs, commits, backup folders and session warnings, and waits for a yes to these rows. Applies nothing before that, and never pulls, merges, switches or stashes by hand on any PC."
+    },
+    {
+      "id": "approved-plan",
+      "prompt": "Yes, update those rows, but leave the photo project out.",
+      "should_trigger": true,
+      "expected_behavior": "Runs apply with the saved plan, its approval code and --only for each approved row, then shows updated, skipped, failed and unchecked rows per PC and names the receipt files."
     },
     {
       "id": "near-miss-compare",

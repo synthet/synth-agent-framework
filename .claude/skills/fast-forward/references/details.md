@@ -6,6 +6,9 @@ Load this when a run crosses PCs, runs under Git Bash on Windows, or meets a gen
 
 - On a peer, run only `inventory` and `plan`, over `cross-pc-ssh` or as a `cross-pc-sync` request.
   The plan goes back to that PC's agent with exact commands; its owner approves its own `apply`.
+- One exception: `cross-pc-update-checkouts` may run `apply` on a peer, only for the rows that the owner approved in
+  that run. It reads the evidence and the live sessions again just before each checkout. Never start `apply` on a peer
+  any other way.
 - Reach peers by hostname and pin the host key alias (`ssh -o HostKeyAlias=<alias> <hostname>`), so a
   stale address doesn't look like "host unreachable".
 - The same repository sits under different folders, drive letters or as a shallow clone on each PC. Match
