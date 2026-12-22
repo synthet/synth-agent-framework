@@ -36,6 +36,11 @@ The author never approves its own work.
 Set the model and `xhigh` effort with the `Agent` tool's `model` and `effort` parameters. If you wrote
 the artifact in this session, a sub-agent reviews it, not you.
 
+In Antigravity, start the reviewer with `invoke_subagent`, resume it with `send_message` to its conversation ID, and ask the
+user with `ask_question`. For **Opus** pass `Model: pro`, for **Sonnet** `Model: flash` (or `flash_lite` for one plain
+fact). For a named model, such as Gemini 4 Neon, Carbon or Hydrogen, see "In Antigravity" in
+[`decide-investigate`](../decide-investigate/SKILL.md).
+
 ## 3. Deterministic gates first
 
 CI on the exact head commit, tests, lint, link and frontmatter checks, and evidence present for each
@@ -78,7 +83,7 @@ Jev, never a threshold.
   own ticket.
 - Plan or spec approval: a receipt (`decided_by: "review"`) plus a ticket note or decision-register row.
 - A GitHub PR review or approval is a remote write that notifies people: ask the user in the
-  question dialog (`AskUserQuestion`; Cursor: `AskQuestion`) before posting.
+  question dialog (`AskUserQuestion`; Cursor: `AskQuestion`; Antigravity: `ask_question`) before posting.
 - Approval is not a merge. Merging follows `decide`'s hard limits and `/flow-go`'s merge rules.
 
 Optional extra opinions, only on request: `flow_review_jev` (an advisory Jev comment on a ticket),
