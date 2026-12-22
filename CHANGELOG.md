@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-update-checkouts` checks every configured PC and prints one table: each checkout as current, safe to update,
+  needing a person with the reason, skipped because an agent session works there, or not checked. It fetches and updates
+  nothing else. A PC that can't be reached or a failed fetch is never counted as current (scf-51tlq). cross-pc 0.8.0.
 - `cross-pc-move-sessions` moves all open agent sessions from this PC to paired PCs and closes them here. It shows what
   exists only on this PC, parks busy sessions, copies and resumes each Claude Code session, briefs new ones for other
   harnesses, and closes an original only after the moved session has answered (scf-ydkp3). The steps for one session in
