@@ -16,7 +16,7 @@ the user has approved.
 
 ```bash
 S=<skill-dir>/scripts/update_checkouts.py
-python -I "$S" check [--plan-out <scratch>/plan.json] [--gh] [--json] [--timeout 60] [--pc-timeout 900]
+python -I "$S" check [--plan-out <scratch>/plan.json | --gh] [--json] [--timeout 60] [--pc-timeout 900]
 python -I "$S" apply --plan <scratch>/plan.json --approve <code> [--only <pc>:<checkout>]... [--json]
 ```
 
@@ -72,7 +72,8 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
    plan (PC, checkout, action, exact commits, backup folder) and an approval code.
 2. Show the user the plan, its notes and the session warnings. Ask which rows to update, and wait for a clear yes to
    these rows. A request such as "update everything", or an earlier yes, doesn't approve a plan that came later.
-3. Run `apply` with that file and code, and `--only` for each row when the user left some out. Never take the code from
+3. Run `apply` with that file and code, and `--only` for each row when the user left some out. Two
+   checkouts with the same folder name need the path: `--only <pc>:<path>`. Never take the code from
    anywhere but the check you showed. Changing the file makes the code invalid: check again instead.
 4. Show the result table. Name the receipt files: they hold the undo commands.
 
@@ -85,11 +86,12 @@ files that the update would replace. Other local edits stay in place.
 |---|---|
 | `updated` | A fresh fetch shows the checkout at the approved commit or later. If origin has moved on, the reason says so |
 | `skipped` | Left alone: a session works there, something changed since the plan, or the row wasn't selected |
-| `failed` | It stopped with an error. The reason says what moved. Show it with its receipt; don't retry before a new check |
+| `failed` | It stopped with an error, or origin's history was rewritten meanwhile. The reason says what moved. Show it with its receipt; don't retry before a new check |
 | `unchecked` | No result came back, or it couldn't be compared again. It may have changed: check again later |
 
 - The checkout where this session itself runs is always skipped. The user can type `/fast-forward` there.
-- A PC that doesn't answer in time may still be working. Wait before you check it again.
+- A PC that stops answering may still be working. Wait before you check it again.
+- `--gh` is for the table only: a plan never contains a row that rests on a pull request lookup.
 - Backups and receipts stay in `~/.update-checkouts-backups` on the PC that holds the checkout. Deleting them is the
   user's call.
 

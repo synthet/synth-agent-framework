@@ -434,6 +434,7 @@ class Applying(Base):
     def setUp(self):
         super().setUp()
         home, self.where, self.answers, self.running = self.tmp / "home", threading.local(), {}, {PID: "claude"}
+        self.one_at_a_time = threading.Lock()  # here all PCs share one copy of fast_forward.py
         home.mkdir()
         self.plan = self.tmp / "plan.json"
         self.pcs(me=self.root)
@@ -458,14 +459,15 @@ class Applying(Base):
             if isinstance(answer, tuple):
                 return answer
         else:
-            answer = uc.work(ri, ff, options)
+            with self.one_at_a_time:
+                answer = uc.work(ri, ff, options)
         return 0, (uc.BEGIN + json.dumps(answer) + uc.END).encode(), b""
 
     def main(self, *args) -> tuple[int, dict]:
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = uc.main([*args, "--json"])
-        return code, json.loads(out.getvalue()) if code != 2 else {"error": out.getvalue()}
+        return code, {"error": out.getvalue()} if code == 2 else json.loads(out.getvalue())
 
     def check(self) -> str:
         return self.main("check", "--plan-out", str(self.plan))[1]["approval_code"]
@@ -561,6 +563,35 @@ class ApplyPlan(Applying):  # AC-9
         self.assertEqual(fingerprint(two), before)
         self.assertEqual(self.main("apply", "--plan", str(self.plan), "--approve", code, "--only", "me:three")[0], 2)
 
+    def test_two_checkouts_with_one_name_need_the_path(self):
+        first = self.repo("widget", behind=1)
+        self.root = self.tmp / "other"
+        self.root.mkdir()
+        shutil.copytree(first, self.root / "widget")
+        second, roots = self.root / "widget", [str(self.tmp / "src"), str(self.root)]
+        (self.tmp / "ssh.json").write_text(json.dumps({"self": "me", "local_roots": roots}), encoding="utf-8")
+        code, before = self.check(), [fingerprint(first), fingerprint(second)]
+        status, data = self.main("apply", "--plan", str(self.plan), "--approve", code, "--only", "me:widget")
+        self.assertEqual(status, 2)
+        self.assertIn("fits several rows", data["error"])
+        self.assertEqual([fingerprint(first), fingerprint(second)], before)
+        path = next(r["path"] for r in json.loads(self.plan.read_text(encoding="utf-8"))["pcs"][0]["rows"]
+                    if uc.place(r["path"]) == uc.place(second))
+        self.main("apply", "--plan", str(self.plan), "--approve", code, "--only", f"me:{path}")
+        self.assertEqual((self.level(first), self.level(second)), (False, True))
+
+    def test_names_that_differ_only_in_case_are_two_rows(self):
+        plan = {"pcs": [{"pc": "me", "rows": [{"folder": n, "path": f"/src/{n}"} for n in ("App", "app")]}]}
+        self.assertEqual(uc.choose(plan, []), {"me": {"/src/App", "/src/app"}})
+        self.assertEqual(uc.choose(plan, ["me:app"]), {"me": {"/src/app"}})
+        with self.assertRaises(uc.UsageError):
+            uc.choose(plan, ["me:APP"])
+
+    def test_a_plan_never_rests_on_a_pull_request_lookup(self):
+        self.repo("late", behind=1)
+        self.assertEqual(self.main("check", "--plan-out", str(self.plan), "--gh")[0], 2)
+        self.assertFalse(self.plan.exists())
+
     def test_another_pc_behind_the_same_name_is_refused(self):
         work = self.repo("late", behind=1)
         code = self.check()
@@ -614,6 +645,41 @@ class ApplySessions(Applying):  # AC-8
                 self.session(cwd)
                 self.assert_left(code, work, "sessions in its parent folders" if name == "parent" else "widget-81")
                 (self.claude / "sessions" / f"{PID}.json").unlink()
+
+    def test_a_session_that_starts_during_the_last_evidence_read(self):
+        work = self.repo("late", behind=1)
+        code, real, reads = self.check(), ff.inventory_repo, []
+
+        def inventory(*args):
+            reads.append(1)
+            if len(reads) == 2:  # the first read belongs to this script, the second to apply_plan
+                self.session(work)
+            return real(*args)
+        with mock.patch.object(ff, "inventory_repo", inventory):
+            self.assert_left(code, work, "widget-81")
+
+    def test_a_session_that_starts_during_a_ticket_import(self):
+        work = self.tracked()
+        code, real, head = self.check(), ff.flow, g(work, "rev-parse", "HEAD")
+
+        def flow(home, cwd, *args, **kw):
+            real(home, cwd, *args, **kw)
+            if args[:2] == ("import", "origin.jsonl") and home == work:
+                self.session(work)
+        with mock.patch.object(ff, "flow", flow):
+            result, reason = self.apply(code)[1]["me:tracked"]
+        self.assertEqual((result, g(work, "rev-parse", "HEAD")), (uc.FAILED, head), reason)
+        self.assertIn("stopped before the merge", reason)
+        tickets = [json.loads(x) for x in (work / ".agent-flow/tickets.jsonl").read_text().splitlines()]
+        self.assertIn(("t-a", 2), {(x["id"], x["version"]) for x in tickets})
+
+    def test_a_second_session_in_the_same_parent_folder(self):
+        work = self.repo("late", behind=1)
+        self.session(self.root)
+        code = self.check()
+        self.running = {PID: "claude", PID + 1: "claude"}
+        self.session(self.root, pid=PID + 1, sessionId="another")
+        self.assert_left(code, work, "sessions in its parent folders")
 
     def test_an_agent_without_a_folder_that_started_after_the_plan(self):
         work = self.repo("late", behind=1)
@@ -671,6 +737,51 @@ class ApplyReport(Applying):  # AC-10
             result, reason = self.apply(code)[1]["me:late"]
         self.assertEqual((result, g(work, "rev-parse", "main")), (uc.UPDATED, approved))
         self.assertIn("origin has moved 1 commit", reason)
+
+    def test_origin_that_was_rewritten_is_not_an_update(self):
+        self.repo("late", behind=1)
+        code, seed = self.check(), self.tmp / "seeds" / "late"
+
+        def rewrite():
+            g(seed, "reset", "-q", "--hard", "HEAD~1")
+            commit(seed, "d.txt", "other\n")
+            g(seed, "push", "-q", "--force", "origin", "main")
+        with self.after_first_update(rewrite):
+            result, reason = self.apply(code)[1]["me:late"]
+        self.assertEqual(result, uc.FAILED)
+        self.assertIn("needs a person now: main diverged", reason)
+
+    def test_a_failure_after_files_were_moved_says_so(self):
+        (self.repo("collide", behind=1) / "b.txt").write_text("0\n", encoding="utf-8")
+        code = self.check()
+        with mock.patch.object(ff, "merge_ff", side_effect=ff.GitError("no merge today")):
+            result, reason = self.apply(code)[1]["me:collide"]
+        self.assertEqual(result, uc.FAILED)
+        self.assertIn("1 untracked file(s) were moved to the backup folder", reason)
+
+    def test_nothing_starts_after_the_time_for_a_pc(self):
+        work = self.repo("late", behind=1)
+        code, before = self.check(), fingerprint(work)
+        self.assertIn("not started", self.apply(code, "--pc-timeout", "0")[1]["me:late"][1])
+        self.assertEqual(fingerprint(work), before)
+
+    def test_a_malformed_answer_costs_only_that_pc(self):
+        near = self.repo("near", behind=1)
+        self.pcs(me=self.root, peer=self.tmp)
+        good = {"folder": "x", "path": "/x", "state": uc.SAFE, "reason": "r", "notes": [], "actions": ["ff"]}
+        for bad in (good, {**good, "approve": {"entry": {}}}, {**good, "state": uc.CURRENT, "facts": {"local_default_sha": 5}}):
+            self.answers["peer", "check"] = lambda _, bad=bad: {"schema": uc.SCHEMA, "host": "peer", "warnings": [],
+                                                                "rows": [bad]}
+            code = self.check()
+            pcs = {p["pc"]: p for p in json.loads(self.plan.read_text(encoding="utf-8"))["pcs"]}
+            self.assertEqual((pcs["peer"]["rows"], pcs["peer"]["others"][0]["state"]), ([], uc.NOT_CHECKED))
+        self.assertEqual(self.apply(code)[1]["me:near"][0], uc.UPDATED)
+        self.assertTrue(self.level(near))
+
+    def test_a_peer_cannot_rename_its_row_in_the_plan(self):
+        r = {**uc.row("x", "/x", uc.SAFE, "r"), "approve": {"entry": {}, "backup": "b", "above": [], "folder": "y\n| z |"}}
+        plan = uc.make_plan([{"pc": "peer", "host": "peer", "rows": [r]}], OPTIONS)
+        self.assertEqual(plan["pcs"][0]["rows"][0]["folder"], "x")
 
     def test_a_pc_that_stops_answering_may_have_changed(self):
         def lost(_):
@@ -778,7 +889,8 @@ class NeverChanged(Applying):  # AC-11
             for actions in (entry["rows"], [{"action": "ff", "reason": "x"}],
                             [{"action": "ff-ref", "reason": "x"}, {"action": "switch", "reason": "x"}]):
                 item = {"path": str(work), "backup": str(self.tmp / "b"), "above": [], "entry": {**entry, "rows": actions}}
-                out = uc.apply_rows(ff, {**OPTIONS, "apply": [item], "host": "me", "session_warnings": []})
+                out = uc.apply_rows(ff, {**OPTIONS, "apply": [item], "host": "me", "session_warnings": [],
+                                         "budget": 60})
                 self.assertEqual(out["results"][0]["result"], "refused", (work.name, actions))
                 self.assertIn("not safe to update", out["results"][0]["reason"])
         self.assertEqual([fingerprint(w) for w in works], before)

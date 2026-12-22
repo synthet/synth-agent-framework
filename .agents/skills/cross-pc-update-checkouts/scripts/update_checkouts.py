@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Show which git checkouts on every configured PC are safe to update, and update the approved ones.
 
-    python -I update_checkouts.py check [--plan-out FILE] [--json] [--gh] [--timeout 60] [--pc-timeout 900]
+    python -I update_checkouts.py check [--plan-out FILE | --gh] [--json] [--timeout 60] [--pc-timeout 900]
     python -I update_checkouts.py apply --plan FILE --approve CODE [--only PC:CHECKOUT]... [--json] [--pc-timeout 3600]
 
 check: for this PC and each configured peer it finds the checkouts, leaves out those where an agent session is working,
@@ -18,9 +18,10 @@ States:
 
 apply: runs the rows of that file through fast_forward.py's own apply, one checkout at a time on each PC. It needs the
 code, so an edited or another plan is refused. Just before each checkout it reads the evidence and the live sessions
-again: a row whose commits, branch, changed files or sessions differ is left alone. A change to the git configuration
-stops the rest of that PC. Then a fresh check compares each updated checkout with origin. Results: updated, skipped,
-failed, or unchecked (no result came back, so the checkout may have changed).
+again, and the sessions once more just before it writes: a row whose commits, branch, changed files or sessions differ
+is left alone. A change to the git configuration stops the rest of that PC. Then a fresh check compares each updated
+checkout with origin. Results: updated, skipped, failed, or unchecked (no result came back, so the checkout may have
+changed).
 
 Writes of check: a fetch updates remote-tracking refs and can add tags; it deletes no tag. fast_forward.py rehearses a
 ticket import in a temporary folder, and reading an agent-flow database can leave SQLite's flow.db-wal and flow.db-shm
@@ -40,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -127,7 +129,8 @@ def claude_sessions(home: Path, running: dict[int, str]) -> list[dict]:
         if not isinstance(record, dict) or not isinstance(record.get("cwd"), str) or not record["cwd"]:
             raise SessionsUnknown(f"the record of the running Claude Code session {path.stem} can't be read")
         name = record.get("name") or str(record.get("sessionId") or "")[:8]
-        out.append({"agent": "Claude Code", "cwd": record["cwd"], "name": str(name)})
+        out.append({"agent": "Claude Code", "cwd": record["cwd"], "name": str(name),
+                    "id": str(record.get("sessionId") or path.stem)})
     return out
 
 
@@ -178,9 +181,9 @@ def occupant(where: list[str], sessions: list[dict]) -> dict | None:
 
 
 def above(where: list[str], sessions: list[dict]) -> list[str]:
-    """Folders of sessions that run in a parent folder: they may be working in this checkout."""
-    found = {place(s["cwd"]) for s in sessions}
-    return sorted(f for f in found if any(p != f and contains(f, p) for p in where))
+    """The sessions that run in a parent folder, by folder and id: they may be working in this checkout."""
+    found = {(place(s["cwd"]), s["agent"], str(s.get("id") or s["name"])) for s in sessions}
+    return sorted(" ".join(f) for f in found if any(p != f[0] and contains(f[0], p) for p in where))
 
 
 # ---------------------------------------------------------------- one PC (runs on each PC)
@@ -191,7 +194,7 @@ def row(folder: str, path: str | None, state: str, reason: str, actions=(), note
 
 
 def facts(rec: dict) -> dict:
-    return {k: rec.get(k) for k in ("default", "head_branch", "local_default_sha", "origin_sha", "behind")}
+    return {k: rec.get(k) for k in ("default", "head_branch", "local_default_sha", "origin_sha", "ahead", "behind")}
 
 
 def backup_folder(path: str, stamp: str) -> str:
@@ -342,9 +345,13 @@ def refusal(ff, item: dict, options: dict) -> str | None:
         return f"not safe to update: {reason}"
     if [(r["action"], r.get("paths")) for r in now["rows"]] != [(r["action"], r.get("paths")) for r in entry["rows"]]:
         return "the plan for it is a different one now"
-    where = places(entry["repo"], rec["worktrees"])
+    return session_change(places(entry["repo"], rec["worktrees"]), item, options)
+
+
+def session_change(where: list[str], item: dict, options: dict) -> str | None:
+    """Why the live sessions forbid touching this checkout, or None."""
     try:
-        sessions, warnings = live_sessions()  # last, because reading the evidence can take a while
+        sessions, warnings = live_sessions()
     except SessionsUnknown as exc:
         return str(exc)
     who = occupant(where, sessions)
@@ -357,6 +364,29 @@ def refusal(ff, item: dict, options: dict) -> str | None:
     return None
 
 
+@contextlib.contextmanager
+def watched(ff, item: dict, options: dict):
+    """Look at the sessions again at the last moment: fast_forward.py reads all evidence once more before it writes, and
+    a ticket import takes a while before its merge. ff is this process's own copy, so the change ends with it."""
+    execute, merge_ff = ff.execute, ff.merge_ff
+    tracker = any(r["action"] == "tracker-ff" for r in item["entry"]["rows"])
+
+    def checked_execute(row, now, top, *rest):
+        why = session_change(places(top, now["worktrees"]), item, options)
+        return {"result": "refused", "reason": why} if why else execute(row, now, top, *rest)
+
+    def checked_merge(top, origin):
+        why = session_change(places(top, ff.worktrees(top)), item, options) if tracker else None
+        if why:
+            raise ff.GitError(f"stopped before the merge: {why}")
+        merge_ff(top, origin)
+    ff.execute, ff.merge_ff = checked_execute, checked_merge
+    try:
+        yield
+    finally:
+        ff.execute, ff.merge_ff = execute, merge_ff
+
+
 def summary(receipt: dict) -> tuple[str, str]:
     """(result, reason) for one checkout from fast_forward.py's receipt."""
     outcomes = receipt["outcomes"]
@@ -367,19 +397,26 @@ def summary(receipt: dict) -> tuple[str, str]:
     before, after = receipt.get("before") or {}, receipt.get("after") or {}
     moved = [f"{k} moved from {(before.get(k) or '?')[:7]} to {(v or '?')[:7]}" for k, v in after.items()
              if before.get(k) != v]
+    if receipt.get("archived"):
+        moved.append(f"{len(receipt['archived'])} untracked file(s) were moved to the backup folder")
     if results == ["refused"] and not moved:
         return "refused", str(bad.get("reason"))
     return "failed", "; ".join([str(bad.get("reason"))] + moved)
 
 
 def apply_rows(ff, options: dict) -> dict:
-    """Update the approved checkouts of the PC this runs on, one at a time."""
+    """Update the approved checkouts of the PC this runs on, one at a time. None is started after the time budget:
+    the caller stops this program some time later, and that must not cut a merge off halfway."""
+    started = time.monotonic()
     report = {"schema": APPLY_SCHEMA, "host": this_host(), "results": []}
     halted = None if report["host"].lower() == options["host"].lower() else "this is not the PC that the plan names"
     for item in options["apply"]:
         out = {"path": item["path"], "result": "refused", "reason": halted, "receipt": None}
         report["results"].append(out)
         if halted:
+            continue
+        if time.monotonic() - started >= options["budget"]:
+            out["reason"] = "not started: the time for this PC was used up"
             continue
         try:
             why = refusal(ff, item, options)
@@ -390,7 +427,8 @@ def apply_rows(ff, options: dict) -> dict:
             continue
         plan = {"schema": ff.SCHEMA, "schema_version": ff.SCHEMA_VERSION, "repos": [item["entry"]]}
         try:
-            receipt = ff.apply_plan(plan, item["backup"])["repos"][0]
+            with watched(ff, item, options):
+                receipt = ff.apply_plan(plan, item["backup"])["repos"][0]
         except Exception as exc:
             out.update(result="unknown", reason=f"it stopped halfway: {type(exc).__name__}: {exc}")
             halted = "an earlier checkout on this PC stopped halfway"
@@ -565,6 +603,20 @@ def unpack(out: bytes, schema: str) -> dict:
     return data
 
 
+def approvable(r: dict) -> bool:
+    """Whether a "safe to update" row carries everything that a plan needs. Other rows need nothing."""
+    if r["state"] != SAFE:
+        return True
+    a = r["approve"] if isinstance(r.get("approve"), dict) else {}
+    entry = a["entry"] if isinstance(a.get("entry"), dict) else {}
+    evidence = entry["evidence"] if isinstance(entry.get("evidence"), dict) else {}
+    return isinstance(r.get("path"), str) and isinstance(a.get("backup"), str) and isinstance(a.get("above"), list) \
+        and isinstance(entry.get("repo"), str) and isinstance(entry.get("default"), str) \
+        and all(isinstance(evidence.get(k), str) for k in ("origin_sha", "local_default_sha", "head_branch")) \
+        and isinstance(entry.get("rows"), list) and bool(entry["rows"]) \
+        and all(isinstance(x, dict) and isinstance(x.get("action"), str) for x in entry["rows"])
+
+
 def parse_report(out: bytes) -> dict:
     data = unpack(out, SCHEMA)
     if not isinstance(data.get("rows"), list) or not isinstance(data.get("warnings"), list) or not data["rows"]:
@@ -574,6 +626,10 @@ def parse_report(out: bytes) -> dict:
                 or not isinstance(r.get("reason"), str) or not isinstance(r.get("notes"), list) \
                 or not isinstance(r.get("actions"), list):
             raise ValueError("its answer has a malformed row")
+        known = r.get("facts") or {}
+        if not isinstance(known, dict) or not all(v is None or isinstance(v, (str, int)) for v in known.values()) \
+                or not isinstance(known.get("local_default_sha") or "", str) or not approvable(r):
+            raise ValueError("its answer has a row with malformed evidence")
         r.update(folder=clean(r["folder"]), reason=clean(r["reason"]), notes=[clean(n, 2000) for n in r["notes"]])
     data["warnings"] = [clean(w) for w in data["warnings"]]
     return data
@@ -648,13 +704,13 @@ def make_plan(reports: list[dict], options: dict) -> dict:
     """What apply may do, and what the check left out and why. It holds private paths: keep it out of repositories."""
     pcs = []
     for report in reports:
-        safe = [{"folder": r["folder"], "path": r["path"], **r["approve"]}
+        safe = [{"folder": r["folder"], "path": r["path"], **{k: r["approve"][k] for k in ("entry", "backup", "above")}}
                 for r in report["rows"] if r["state"] == SAFE]
         pcs.append({"pc": report["pc"], "host": report["host"], "session_warnings": report.get("session_warnings", []),
                     "rows": safe, "others": [{k: r[k] for k in ("folder", "state", "reason")} for r in report["rows"]
                                              if r["state"] not in (SAFE, CURRENT)]})
-    return {"schema": PLAN_SCHEMA, "schema_version": 1, "created": int(time.time()), "gh": options["gh"],
-            "timeout": options["timeout"], "pcs": pcs}
+    return {"schema": PLAN_SCHEMA, "schema_version": 1, "created": int(time.time()), "timeout": options["timeout"],
+            "pcs": pcs}
 
 
 def approval_code(plan: dict) -> str:
@@ -693,32 +749,38 @@ def read_plan(path: str, code: str) -> dict:
 
 
 def choose(plan: dict, only: list[str]) -> dict[str, set[str]]:
-    """{pc: checkout paths to update}. Every --only must name a row of the plan."""
-    known = {f"{pc['pc']}:{name}".lower(): (pc["pc"], r["path"])
-             for pc in plan["pcs"] for r in pc["rows"] for name in (r["folder"], r["path"])}
-    if not known:
+    """{pc: checkout paths to update}. Every --only must name exactly one row of the plan."""
+    rows = [(pc["pc"], r["folder"], r["path"]) for pc in plan["pcs"] for r in pc["rows"]]
+    if not rows:
         raise UsageError("the plan has no rows to apply")
-    for wanted in only:
-        if wanted.lower() not in known:
-            raise UsageError(f"--only {wanted}: the plan has no such row")
     chosen: dict[str, set[str]] = {}
-    for pc, path in ([known[w.lower()] for w in only] if only else known.values()):
-        chosen.setdefault(pc, set()).add(path)
+    for wanted in only:
+        exact = [r for r in rows if wanted in (f"{r[0]}:{r[1]}", f"{r[0]}:{r[2]}")]
+        found = exact or [r for r in rows if wanted.lower() in (f"{r[0]}:{r[1]}".lower(), f"{r[0]}:{r[2]}".lower())]
+        if not found:
+            raise UsageError(f"--only {wanted}: the plan has no such row; nothing ran")
+        if len(found) > 1:
+            raise UsageError(f"--only {wanted} fits several rows; nothing ran. Use the path: "
+                             + ", ".join(f"{pc}:{path}" for pc, _, path in found))
+        chosen.setdefault(found[0][0], set()).add(found[0][2])
+    if not only:
+        for pc, _, path in rows:
+            chosen.setdefault(pc, set()).add(path)
     return chosen
 
 
-def apply_pc(target: dict | None, pc: dict, items: list[dict], code: dict[str, str], plan: dict, timeout: float,
-             kill) -> dict[str, dict]:
+def apply_pc(target: dict | None, pc: dict, items: list[dict], code: dict[str, str], plan: dict, budget: float,
+             grace: float, kill) -> dict[str, dict]:
     """{path: what that PC reported}. A checkout without a report may have changed."""
     if target is None:
         return {r["path"]: {"result": "unknown", "reason": "this PC is no longer configured; it was not contacted"}
                 for r in items}
-    options = {"apply": items, "host": pc["host"], "session_warnings": pc["session_warnings"], "gh": plan["gh"],
-               "timeout": plan["timeout"]}
+    options = {"apply": items, "host": pc["host"], "session_warnings": pc["session_warnings"], "gh": False,
+               "timeout": plan["timeout"], "budget": budget}
     said = "it sent no result"
     found: dict[str, dict] = {}
     try:
-        results = ask(target, code, options, timeout, kill, APPLY_SCHEMA).get("results")
+        results = ask(target, code, options, budget + grace, kill, APPLY_SCHEMA).get("results")
         for r in results if isinstance(results, list) else []:
             if isinstance(r, dict) and r.get("result") in ("ok", "refused", "failed", "unknown"):
                 found[str(r.get("path"))] = r
@@ -741,28 +803,30 @@ def verdict(item: dict, got: dict, fresh: dict | None) -> tuple[str, str]:
     if got["result"] == "failed":
         return FAILED, f"{reason}; {at}"
     if got["result"] == "unknown":
-        return UNCHECKED, f"{reason}; {at}"
+        return UNCHECKED, f"{reason}; {at}" + (f" ({why})" if sha else "")
     if not sha:
         return UNCHECKED, f"its PC reported success ({reason}), but it was {at}"
     if state == CURRENT:
         return UPDATED, f"{reason}: level with origin/{default} at {sha[:7]}"
-    if sha == wanted and now.get("head_branch") == default and now.get("behind"):
+    if sha == wanted and now.get("head_branch") == default and not now.get("ahead") and now.get("behind"):
         return UPDATED, f"{reason}: at the approved {wanted[:7]}; origin has moved {now['behind']} commit(s) since"
+    if sha == wanted:
+        return FAILED, f"{reason}: at the approved {wanted[:7]}, but it needs a person now: {why}"
     return FAILED, f"its PC reported success, but {at} and the approved commit is {wanted[:7]}: {why}"
 
 
 def run_apply(plan: dict, chosen: dict[str, set[str]], found: list[dict], code: dict[str, str], depth: int,
-              timeout: float, check_timeout: float, kill) -> list[dict]:
+              budget: float, grace: float, check_timeout: float, kill) -> list[dict]:
     """Apply on every PC, check the same checkouts again, and return one report per PC."""
     by_name = {t["pc"].lower(): t for t in found}
 
     def one(pc: dict) -> dict:
         items = [r for r in pc["rows"] if r["path"] in chosen.get(pc["pc"], ())]
         target = by_name.get(pc["pc"].lower())
-        got = apply_pc(target, pc, items, code, plan, timeout, kill) if items else {}
+        got = apply_pc(target, pc, items, code, plan, budget, grace, kill) if items else {}
         fresh = {"rows": []}
         if target and items:
-            options = {"depth": depth, "timeout": plan["timeout"], "gh": plan["gh"], "only": [r["path"] for r in items]}
+            options = {"depth": depth, "timeout": plan["timeout"], "gh": False, "only": [r["path"] for r in items]}
             fresh = check_pc(target, code, options, check_timeout, kill)
         whole = next((r for r in fresh["rows"] if r["folder"] == WHOLE_PC), None)
         by_path = {r["path"]: r for r in fresh["rows"]}
@@ -785,7 +849,8 @@ def run_apply(plan: dict, chosen: dict[str, set[str]], found: list[dict], code: 
 def render_results(reports: list[dict]) -> str:
     lines = ["| PC | Checkout | Result | Reason |", "|---|---|---|---|"]
     for report in reports:
-        lines += [f"| {report['pc']} | {r['folder']} | {r['result']} | {r['reason']} |" for r in report["rows"]]
+        lines += [f"| {report['pc']} | {clean(r['path'] or r['folder'])} | {r['result']} | {r['reason']} |"
+                  for r in report["rows"]]
     lines.append("")
     for report in reports:
         counts = [(s, sum(r["result"] == s for r in report["rows"])) for s in RESULTS]
@@ -811,7 +876,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--only", action="append", default=[], metavar="PC:CHECKOUT",
                    help="update only this row of the plan (repeatable)")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--pc-timeout", type=float, default=3600, help="seconds per PC to update (default 3600)")
+    p.add_argument("--pc-timeout", type=float, default=3600,
+                   help="no checkout is started on a PC after this many seconds (default 3600)")
     args = ap.parse_args(argv)
     try:
         code = sources()
@@ -824,11 +890,16 @@ def main(argv: list[str] | None = None) -> int:
         found = targets(read_config(SSH_CONFIG), inv_cfg)
         if args.cmd == "apply":
             plan = read_plan(args.plan, args.approve)
-            results = run_apply(plan, choose(plan, args.only), found, code, depth, args.pc_timeout, 900, ff._kill_tree)
+            grace = ff.WRITE_TIMEOUT + 900  # for the checkout that was started last
+            results = run_apply(plan, choose(plan, args.only), found, code, depth, args.pc_timeout, grace, 900,
+                                ff._kill_tree)
             print(json.dumps({"schema": APPLY_SCHEMA, "pcs": results}, indent=1) if args.json
                   else render_results(results))
             return 0 if all(r["result"] == UPDATED or r["reason"] == "not selected"
                             for report in results for r in report["rows"] if r["path"]) else 1
+        if args.plan_out and args.gh:
+            raise UsageError("--plan-out can't be used with --gh: a pull request that was merged into another branch "
+                             "would count as merged")
         options = {"depth": depth, "timeout": args.timeout, "gh": args.gh}
         reports = check_all(found, code, options, args.pc_timeout, ff._kill_tree)
         plan = make_plan(reports, options)
