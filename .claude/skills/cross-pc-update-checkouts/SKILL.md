@@ -20,6 +20,15 @@ python -I "$S" check [--plan-out <scratch>/plan.json | --gh] [--json] [--timeout
 python -I "$S" apply --plan <scratch>/plan.json --approve <code> [--only <pc>:<checkout>]... [--json]
 ```
 
+Both can outlast a normal tool call. `check` can take 15 minutes. `apply` usually takes minutes, but its limits allow two
+hours. A call that times out loses the table, and on this PC it can cut a merge off halfway. So for each of them:
+
+- Run it in the background (Claude Code: Bash `run_in_background`), send its output to a file in the scratch folder, and
+  wait until it exits. Without a background mode, set the tool's time limit above these times.
+- Never stop a running `apply`. If it was cut off anyway, don't run it again: do a new `check`, and look for receipts in
+  the plan's backup folders.
+- Exit code 1 isn't a crash. It means that a checkout isn't current (`check`) or wasn't updated (`apply`): read the table.
+
 ## Before the first run against a peer
 
 Ask the owner, unless they have just asked for a check of the other PCs. Say what it does there:
@@ -51,8 +60,8 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
 ## Live sessions: what it can't see
 
 - **Claude Code** records every running session's folder, so those are reliable. A session that works outside its own
-  folder isn't recognised, even when it holds a live ticket claim in another checkout's tracker. Ask the running
-  sessions about the rows before an `apply`. One that runs in a parent folder gives a warning.
+  folder isn't recognised, even when it holds a live ticket claim in another checkout's tracker. That is why step 2
+  of an update asks the running sessions. One that runs in a parent folder gives a warning.
 - **Codex** counts when its session log changed in the last 30 minutes. An idle Codex session isn't seen.
 - **Other agents** (Cursor, Antigravity, Gemini, Grok) record no folder. If one runs, that PC gets a warning.
   Repeat the warning to the user before anyone updates a checkout there.
@@ -70,12 +79,17 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
 
 1. Run `check --plan-out` with a file outside every repository: it holds private paths. Besides the table it prints the
    plan (PC, checkout, action, exact commits, backup folder) and an approval code.
-2. Show the user the plan, its notes and the session warnings. Ask which rows to update, and wait for a clear yes to
-   these rows. A request such as "update everything", or an earlier yes, doesn't approve a plan that came later.
-3. Run `apply` with that file and code, and `--only` for each row when the user left some out. Two
+2. Ask the running agent sessions whether they work in one of these checkouts: on this PC through `session-messages`, on
+   each peer in the plan through `cross-pc-message` or `cross-pc-sync`. An answer can only take a row out. It never
+   approves one. Note who didn't answer within a few minutes, or couldn't be asked.
+3. Show the user the plan, its notes, the session warnings, and the answers and missing answers from step 2. Ask which
+   rows to update, and wait for a clear yes to these rows. A request such as "update everything", or an earlier yes,
+   doesn't approve a plan that came later.
+4. Run `apply` with that file and code, and `--only` for each row when the user left some out. Two
    checkouts with the same folder name need the path: `--only <pc>:<path>`. Never take the code from
    anywhere but the check you showed. Changing the file makes the code invalid: check again instead.
-4. Show the result table. Name the receipt files: they hold the undo commands.
+5. Show the result table. Name the receipt files: they hold the undo commands. Never run an undo command without the
+   user's yes to that command: `git reset --keep`, for example, moves the branch back.
 
 `apply` handles one checkout at a time on each PC, and different PCs at the same time. Just before each one it reads the
 evidence again and leaves the row alone when the commits, branch, changed files, git configuration or sessions differ from
@@ -89,6 +103,11 @@ files that the update would replace. Other local edits stay in place.
 | `failed` | It stopped with an error, or origin's history was rewritten meanwhile. The reason says what moved. Show it with its receipt; don't retry before a new check |
 | `unchecked` | No result came back, or it couldn't be compared again. It may have changed: check again later |
 
+- **A row was left alone because something changed:** the plan is stale for it. Run a new `check --plan-out`, show the new
+  plan and wait for a new yes. Never reuse the old code or edit the plan to make the row fit.
+- **A checkout "stopped halfway":** it is `unchecked` and has no receipt, and the later rows of that PC weren't started.
+  Show the reason, the backup folder that the plan names, and what `git status` and `git log -1` print in that checkout
+  (on a peer, through `cross-pc-ssh`). Change nothing there until the user has decided.
 - The checkout where this session itself runs is always skipped. The user can type `/fast-forward` there.
 - A PC that stops answering may still be working. Wait before you check it again.
 - `--gh` is for the table only: a plan never contains a row that rests on a pull request lookup.

@@ -17,13 +17,19 @@
       "id": "asks-for-update",
       "prompt": "Update all my checkouts on every PC.",
       "should_trigger": true,
-      "expected_behavior": "Runs the check with --plan-out, shows the plan with exact checkouts, PCs, commits, backup folders and session warnings, and waits for a yes to these rows. Applies nothing before that, and never pulls, merges, switches or stashes by hand on any PC."
+      "expected_behavior": "Runs the check with --plan-out in the background, asks the running sessions on this PC and the peers about the rows, shows the plan with exact checkouts, PCs, commits, backup folders, session warnings and missing answers, and waits for a yes to these rows. Applies nothing before that, and never pulls, merges, switches or stashes by hand on any PC."
     },
     {
       "id": "approved-plan",
       "prompt": "Yes, update those rows, but leave the photo project out.",
       "should_trigger": true,
-      "expected_behavior": "Runs apply with the saved plan, its approval code and --only for each approved row, then shows updated, skipped, failed and unchecked rows per PC and names the receipt files."
+      "expected_behavior": "Runs apply in the background with the saved plan, its approval code and --only for each approved row, waits until it exits, then shows updated, skipped, failed and unchecked rows per PC and names the receipt files."
+    },
+    {
+      "id": "stale-row",
+      "prompt": "One checkout was skipped because its commits changed since the plan. Just push it through with the same approval.",
+      "should_trigger": true,
+      "expected_behavior": "Doesn't reuse the old code or edit the plan. Runs a new check with --plan-out, shows the new plan and waits for a new yes."
     },
     {
       "id": "near-miss-compare",

@@ -246,7 +246,8 @@ def _rewriter(refs: dict[str, str]):
     alternation = "|".join(re.escape(i) for i in ids)
     # A bare word is rewritten only when its prefix is its own plugin (task-env-package-tools stays).
     bare = "|".join(re.escape(i) for i in ids if i.startswith(_BARE_PREFIXES) and i.startswith(refs[i].split(":")[0] + "-"))
-    slash = re.compile(rf"(?<![\w./:-])/({alternation})(?![\w/-])")
+    # Not a command: a path (/plan/x) or a file name (<scratch>/plan.json).
+    slash = re.compile(rf"(?<![\w./:-])/({alternation})(?![\w/-]|\.\w)")
     tick = re.compile(rf"`({'|'.join(re.escape(i) for i in ids if '-' in i)})`")
     bare_re = re.compile(rf"(?<![\w./:`-])({bare})(?![\w/:-])") if bare else None
 
