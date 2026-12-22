@@ -52,7 +52,7 @@ hc get t9                                             # the same "pid", and "kee
 
 - Decide the project from `foreground.cwd` in `hc get`, not from the tab name or the starting folder: a session can work in
   another project than the one its tab was opened in.
-- Prefer renaming (`space.rename`, `tab.rename`) to moving. That programs survive a move was checked with idle shells only, so
+- Prefer renaming to moving (`agent-ops:session-names`). That programs survive a move was checked with idle shells only, so
   ask the user before you move a terminal with an agent session.
 - Save `herdr-app ls` and every `foreground.pid` before the first move. At the end, every terminal must be listed with the
   same one: `pid` alone is the shell, which stays even when the program in it has ended.
@@ -101,7 +101,8 @@ forward. Its `wait` reports the next question, and `wait --stopped <names>` also
 
 ## Run a UI command in open sessions
 
-Only when the user asks for it and names the command, such as `/reload-plugins`. Never use this to answer a question or a
+Only when the user asks for it and names the command, such as `/reload-plugins`. A request to rename sessions counts for
+`/rename`, under the conditions in `agent-ops:session-names`. Never use this to answer a question or a
 permission prompt, or to send a task. A message goes through `agent-ops:session-messages`, where a slash command is only text.
 
 Press keys, don't use `hc send`: text that an agent sends can arrive wrapped as `<hc from="...">`. The session then reads the

@@ -8,6 +8,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-names` holds one naming rule for Herdr spaces, tabs and agent sessions: a space is the repository's current GitHub
+  name, and a tab and its session share one name for the work. Its script lists this PC's names, renames the chosen ones by
+  id after saving an undo plan, and reads the result back. `session-fanout`, `session-watch` and `cross-pc-move-sessions` point to
+  it (scf-6y1pq). agent-ops 0.8.13, cross-pc 0.9.1.
 - `cross-pc-update-checkouts` has an `apply` command. `check --plan-out` saves the safe rows and prints an approval code;
   `apply` needs both and fast-forwards only those rows, on this PC and its peers. A row whose commits, branch, changed files
   or sessions differ from the plan is left alone. Then a fresh check reports each checkout as updated, skipped, failed or
