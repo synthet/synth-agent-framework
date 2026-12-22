@@ -28,3 +28,4 @@ rebuilding or reinstalling anything, scheduled runs, and the tracker export fix 
 - **AC-9.** WHEN apply runs THEN it needs the plan the owner approved, acts only on that plan's rows, and refuses a row whose commits, branch, changed files or sessions differ from the plan.
 - **AC-10.** WHEN apply ends THEN a fresh check compares each updated checkout with origin, and the report lists updated, skipped, failed and unchecked ones per PC.
 - **AC-11.** WHEN a checkout has local commits on its default branch, has diverged, is on an unmerged branch or has overlapping edits THEN it is never changed.
+- **AC-12.** WHEN the rehearsed import would lose a ticket, comment, criterion, evidence or edit from the local tickets or from origin's (an edit on origin counts when the committed snapshot shows that origin made it) THEN the row is `needs-human` and names what would be lost, and the branch, files and tickets stay unchanged.
