@@ -4,7 +4,8 @@
     python -I update_checkouts.py check [--json] [--gh] [--timeout 60] [--pc-timeout 900]
 
 For this PC and each configured peer it finds the checkouts, leaves out those where an agent session is working,
-runs "git fetch --prune origin" in the rest and asks fast_forward.py for a plan. It prints one table. States:
+runs "git fetch --prune --no-prune-tags origin" in the rest and asks fast_forward.py for a plan. It prints one table.
+States:
 
     current           on the default branch and level with origin after a fetch that worked
     safe to update    fast_forward.py has an action that loses nothing and ends on the default branch
@@ -12,9 +13,9 @@ runs "git fetch --prune origin" in the rest and asks fast_forward.py for a plan.
     skipped           a live agent session works in it or in one of its linked worktrees; it isn't fetched either
     not checked       the PC, the folder or the fetch failed, so nothing is known about it
 
-Writes: a fetch updates remote-tracking refs. fast_forward.py rehearses a ticket import in a temporary folder, and
-reading an agent-flow database can leave SQLite's flow.db-wal and flow.db-shm beside it. No tracked file, index or
-local branch changes, on any PC.
+Writes: a fetch updates remote-tracking refs and can add tags; it deletes no tag. fast_forward.py rehearses a ticket
+import in a temporary folder, and reading an agent-flow database can leave SQLite's flow.db-wal and flow.db-shm beside
+it. No tracked file, index or local branch changes, on any PC.
 
 Peers get this script, repo_inventory.py and fast_forward.py over ssh stdin, so nothing is installed there. This PC
 runs the same program in a child process. Peers and projects folders come from ~/.config/cross-pc-ssh.json (hosts,
@@ -170,8 +171,10 @@ def judge(rec: dict, steps: list[dict]) -> tuple[str, str]:
         return PERSON, reason
     default, branch = rec.get("default"), rec.get("head_branch")
     if branch != default and "switch" not in actions:
-        where = f"on {branch}, which isn't merged or isn't clean" if branch \
-            else f"detached HEAD at {(rec.get('head_sha') or '?')[:7]}"
+        why = [text for test, text in ((not (rec.get("head_merged") or rec.get("merged_pr")), "not merged"),
+                                       (rec.get("tracked"), "uncommitted changes"),
+                                       (rec.get("holder"), f"{default} is checked out in another worktree")) if test]
+        where = f"on {branch} ({', '.join(why)})" if branch else f"detached HEAD at {(rec.get('head_sha') or '?')[:7]}"
         behind = f"; {default} is {rec['behind']} behind origin" if rec.get("behind") else ""
         return PERSON, where + behind
     if any(a != "noop" for a in actions):
@@ -192,7 +195,7 @@ def before_fetch(ri, entry: dict) -> tuple[str, str] | None:
     specs = (ri.git_try(entry["path"], ["config", "--get-all", "remote.origin.fetch"]) or "").split("\n")
     for spec in specs:
         target = spec.partition(":")[2].strip()
-        if target and not target.startswith(("refs/remotes/", "refs/tags/")):
+        if target and not target.startswith("refs/remotes/"):  # with --prune, a tag target deletes local tags
             return PERSON, f"not fetched: its fetch setting writes to {target}, not only to remote-tracking refs"
     return None
 

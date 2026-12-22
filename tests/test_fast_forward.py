@@ -221,6 +221,26 @@ def test_default_checked_out_in_another_worktree_needs_human(env, tmp_path):
     assert "another worktree" in p["repos"][0]["rows"][0]["reason"]
 
 
+def test_merged_branch_says_when_the_default_is_checked_out_elsewhere(env, tmp_path):
+    work, _ = setup(tmp_path)
+    g(work, "switch", "-q", "-c", "topic")
+    g(work, "worktree", "add", "-q", str(tmp_path / "wt"), "main")
+    row = plan(work, tmp_path)["repos"][0]["rows"][0]
+    assert row["action"] == "noop"
+    assert "main is checked out in another worktree" in row["reason"]
+    assert "not merged" not in row["reason"] and "uncommitted" not in row["reason"]
+
+
+@pytest.mark.parametrize("setting", ["fetch.pruneTags", "remote.origin.pruneTags"])
+def test_fetch_keeps_a_tag_that_exists_only_here(env, tmp_path, setting):
+    work, other = setup(tmp_path)
+    push_new(other)
+    g(work, "tag", "local-only")
+    g(work, "config", setting, "true")
+    assert actions(plan(work, tmp_path)) == ["ff"]
+    assert g(work, "tag") == "local-only"
+
+
 def test_merged_branch_switches_to_advanced_default(env, tmp_path):
     work, other = setup(tmp_path)
     g(work, "switch", "-q", "--no-track", "-c", "topic")
