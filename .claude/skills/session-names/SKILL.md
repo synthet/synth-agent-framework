@@ -50,7 +50,8 @@ renaming them at the same time.
    ```
 
    Keep both files in a folder that git ignores. The script refuses the whole plan when a name changed since the list, and
-   reads everything back at the end. `apply undo.json --backup other.json` puts the old names back.
+   reads everything back at the end. `apply undo.json --backup other.json` puts the old names back,
+   and leaves out what someone else has renamed since.
 4. A space with several repositories can't get a right name by renaming. Name it after the repository of most of its tabs,
    and offer to move the others: `references/herdr.md` of `session-fanout`, "Move a tab to another space".
 

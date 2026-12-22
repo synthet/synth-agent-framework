@@ -14,7 +14,7 @@ python <skill-dir>/scripts/fanout.py verify plan.json    # after about 15 second
 
 - One space per group, one tab per session. A space with the group's name is reused. A session without a group gets its own.
 - The tabs open with `focus` false, so the user's current tab stays in front.
-- It prints each session's terminal, such as `gallery | t9 | Photo`. There is no layout file to clean up.
+- It prints each session's terminal, such as `export-crop-fix | t9 | gallery`. There is no layout file to clean up.
 - It refuses a tab name that is already there. That tab can hold a session that waits for folder trust, which no session list
   shows. Look at it with `hc read`, and tell the user. Never close a tab to make room.
 - It stops at the first error, and the sessions printed before it run. Use a new plan with only the missing ones.
@@ -27,7 +27,7 @@ For a single extra tab, or a split:
 
 ```bash
 herdr-app ls                                                            # spaces, tabs, terminals and their ids
-herdr-app do tab.new '{"space":"<id>","name":"logs","folder":"C:/src/gallery","focus":false}'
+herdr-app do tab.new '{"space":"<id>","name":"server-logs","folder":"C:/src/gallery","focus":false}'
 ```
 
 - `space.new` and `tab.new` answer with the new `space`, `tab` and `terminal`. A refused command prints an `error` and exits 1.
@@ -46,7 +46,7 @@ terminal has a pane. So take the pane away, then set the label. The program keep
 hc get t9                                             # note "pid" and the status; leave a working session alone
 herdr-app do terminal.park --terminal t9              # its tab goes; repeat `herdr-app ls` until t9 isn't listed
 hc label t9 herdr.space=<space id> herdr.tab=         # it comes back in a new tab of that space
-herdr-app do tab.rename --id <new tab id> --name gallery   # the tab name is lost on the way
+herdr-app do tab.rename --id <new tab id> --name export-crop-fix   # the tab name is lost on the way
 hc get t9                                             # the same "pid", and "keep": true again
 ```
 
@@ -121,5 +121,6 @@ command as a chat message and starts a turn. Do one session to the end before th
    is there.
 5. `hc keys <t> enter`, then read the result on the screen and check that the session is `idle` again.
 
+- The key for a space is `space`: `/ r e n a m e space e x p o r t - f i x`.
 - Leave out your own session: it is busy while you work. The user types the command there.
 - For a command that ends a session or drops its conversation, such as `/exit` or `/clear`, get a yes that names the sessions.

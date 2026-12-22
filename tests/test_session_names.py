@@ -79,6 +79,8 @@ def test_apply_renames_by_id_and_the_backup_undoes_it(tmp_path, herdr, capsys):
     assert names.main(["apply", str(tmp_path / "undo.json"), "--backup", str(tmp_path / "again.json")]) == 0
     assert (herdr.named("sp1")["name"], herdr.named("tb1")["name"]) == ("Photo", "1")
     assert herdr.calls[-1] == ("tab.rename", "tb1", "")  # a numbered tab had no name of its own
+    assert names.main(["apply", str(tmp_path / "again.json"), "--backup", str(tmp_path / "third.json")]) == 0
+    assert herdr.named("tb1")["name"] == "export-crop-fix"  # an undo can be undone, also for a numbered tab
 
 
 @pytest.mark.parametrize("kind, bad, reason", [
@@ -119,7 +121,35 @@ def test_a_name_that_changes_during_the_run_stops_it(tmp_path, herdr, capsys):
     assert run(tmp_path, GOOD) == 1
     assert herdr.calls == [("space.rename", "sp1", "photo-gallery")]
     assert "stopped" in capsys.readouterr().out
-    assert names.main(["apply", str(tmp_path / "undo.json"), "--backup", str(tmp_path / "b.json")]) == 1  # not ours to undo
+    assert names.main(["apply", str(tmp_path / "undo.json"), "--backup", str(tmp_path / "b.json")]) == 1
+    assert (herdr.named("sp1")["name"], herdr.named("tb1")["name"]) == ("Photo", "mine now")  # ours undone, theirs kept
+    assert "skipped: 'export-crop-fix' is called 'mine now' now" in capsys.readouterr().out
+
+
+def test_an_undo_skips_a_closed_tab(tmp_path, herdr, capsys):
+    assert run(tmp_path, GOOD) == 0
+    herdr.spaces[0]["tabs"].pop(0)
+    assert names.main(["apply", str(tmp_path / "undo.json"), "--backup", str(tmp_path / "b.json")]) == 1
+    assert herdr.named("sp1")["name"] == "Photo"
+    assert "skipped: 'export-crop-fix' is gone" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("happened", [True, False])
+def test_an_error_during_the_run_names_the_way_back(tmp_path, herdr, monkeypatch, capsys, happened):
+    def failing(program, *args):
+        if args[:2] == ("do", "tab.rename"):
+            if happened:
+                herdr(program, *args)
+            raise names.HerdrError("no answer")
+        return herdr(program, *args)
+
+    monkeypatch.setattr(names, "herdr", failing)
+    assert run(tmp_path, GOOD) == 1
+    said = capsys.readouterr().out
+    assert "stopped: no answer" in said and "undo.json" in said
+    monkeypatch.setattr(names, "herdr", herdr)
+    assert names.main(["apply", str(tmp_path / "undo.json"), "--backup", str(tmp_path / "b.json")]) == 0
+    assert (herdr.named("sp1")["name"], herdr.named("tb1")["name"]) == ("Photo", "1")
 
 
 def test_a_rename_that_did_not_happen_is_reported(tmp_path, herdr, capsys):

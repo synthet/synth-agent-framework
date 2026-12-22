@@ -6,7 +6,7 @@
 
 PLAN is JSON: {"spaces": [{"id": "...", "old": "...", "new": "..."}], "tabs": [the same]}. "old" is the name you saw:
 when it is different now, nothing is renamed. FILE must not exist yet. It becomes a plan that undoes the change, so
-"apply FILE --backup OTHER" puts the old names back.
+"apply FILE --backup OTHER" puts the old names back. An undo leaves out, and prints, what someone else renamed or closed.
 
 The repository name comes from GitHub (gh), because a git remote keeps the old name after a rename. Without an answer
 the name is taken from the remote, and "checked" is false. A repository without a remote has its folder's name.
@@ -142,9 +142,9 @@ def names_now(spaces: list[dict]) -> dict:
     return {"spaces": {s["id"]: s["name"] for s in spaces}, "tabs": {t["id"]: t["name"] for s in spaces for t in s["tabs"]}}
 
 
-def is_new(kind: str, name: str, new: str) -> bool:
-    """Whether the label is already what the plan wants. Herdr shows an unnamed tab by its number."""
-    return name == new or (kind == "tabs" and new == "" and name.isdigit())
+def same(kind: str, name: Optional[str], planned: str) -> bool:
+    """Whether the label is the one in the plan. Herdr shows a tab without a name ("") by its number."""
+    return name == planned or (kind == "tabs" and planned == "" and (name or "").isdigit())
 
 
 def refusals(plan: dict, now: dict) -> list[str]:
@@ -156,15 +156,15 @@ def refusals(plan: dict, now: dict) -> list[str]:
         for entry in entries:
             label = f"{entry['old']!r} -> {entry['new']!r}"
             current = names.get(entry["id"])
+            if ids.count(entry["id"]) > 1:
+                found.append(f"{label}: the id is in the plan twice")
+            if plan.get("undo") is True:
+                continue
             if current is None:
                 found.append(f"{label}: no such id among this PC's {kind}")
                 continue
-            if ids.count(entry["id"]) > 1:
-                found.append(f"{label}: the id is in the plan twice")
-            if current != entry["old"] and not is_new(kind, current, entry["new"]):
+            if not same(kind, current, entry["old"]) and not same(kind, current, entry["new"]):
                 found.append(f"{label}: it is called {current!r} now")
-            if plan.get("undo") is True:
-                continue
             if kind == "tabs" and tab_problem(entry["new"]):
                 found.append(f"{label}: {tab_problem(entry['new'])}")
             if kind == "spaces" and not SPACE.fullmatch(entry["new"]):
@@ -197,26 +197,37 @@ def apply(plan: dict, backup: Path) -> int:
         return 1
     with backup.open("x", encoding="utf-8") as file:  # never overwrite an earlier way back
         json.dump(undo_plan(plan), file, ensure_ascii=False, indent=1)
-    for kind, command in (("spaces", "space.rename"), ("tabs", "tab.rename")):
-        for entry in plan[kind]:
-            current = names_now(here())[kind].get(entry["id"])  # someone may rename or close it meanwhile
-            if current is not None and is_new(kind, current, entry["new"]):
-                print(f"already: {entry['new'] or '(no name)'}")
-                continue
-            if current != entry["old"]:
-                print(f"stopped: {entry['old']!r} is {current!r} now. Undo with: apply {backup}")
-                return 1
-            herdr("herdr-app", "do", command, json.dumps({"id": entry["id"], "name": entry["new"]}))
-            print(f"renamed: {entry['old']} -> {entry['new'] or '(no name)'}")
-    after = here()
+    skipped = set()
+    try:
+        for kind, command in (("spaces", "space.rename"), ("tabs", "tab.rename")):
+            for entry in plan[kind]:
+                current = names_now(here())[kind].get(entry["id"])  # someone may rename or close it meanwhile
+                if same(kind, current, entry["new"]):
+                    print(f"already: {entry['new'] or '(no name)'}")
+                    continue
+                if not same(kind, current, entry["old"]):
+                    state = "gone" if current is None else f"called {current!r} now"
+                    if plan.get("undo") is True:
+                        print(f"skipped: {entry['old']!r} is {state}")
+                        skipped.add(entry["id"])
+                        continue
+                    print(f"stopped: {entry['old']!r} is {state}. Undo the renames above with: apply {backup}")
+                    return 1
+                herdr("herdr-app", "do", command, json.dumps({"id": entry["id"], "name": entry["new"]}))
+                print(f"renamed: {entry['old'] or '(no name)'} -> {entry['new'] or '(no name)'}")
+        after = here()
+    except HerdrError as error:
+        print(f"stopped: {error}")
+        print(f"the last rename may have happened; check with: list. Undo with: apply {backup}")
+        return 1
     now = names_now(after)
     wrong = [f"{e['old']!r} is {now[kind].get(e['id'])!r}, not {e['new']!r}" for kind in ("spaces", "tabs")
-             for e in plan[kind] if not is_new(kind, now[kind].get(e["id"], ""), e["new"])]
+             for e in plan[kind] if e["id"] not in skipped and not same(kind, now[kind].get(e["id"]), e["new"])]
     wrong += [f"terminal {terminal} left its tab" for _, terminal in sorted(terminals_of(before) - terminals_of(after))]
     for line in wrong:
         print(f"not confirmed: {line}")
     print(f"undo with: apply {backup}")
-    return 1 if wrong else 0
+    return 1 if wrong or skipped else 0
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

@@ -107,7 +107,7 @@ Write a plan file beside the prompts. Set `"agent": "codex"` on Codex entries an
 
 ```json
 {"name": "monday", "sessions": [
-  {"name": "gallery-pr-12", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md", "agent": "codex"}]}
+  {"name": "export-crop-fix", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md", "agent": "codex"}]}
 ```
 
 ```bash
