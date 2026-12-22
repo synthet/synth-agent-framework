@@ -56,9 +56,10 @@ mail hook shows even fewer. Acknowledged messages aren't listed; read their thre
 ## 3. Propose, and let the user pick
 
 Show one table: session name, group, folder, goal, its ticket and pull request numbers, why now, and what it will ask. Use one session per
-repository, because two sessions in one checkout overwrite each other. Group tabs by project: name
-the group after the repository, or give it the name of the space that project already has on this PC, because Herdr reuses a
-space with exactly that name. A group named after a theme mixes projects in one space. Suggest at most six, fewer when
+repository, because two sessions in one checkout overwrite each other. Group tabs by project, with
+the names from `agent-ops:session-names`: the group is the repository, because it becomes the space, and the session name also becomes
+the tab name. Herdr reuses only a space with exactly that name. When the project's space here is called something else, offer to rename
+it first, or a second space for the same project appears. Suggest at most six, fewer when
 `check` shows little free memory. Then ask in the question dialog which to start.
 
 **Start nothing before the user picks.** Only sessions the user named count as already picked. A request to start
@@ -106,7 +107,7 @@ Write a plan file beside the prompts. Set `"agent": "codex"` on Codex entries an
 
 ```json
 {"name": "monday", "sessions": [
-  {"name": "gallery-pr-12", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md", "agent": "codex"}]}
+  {"name": "export-crop-fix", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md", "agent": "codex"}]}
 ```
 
 ```bash

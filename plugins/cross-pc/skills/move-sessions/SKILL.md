@@ -66,7 +66,7 @@ Follow `move-session.md`: check, copy, compare, start, confirm. With several ses
   hc get <pc>/<terminal>      # "parent": null and "die_with_parent": false, or it ends with your own tab
   ```
 
-- **Names:** the labels carry none. Run the peer's own `herdr-app do tab.rename` and `space.rename` with `hc exec --on <pc>`.
+- **Names:** keep the session's name, and name the space by the rules in `agent-ops:session-names`. The labels carry none. Run the peer's own `herdr-app do tab.rename` and `space.rename` with `hc exec --on <pc>`.
   This works while the Herdr window here is closed.
 - **First message:** add what changed for this session, such as work that now belongs to another one, changes in the
   checkout that aren't its own, and questions that were only about this PC.
