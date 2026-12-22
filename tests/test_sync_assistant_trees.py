@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import tomllib
 from pathlib import Path
 
@@ -181,6 +182,23 @@ def test_an_agent_without_a_shell_tool_gets_none_in_any_tree() -> None:
     assert "\nreadonly: true\n" in cursor
     writer = tomllib.loads(sync_assistant_trees._render_codex_agent(root / ".claude" / "agents" / "critical-commit-audit.md"))
     assert "features" not in writer
+
+
+def test_a_file_name_is_not_rewritten_into_a_command_name() -> None:
+    rewrite = sync_assistant_trees._rewriter({"plan": "sdlc:plan"})
+    for text in ("<scratch>/plan.json", "{out}/plan.md", "/plan/items"):
+        assert rewrite(text, {}) == text
+    assert rewrite("Run /plan. Then `/plan`, (/plan) or /plan", {}) == \
+        "Run /sdlc:plan. Then `/sdlc:plan`, (/sdlc:plan) or /sdlc:plan"
+
+
+def test_no_plugin_text_names_a_file_with_a_colon() -> None:
+    """On Windows, sdlc:plan.json is a hidden stream of an empty file named sdlc."""
+    names = "|".join(re.escape(name) for name in set(sync_assistant_trees.reference_map().values()))
+    broken = re.compile(rf"/(?:{names})\.\w")
+    found = [f"{family}/{path}: {m.group(0)}" for family, files in sync_assistant_trees.plugins_expected().items()
+             for path, data in files.items() if path.endswith(".md") for m in broken.finditer(data.decode("utf-8"))]
+    assert found == []
 
 
 def test_generated_files_keep_their_bytes_when_only_line_endings_differ(tmp_path: Path) -> None:

@@ -8,6 +8,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-update-checkouts` tells the agent to run `check` and `apply` in the background and wait for them, to ask the
+  running sessions before the user decides, and what to do with a stale row, a half-done checkout and the undo commands.
+  Its plugin copy named the plan file `sdlc:plan.json`: the sync no longer rewrites a file name such as `/plan.json` into
+  a command name (scf-2wutf). cross-pc 0.9.2.
 - `session-names` holds one naming rule for Herdr spaces, tabs and agent sessions: a space is the repository's current GitHub
   name, and a tab and its session share one name for the work. Its script lists this PC's names, renames the chosen ones by
   id after saving an undo plan, and reads the result back. `session-fanout`, `session-watch` and `cross-pc-move-sessions` point to
