@@ -5,6 +5,7 @@ import base64
 import json
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -83,6 +84,55 @@ def test_native_adapters_translate_rules_and_do_not_invent_model_names():
     rendered_w = setup.antigravity_agent(writer)
     assert "tools: [read_file, edit_file, write_file, run_command, send_message]" in rendered_w
     assert "commandExecutionPolicy: sandbox" in rendered_w
+
+
+def test_read_only_agents_never_get_a_shell_even_when_their_tools_list_names_one():
+    agent = '---\nname: opt\ndescription: Options\ntools: Read, Bash, Edit, Write, WebSearch\nside_effect_level: read_only\n---\nCompare.\n'
+    rendered = setup.antigravity_agent(agent)
+    assert "tools: [read_file, search_web, send_message]" in rendered
+    assert "commandExecutionPolicy: off" in rendered
+    assert tomllib.loads(setup.codex_agent(agent, "opt"))["features"] == {"shell_tool": False}
+
+
+@pytest.mark.parametrize("level", ["read_only", "local_write", "external_export", None])
+@pytest.mark.parametrize(("tools", "shell"), [
+    ("tools: Read, Grep", False),
+    ('tools: ["Read", "Grep"]', False),
+    ("tools: []", False),
+    ("tools:", False),
+    ("tools: [\n  Read,\n  Grep\n]", False),
+    ("tools:\n  - Read\n  - Grep", False),
+    ("tools:\n- Read\n- Grep", False),
+    ("tools: Read, Bash", True),
+    ('tools: ["Read", "Bash"]', True),
+    ("tools:\n  - Read\n  - Bash", True),
+    ("tools:\n- Read\n- Bash", True),
+])
+def test_a_tools_list_in_any_format_gives_the_same_shell_limit_in_both_trees(tools, shell, level):
+    side_effect = f"side_effect_level: {level}\n" if level else ""
+    agent = f"---\nname: a\ndescription: b\n{tools}\n{side_effect}---\nBody.\n"
+    shell = shell and level != "read_only"
+    codex = tomllib.loads(setup.codex_agent(agent, "a"))
+    assert codex.get("features", {}).get("shell_tool", True) is shell
+    rendered = setup.antigravity_agent(agent)
+    assert ("run_command" in rendered) is shell
+    assert f"commandExecutionPolicy: {'sandbox' if shell else 'off'}" in rendered
+    assert "edit_file" not in rendered and "write_file" not in rendered and "inheritMcp: false" in rendered
+
+
+@pytest.mark.parametrize(("fields", "shell"), [
+    ("tools: Read, Grep, Glob", False),
+    ('tools: ["Read", "Grep"]', False),
+    ("side_effect_level: read_only", False),
+    ("tools: Read, Bash", True),
+    ("tools: Read, Bash(git log:*)", True),
+    ('tools: ["Read", "PowerShell"]', True),
+    ("side_effect_level: local_write", True),
+    ("side_effect_level: external_export", True),
+])
+def test_codex_agent_without_a_shell_tool_turns_the_shell_off(fields, shell):
+    parsed = tomllib.loads(setup.codex_agent(f"---\nname: a\ndescription: b\n{fields}\n---\nBody.\n", "a"))
+    assert parsed.get("features", {}).get("shell_tool", True) is shell
 
 
 def test_rule_adapters_preserve_conditional_scope(tmp_path):

@@ -34,6 +34,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- A generated agent without a shell tool now has none in Codex either: its file sets `features.shell_tool = false`. A
+  `read_only` agent stays without shell and edit tools in Antigravity even when its `tools:` list names them.
+  `session-option-reviewer` sets `readonly: true` for Cursor, which has no per-agent tool list (scf-p61bg). agent-ops 0.8.12.
 - `fast-forward` and `cross-pc-update-checkouts` no longer delete tags that exist only locally when git's `pruneTags` is set.
   For a branch that stays checked out they now say why: not merged, uncommitted changes, or the default branch is checked
   out in another worktree (scf-opzzj). git 0.5.10, cross-pc 0.8.1.

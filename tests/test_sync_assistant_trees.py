@@ -168,6 +168,21 @@ def test_codex_agent_renderer_produces_valid_toml(tmp_path: Path) -> None:
     }
 
 
+def test_an_agent_without_a_shell_tool_gets_none_in_any_tree() -> None:
+    """Cursor has no per-agent tool list; readonly is the strictest limit it offers."""
+    root = sync_assistant_trees.ROOT
+    canonical = root / ".claude" / "agents" / "session-option-reviewer.md"
+    assert "\ntools: Read, Grep, Glob\n" in canonical.read_text(encoding="utf-8")
+    codex = tomllib.loads(sync_assistant_trees._render_codex_agent(canonical))
+    assert codex["features"] == {"shell_tool": False}
+    antigravity = sync_assistant_trees._antigravity_expected("agents")["session-option-reviewer.md"]
+    assert "run_command" not in antigravity and "commandExecutionPolicy: off" in antigravity
+    cursor = (root / ".cursor" / "agents" / "session-option-reviewer.md").read_text(encoding="utf-8")
+    assert "\nreadonly: true\n" in cursor
+    writer = tomllib.loads(sync_assistant_trees._render_codex_agent(root / ".claude" / "agents" / "critical-commit-audit.md"))
+    assert "features" not in writer
+
+
 def test_generated_files_keep_their_bytes_when_only_line_endings_differ(tmp_path: Path) -> None:
     directory = tmp_path / "agents"
     directory.mkdir()
