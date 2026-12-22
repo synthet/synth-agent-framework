@@ -36,6 +36,24 @@ answers it, run the check and stop here.
 - Run agents in the background when other work can proceed. Never predict their results.
 - An approval or acceptance review belongs to `decide-review`.
 
+### In Antigravity
+
+This skill names Claude Code tools and models. In Antigravity use:
+
+| Here | Antigravity |
+|---|---|
+| `Agent` tool | `invoke_subagent` with an agent type; `define_subagent` makes a temporary one |
+| `SendMessage` to an agent's ID | `send_message` to its conversation ID |
+| `AskUserQuestion` | `ask_question` (if it is unavailable, as in some non-interactive runs, put the question in the report) |
+| **Opus**, with or without `xhigh` | An agent whose file says `model: pro` |
+| **Sonnet** | An agent whose file says `model: flash`; `flash_lite` for a plain lookup |
+
+- An agent file's `model` takes `inherit`, `flash_lite`, `flash` or `pro`. Antigravity doesn't document which Gemini
+  model each tier runs, or how to set a reasoning effort for one sub-agent.
+- For a named model, start the session with `agy --model <id>` and leave the agent on `inherit`. `agy models` lists the ids:
+  `gemini-4-neon-high` or `-xhigh` (the flagship), `gemini-4-carbon-high` (deep reasoning), `gemini-4-hydrogen-medium`
+  (on every plan).
+
 ## 3. Brief the agent
 
 Use [references/brief-template.md](references/brief-template.md). Every brief fixes:

@@ -45,6 +45,9 @@ All notable changes to this framework are documented here. The format follows
   `~/.gemini/GEMINI.md`, and an unedited second copy is deleted on the next install. Antigravity's own MCP fields are kept.
   The harness registry lists `agy acp` and all six hook events. `judge-panel` takes `--model` for `agy` and sends large
   Windows prompts through stdin. The external review agents call `swarm_search` and `swarm_run`.
+- `decide-investigate`, `decide-review` and the global instructions name Antigravity's tools (`invoke_subagent`,
+  `send_message`, `ask_question`) and model tiers next to the Claude Code ones. `subagent-review` also names
+  `gemini-4-hydrogen-medium` (scf-hhq4g). decide 0.5.7.
 - Lessons from a Herdr session review (scf-xisrw). `cross-pc-message`: clear an agent-mail backlog before starting several
   sessions, because each new session gets all of it and the `Stop` hook adds a turn. `session-fanout`'s Herdr page: review
   and tidy Codex, Grok and Pi tabs (`hc ls --all`, the Codex session index, `keep --off` before `kill`). `move-session`:

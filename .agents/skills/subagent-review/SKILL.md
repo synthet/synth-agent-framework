@@ -34,7 +34,7 @@ Old names `detect_subagents`, `run_subagent`, and `run_judge_swarm` still work a
 ## Models
 
 - `model` applies to every selected harness. `modelChains` sets an ordered list per harness and replaces it: `{"claude": ["claude-opus-5-6", "claude-sonnet-5-6"], "agy": ["gemini-4-neon-high", "gemini-helium-medium"]}`. A one-item list pins one harness. Keys accept harness aliases.
-- For `agy`, use `gemini-helium-medium` for a fast answer and `gemini-4-neon-high` for a deep review. `agy models` lists what the signed-in plan offers. `gemini-3.8-flash-*` and `gemini-4-argon-*` need an Enterprise plan.
+- For `agy`, use `gemini-4-hydrogen-medium` (offered on every plan) or `gemini-helium-medium` for a fast answer, and `gemini-4-neon-high` for a deep review. `agy models` lists what the signed-in plan offers. `gemini-3.8-flash-*` and `gemini-4-argon-*` need an Enterprise plan.
 - A chain moves to the next model only when a run fails or returns nothing. It never reads the answer, so a wrong answer doesn't move it on. Don't retry a model that failed a scored check; that defeats the check.
 - Each attempt keeps its own artifacts. Rows and panel judges report `model`, `reportedModel` (what an ACP session confirmed) and `attempts`.
 - Cursor pins only over ACP, using the session's model option, so `auto` uses ACP for it when a model is set. Use base names from that option, such as `grok-4.7` or `composer-2.5`, which can differ from `agent --list-models`.
