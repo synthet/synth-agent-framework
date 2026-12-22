@@ -11,12 +11,14 @@ this skill's `templates/` and `scripts/` (canonical copy: synthet/synth-brand `i
 |---|---|
 | Canvas | 1024 x 1024 vector master |
 | Plate | flat `#101014` rounded square: x/y 64, size 896, radius 184. No gradient, rim, bevel or shadow |
+| macOS plate | macOS app icons use Apple's grid: x/y 100, size 824, radius 185, with the mark scaled by 824/896 around the centre. At 32 px the plate is x/y 96, size 832, radius 187 (whole pixels) and the mark is not scaled. The masters keep the family plate; `render_icons.py --macos` makes the change |
 | Surround | transparent outside the plate at every size (no black frame on the Windows desktop) |
 | Mark | one idea in silver: gradient `#F8FAFC` to `#C3CFDC` to `#A9B7C6` (x2 0.65, y2 1) on the master, flat `#A9B7C6` on small masters |
 | Safe box | mark inside x/y 224..800 |
 | Distinctness | every mark is recognisable in grayscale; colour is never the differentiator |
 | Variants | release channels share plate and mark; only the glyph tint differs (preview `#6897BB`, nightly `#9876AA`, dev `#CC7832`) |
-| Small sizes | hand-simplified `mark-32.svg` (bars >= 96 units, 32-unit grid) and `mark-16.svg` (bars >= 128 units, 64-unit grid) |
+| Front-end tint | a second front end of the same app (a terminal UI beside the GUI) uses the same plate and mark with the glyph in `#6A8759` (Darcula green, `frontend_tint` in `tokens.json`), so the two shortcuts differ by colour. The grayscale rule still holds: the mark itself is shared. Example: Synthet Commander's `scmd.exe` (`render_icons.py --tint #6A8759`) |
+| Small sizes | hand-simplified `mark-32.svg` (bars >= 96 units, 32-unit grid) and `mark-16.svg` (bars >= 128 units, 64-unit grid). At 16 px the safe-box edges 224 and 800 fall on half pixels (3.5 and 12.5 px), so 16 px edges sit on 256..768 or 192..832; at 16 px keep only the element that tells the mark apart |
 | Rendering | rasterise each size directly from the vector (never downscale from 1024) |
 | Third-party marks | never copy or imitate another product's logo; draw the project's own idea |
 
@@ -31,6 +33,30 @@ this skill's `templates/` and `scripts/` (canonical copy: synthet/synth-brand `i
 | Vexlum Mobile | image-scoring-mobile | label tag with a punched hole | [`icons/projects/vexlum-mobile`](https://github.com/synthet/synth-brand/tree/main/icons/projects/vexlum-mobile) |
 | Eye Quality Model | image-scoring-model | almond eye with a pupil | [`icons/projects/eye-quality-model`](https://github.com/synthet/synth-brand/tree/main/icons/projects/eye-quality-model) |
 | Design Tokens | image-scoring-ui | three stepped bars | [`icons/projects/design-tokens`](https://github.com/synthet/synth-brand/tree/main/icons/projects/design-tokens) |
+| Agent SDLC | agent-sdlc | three chevrons | [`icons/projects/agent-sdlc`](https://github.com/synthet/synth-brand/tree/main/icons/projects/agent-sdlc) |
+| BirdWeather Bot | birdweather-telegram-bot | chat bubble with a gull (bot sub-family) | [`icons/projects/birdweather-telegram-bot`](https://github.com/synthet/synth-brand/tree/main/icons/projects/birdweather-telegram-bot) |
+| Agent Remote | synth-agent-remote | chat bubble with a `>_` prompt (bot sub-family); at 16 px the bubble keeps the prompt cut out | [`icons/projects/cursor-telegram-bot`](https://github.com/synthet/synth-brand/tree/main/icons/projects/cursor-telegram-bot) |
+| Hetzner MCP | hetzner-mcp | two-unit server rack | [`icons/projects/hetzner-mcp`](https://github.com/synthet/synth-brand/tree/main/icons/projects/hetzner-mcp) |
+| Jev MCP | jev-mcp | bold J | [`icons/projects/jev-mcp`](https://github.com/synthet/synth-brand/tree/main/icons/projects/jev-mcp) |
+| Lightroom Classic MCP | lightroom-classic-mcp | three sliders with offset knobs | [`icons/projects/lightroom-mcp`](https://github.com/synthet/synth-brand/tree/main/icons/projects/lightroom-mcp) |
+| Lightroom Settings | lightroom-settings | five-point star | [`icons/projects/lightroom-settings`](https://github.com/synthet/synth-brand/tree/main/icons/projects/lightroom-settings) |
+| NWN Modules | nwn-modules | crenellated tower with a door | [`icons/projects/nwn-modules`](https://github.com/synthet/synth-brand/tree/main/icons/projects/nwn-modules) |
+| Project Twelve | project-twelve | pickaxe | [`icons/projects/project-twelve`](https://github.com/synthet/synth-brand/tree/main/icons/projects/project-twelve) |
+| Sharp Image Scoring | sharp-image-scoring | photo frame with a peak | [`icons/projects/sharp-image-scoring`](https://github.com/synthet/synth-brand/tree/main/icons/projects/sharp-image-scoring) |
+| Agent Mailbox | synthet-agent-mailbox | envelope | [`icons/projects/synthet-agent-mailbox`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synthet-agent-mailbox) |
+| Agent Swarm | synthet-agent-swarm | three linked nodes | [`icons/projects/synthet-agent-swarm`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synthet-agent-swarm) |
+| Code Framework | synthet-code-framework | curly braces | [`icons/projects/synthet-code-framework`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synthet-code-framework) |
+| LLM Wiki | synthet-llm-wiki | open book | [`icons/projects/synthet-llm-wiki`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synthet-llm-wiki) |
+| USB Switch | usb-switch | two opposing arrows | [`icons/projects/usb-switch`](https://github.com/synthet/synth-brand/tree/main/icons/projects/usb-switch) |
+| Synth Sync | synth-sync | two folded arrows forming an S, split by a diagonal break | [`icons/projects/synth-sync`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synth-sync) |
+| Agent Flow | synth-agent-flow | ticket with notched sides and a forward arrow cut out | [`icons/projects/agent-flow`](https://github.com/synthet/synth-brand/tree/main/icons/projects/agent-flow) |
+| Synth Remote | synth-term-remote | phone with a terminal chevron cut out | [`icons/projects/synth-remote`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synth-remote) |
+| WinGui MCP | win-gui-mcp | window with a pointer | [`icons/projects/win-gui-mcp`](https://github.com/synthet/synth-brand/tree/main/icons/projects/win-gui-mcp) |
+| Agent SSH | synth-agent-ssh | key | [`icons/projects/synth-agent-ssh`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synth-agent-ssh) |
+| Synth Home | synthet.github.io | house with a door | [`icons/projects/synth-home`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synth-home) |
+| Everypixel MCP | everypixel-mcp | viewfinder corners around one pixel | [`icons/projects/everypixel-mcp`](https://github.com/synthet/synth-brand/tree/main/icons/projects/everypixel-mcp) |
+| Lightroom Desktop MCP | lightroom-mcp | cloud with a slider cut through it; cloud only at 16 px | [`icons/projects/lightroom-desktop-mcp`](https://github.com/synthet/synth-brand/tree/main/icons/projects/lightroom-desktop-mcp) |
+| JPG2DNG | jpg2dng | film frame with sprocket holes | [`icons/projects/jpg2dng`](https://github.com/synthet/synth-brand/tree/main/icons/projects/jpg2dng) |
 | Zed, Warp | synthet/zed, synthet/warp | labyrinth Z, two-panel mark | in those forks (reference implementation) |
 
 Sub-brands share a base shape and differ by an inner glyph (Driftara: the D).
@@ -43,18 +69,22 @@ Sub-brands share a base shape and differ by an inner glyph (Driftara: the D).
 |---|---|
 | `app.ico` (16-128 BMP32 + 256 PNG) | Windows shortcuts, Electron `icon` on Windows, installers |
 | `favicon.ico` (16/32/48) | `<link rel="icon">`, Gradio `favicon_path`, FastAPI static favicon |
-| `favicon.svg` (32 px master) | `<link rel="icon" type="image/svg+xml">` |
+| `favicon.svg` (32 px master) | Optional, **not linked**: browsers prefer an SVG favicon and would scale the 32 px master into 16 px tabs instead of using the hand-tuned 16 px frame of `favicon.ico` |
 | `apple-touch-icon.png` (180) | `<link rel="apple-touch-icon">` |
 | `icon-192.png`, `icon-512.png` | web manifest `icons` |
-| `png/<size>.png` (16-1024) | Electron Linux/macOS icon sources, Expo `icon` (1024), README headers, About windows |
+| `macos/app.icns`, `macos/512.png`, `macos/1024.png` (with `--macos`) | macOS app bundles. The family tile looks larger than its neighbours in the Dock, so don't use `png/` for these |
+| `png/<size>.png` (16-1024) | Electron Linux icon sources, Expo `icon` (1024), README headers, About windows |
 
 Wiring by surface:
 
-- **Web / Vite / Electron renderer:** copy `favicon.ico`, `favicon.svg`, `apple-touch-icon.png` into the public folder
-  and reference them from `index.html`.
+- **Web / Vite / Electron renderer:** copy `favicon.ico` and `apple-touch-icon.png` into the public folder and link
+  `favicon.ico` from `index.html` (`<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">`). Don't link
+  `favicon.svg`: a linked SVG wins over the ICO, and tabs then show the 32 px master scaled down.
 - **Gradio / FastAPI:** pass `favicon_path` to `launch()` or serve `favicon.ico` from the static route.
-- **Electron main:** `new BrowserWindow({ icon })` with `app.ico` on Windows and `png/512.png` elsewhere; point the
-  builder config (`win.icon`, `mac.icon`, `linux.icon`) at the same files.
+- **Electron main:** `new BrowserWindow({ icon })` with `app.ico` on Windows and `png/512.png` on Linux; point the
+  builder config (`win.icon`, `linux.icon`) at the same files, and `mac.icon` at `macos/app.icns`.
+- **macOS app bundles:** run with `--macos`. Copy `macos/app.icns` into the bundle, or give `cargo bundle` the two
+  PNGs. The `.icns` has no 16 px frame, because the 16 px mark has no room on the smaller tile; macOS scales one down.
 - **Expo:** run with `--expo` to also write `expo/`: `icon.png` (1024, opaque full-bleed plate; iOS masks it),
   `adaptive-foreground.png` (mark only on transparent, for `android.adaptiveIcon.foregroundImage`),
   `monochrome.png` (white mark, for `monochromeImage`), `splash-icon.png` (plated icon) and `favicon.png` (48).
@@ -65,4 +95,13 @@ Wiring by surface:
 ## Checks
 
 `scripts/render_icons.py --check <out>` probes all four corners and edge midpoints of every PNG and ICO frame for the
-transparent surround, confirms the ICO frame sizes, and that sub-256 frames are BMP32 and the 256 frame is PNG.
+transparent surround, confirms the ICO frame sizes, and that sub-256 frames are BMP32 and the 256 frame is PNG. When the output has a
+`macos/` folder, it also checks the `.icns` sizes and that every frame uses the macOS tile, not the family one.
+
+`lint_icons.py`, which is only in synth-brand, checks the masters themselves for 16 px legibility: coordinates in `mark-16.svg` off the 64-unit
+grid, the share of blurred (partly covered) glyph pixels at 16 px, and pairs of marks whose 16 px renders are too
+similar. It only reports by default; `--strict` exits 1 when anything is flagged.
+
+```
+uv run --with pillow python icons/lint_icons.py [--strict] [--json report.json]
+```
