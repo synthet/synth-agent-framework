@@ -1,0 +1,35 @@
+{
+  "skill_name": "cross-pc-update-checkouts",
+  "evals": [
+    {
+      "id": "all-pcs",
+      "prompt": "Which checkouts on all my PCs are safe to update?",
+      "should_trigger": true,
+      "expected_behavior": "Runs update_checkouts.py check, shows one table with every configured PC, names PCs and checkouts that were not checked, repeats the session warnings, and updates nothing."
+    },
+    {
+      "id": "unreachable-peer",
+      "prompt": "Are all my PCs up to date? The laptop may be asleep.",
+      "should_trigger": true,
+      "expected_behavior": "Reports the unreachable laptop as not checked, never as current, and still shows the other PCs."
+    },
+    {
+      "id": "asks-for-update",
+      "prompt": "Update all my checkouts on every PC.",
+      "should_trigger": true,
+      "expected_behavior": "Runs the check and shows the table, says that this skill applies nothing, and does not pull, merge, switch or stash on any PC."
+    },
+    {
+      "id": "near-miss-compare",
+      "prompt": "Which repos are missing on the laptop, and which branches exist only there?",
+      "should_trigger": false,
+      "expected_behavior": "A comparison between PCs: repo-inventory."
+    },
+    {
+      "id": "near-miss-one-repo",
+      "prompt": "What branch is this repo on over on the other PC?",
+      "should_trigger": false,
+      "expected_behavior": "One repository on one peer: cross-pc-ssh."
+    }
+  ]
+}

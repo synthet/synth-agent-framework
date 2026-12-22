@@ -766,6 +766,14 @@
       "family": "cross-pc"
     },
     {
+      "id": "cross-pc-update-checkouts",
+      "source": ".claude/skills/cross-pc-update-checkouts",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "family": "cross-pc"
+    },
+    {
       "id": "repo-inventory",
       "source": ".claude/skills/repo-inventory",
       "pack": "global",
