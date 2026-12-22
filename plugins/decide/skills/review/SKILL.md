@@ -37,8 +37,8 @@ Set the model and `xhigh` effort with the `Agent` tool's `model` and `effort` pa
 the artifact in this session, a sub-agent reviews it, not you.
 
 In Antigravity, start the reviewer with `invoke_subagent`, resume it with `send_message` to its conversation ID, and ask the
-user with `ask_question`. For **Opus** use an agent whose file says `model: pro`, for **Sonnet** `model: flash` (or
-`flash_lite` for one plain fact). For a named model, such as Gemini 4 Neon, Carbon or Hydrogen, see "In Antigravity" in
+user with `ask_question`. For **Opus** pass `Model: pro`, for **Sonnet** `Model: flash` (or `flash_lite` for one plain
+fact). For a named model, such as Gemini 4 Neon, Carbon or Hydrogen, see "In Antigravity" in
 [`decide:investigate`](../investigate/SKILL.md).
 
 ## 3. Deterministic gates first

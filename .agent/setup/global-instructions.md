@@ -12,6 +12,6 @@ Keep credentials in environment or documented protected stores. Verify target id
 
 Project-local specialized skills refine the generic library. Vendor/plugin skills retain their provider ownership. Do not copy provider tool names into another harness without verified support.
 
-In Antigravity, read the Claude Code tool names in shared skills as follows: `Agent` is `invoke_subagent`, `SendMessage` is `send_message`, `AskUserQuestion` is `ask_question`. An agent file's `model` takes a tier: `flash_lite` for simple checks, `flash` for ordinary work, `pro` for deep reasoning. Named models (Gemini 4 Neon, Carbon, Hydrogen) are chosen for the session; `agy models` lists them.
+In Antigravity, read the Claude Code tool names in shared skills as follows: `Agent` is `invoke_subagent`, `SendMessage` is `send_message`, `AskUserQuestion` is `ask_question`. A sub-agent's model is a tier, set as `Model` on `invoke_subagent` or `model` in the agent's file: `flash_lite` for simple checks, `flash` for ordinary work, `pro` for deep reasoning. Named models (Gemini 4 Neon, Carbon, Hydrogen) are chosen for the session; `agy models` lists them.
 
 Setup changes require an explicit inventory and reviewed plan, followed by apply and receipt checks. No startup hook installs or updates configuration. Reload the affected harness after changing discovery files or MCP registration.

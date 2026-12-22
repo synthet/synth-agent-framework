@@ -45,12 +45,12 @@ This skill names Claude Code tools and models. In Antigravity use:
 | `Agent` tool | `invoke_subagent` with an agent type; `define_subagent` makes a temporary one |
 | `SendMessage` to an agent's ID | `send_message` to its conversation ID |
 | `AskUserQuestion` | `ask_question` (if it is unavailable, as in some non-interactive runs, put the question in the report) |
-| **Opus**, with or without `xhigh` | An agent whose file says `model: pro` |
-| **Sonnet** | An agent whose file says `model: flash`; `flash_lite` for a plain lookup |
+| **Opus**, with or without `xhigh` | `Model: pro` on `invoke_subagent`, or `model: pro` in the agent's file |
+| **Sonnet** | The same with `flash`; `flash_lite` for a plain lookup |
 
-- An agent file's `model` takes `inherit`, `flash_lite`, `flash` or `pro`. Antigravity doesn't document which Gemini
-  model each tier runs, or how to set a reasoning effort for one sub-agent.
-- For a named model, start the session with `agy --model <id>` and leave the agent on `inherit`. `agy models` lists the ids:
+- Antigravity keeps a sub-agent on `inherit`, the caller's model, unless a tier is asked for, so name the tier. For
+  signed-in plans its documentation doesn't say which model a tier runs, or how to set one sub-agent's effort.
+- For a named model, start the session with `agy --model <id>` and leave the sub-agent on `inherit`. `agy models` lists the ids:
   `gemini-4-neon-high` or `-xhigh` (the flagship), `gemini-4-carbon-high` (deep reasoning), `gemini-4-hydrogen-medium`
   (on every plan).
 
