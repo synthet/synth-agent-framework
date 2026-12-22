@@ -94,6 +94,32 @@ def test_read_only_agents_never_get_a_shell_even_when_their_tools_list_names_one
     assert tomllib.loads(setup.codex_agent(agent, "opt"))["features"] == {"shell_tool": False}
 
 
+@pytest.mark.parametrize("level", ["read_only", "local_write", "external_export", None])
+@pytest.mark.parametrize(("tools", "shell"), [
+    ("tools: Read, Grep", False),
+    ('tools: ["Read", "Grep"]', False),
+    ("tools: []", False),
+    ("tools:", False),
+    ("tools: [\n  Read,\n  Grep\n]", False),
+    ("tools:\n  - Read\n  - Grep", False),
+    ("tools:\n- Read\n- Grep", False),
+    ("tools: Read, Bash", True),
+    ('tools: ["Read", "Bash"]', True),
+    ("tools:\n  - Read\n  - Bash", True),
+    ("tools:\n- Read\n- Bash", True),
+])
+def test_a_tools_list_in_any_format_gives_the_same_shell_limit_in_both_trees(tools, shell, level):
+    side_effect = f"side_effect_level: {level}\n" if level else ""
+    agent = f"---\nname: a\ndescription: b\n{tools}\n{side_effect}---\nBody.\n"
+    shell = shell and level != "read_only"
+    codex = tomllib.loads(setup.codex_agent(agent, "a"))
+    assert codex.get("features", {}).get("shell_tool", True) is shell
+    rendered = setup.antigravity_agent(agent)
+    assert ("run_command" in rendered) is shell
+    assert f"commandExecutionPolicy: {'sandbox' if shell else 'off'}" in rendered
+    assert "edit_file" not in rendered and "write_file" not in rendered and "inheritMcp: false" in rendered
+
+
 @pytest.mark.parametrize(("fields", "shell"), [
     ("tools: Read, Grep, Glob", False),
     ('tools: ["Read", "Grep"]', False),

@@ -113,9 +113,10 @@ def frontmatter(text: str) -> dict[str, str]:
         elif not value:
             values = []
             for tail in lines[i + 1:]:
-                if tail and not tail[0].isspace():
+                # YAML allows the items at the key's own indentation.
+                if tail and not tail[0].isspace() and not tail.startswith("- "):
                     break
-                item = re.match(r"\s+-\s+(.+)", tail)
+                item = re.match(r"\s*-\s+(.+)", tail)
                 if item:
                     values.append(item.group(1).strip().strip("\"'"))
             if values:
@@ -754,16 +755,22 @@ _CLAUDE_TO_AGY_TOOLS = {
 _READ_ONLY_DENIED = {"run_command", "edit_file", "write_file"}
 
 
-def _agent_tools(meta: dict[str, str]) -> list[str]:
-    """Lower-case entries of an agent's ``tools:`` field, inline list or comma-separated."""
-    return [t for t in (raw.strip(" []\"'").lower() for raw in meta.get("tools", "").split(",")) if t]
+def _agent_tools(meta: dict[str, str]) -> list[str] | None:
+    """Lower-case entries of an agent's ``tools:`` field, or None when it has no such field.
+
+    A field that is empty or can't be read gives an empty list, which grants nothing.
+    """
+    if "tools" not in meta:
+        return None
+    return [t for t in (raw.strip(" []\"'").lower() for raw in meta["tools"].split(",")) if t]
 
 
 def agent_denies_shell(meta: dict[str, str]) -> bool:
-    """True for a ``read_only`` agent, or one whose ``tools:`` list names no shell tool."""
+    """True for a ``read_only`` agent, or one whose ``tools:`` field names no shell tool."""
+    if meta.get("side_effect_level") == "read_only":
+        return True
     tools = _agent_tools(meta)
-    has_shell = any(t.split("(")[0] in {"bash", "powershell"} for t in tools)
-    return meta.get("side_effect_level") == "read_only" or (bool(tools) and not has_shell)
+    return tools is not None and not any(t.split("(")[0] in {"bash", "powershell"} for t in tools)
 
 
 def _antigravity_agent_policy(meta: dict[str, str]) -> tuple[list[str] | None, bool, str]:
@@ -778,7 +785,7 @@ def _antigravity_agent_policy(meta: dict[str, str]) -> tuple[list[str] | None, b
     """
     raw_tools = _agent_tools(meta)
     side_effect = meta.get("side_effect_level", "")
-    if raw_tools:
+    if raw_tools is not None:
         mapped: list[str] = []
         for token in raw_tools:
             agy_tool = _CLAUDE_TO_AGY_TOOLS.get(token)
