@@ -328,10 +328,16 @@ class Peers(Base):
 
     def test_the_program_runs_from_stdin_and_one_pc_is_shown_once(self):
         self.config()
+        # The fake peer answers with this PC's host name. It gets its own folder: two fetches in one checkout collide.
+        path = self.tmp / "ssh.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["hosts"]["peer"]["roots"] = [str(self.tmp / "peer-src")]
+        path.write_text(json.dumps(data), encoding="utf-8")
         self.repo("late", behind=1)
         code, text = self.main(launch=local_python())
         self.assertEqual(code, 1)
-        self.assertEqual(text.count("| late |"), 1)  # the fake peer answers with this PC's host name
+        self.assertEqual(text.count("| late |"), 1)
+        self.assertNotIn("peer-src", text)
         self.assertIn("also configured as peer", text)
         self.assertIn("| safe to update |", text)
         self.assertIn("Nothing was updated.", text)
