@@ -7,7 +7,7 @@ Commands:
       SHA, the local default branch and where it is checked out, HEAD, ahead/behind, upstream, an operation in
       progress, tracked changes split into real and line-ending-only edits, untracked or ignored files the incoming
       commits would overwrite (each compared with the incoming blob, path-aware), a stale-build hint and a
-      digest of the git configuration files. --fetch runs "git fetch --prune origin" first (in parallel,
+      digest of the git configuration files. --fetch runs "git fetch --prune --no-prune-tags origin" first (in parallel,
       no prompts, per-repo timeout); that is the only write. --gh asks gh whether the current branch's
       exact head was merged as a PR (squash merges).
   plan [--repo DIR]... [--fetch] [--gh] [--out FILE] [--json]
@@ -558,7 +558,7 @@ def fetch_all(paths: list[str], timeout: float) -> dict[str, dict]:
     def one(p: str) -> tuple[str, dict]:
         try:
             before = rev(p, "refs/remotes/origin/HEAD")
-            cp = run(["git", *GIT_CFG, "fetch", "--prune", "origin"], p, timeout, read_only=False)
+            cp = run(["git", *GIT_CFG, "fetch", "--prune", "--no-prune-tags", "origin"], p, timeout, read_only=False)
             if cp.returncode != 0:
                 return p, {"ok": False, "error": cp.stderr.strip()[:300] or "fetch failed"}
             return p, {"ok": True, "origin_head_before": before}
@@ -637,7 +637,10 @@ def plan_repo(rec: dict) -> list[dict]:
             rows.append({"action": "switch", "reason": f"{rec['head_branch']} is merged ({how}) and clean",
                          "paths": same})
     elif on_branch and not rows:
-        rows.append({"action": "noop", "reason": f"on {rec['head_branch']} (not merged or not clean); "
+        why = [text for test, text in ((not (rec.get("head_merged") or rec.get("merged_pr")), "not merged"),
+                                       (rec["tracked"], "uncommitted changes"),
+                                       (rec.get("holder"), f"{d} is checked out in another worktree")) if test]
+        rows.append({"action": "noop", "reason": f"on {rec['head_branch']} ({', '.join(why)}); "
                      f"{d} is level with origin"})
     if not rows:
         rows.append({"action": "noop", "reason": f"{d} is level with origin"})

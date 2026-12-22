@@ -34,6 +34,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `fast-forward` and `cross-pc-update-checkouts` no longer delete tags that exist only locally when git's `pruneTags` is set.
+  For a branch that stays checked out they now say why: not merged, uncommitted changes, or the default branch is checked
+  out in another worktree (scf-opzzj). git 0.5.10, cross-pc 0.8.1.
 - `decide-review` and `decide-investigate` use Opus at `xhigh` effort for plan reviews and policy decisions, not Fable
   (scf-c849m). decide 0.5.6.
 - Antigravity 1.6 and Gemini 4 (scf-yzwfy). Generated agents use Antigravity's own tool names, and a read-only agent gets no

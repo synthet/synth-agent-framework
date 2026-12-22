@@ -27,6 +27,23 @@ OPTIONS = {"depth": 2, "timeout": 60, "gh": False}
 PID = 4242
 
 
+# import keeps the higher version of each ticket; export writes them all. Tickets live in the tracker's own folder.
+FAKE_AGENT_FLOW = '''
+import json, os, sys
+from pathlib import Path
+store = Path(os.environ["AGENT_FLOW_HOME"], ".agent-flow", "fake.json")
+tickets = json.loads(store.read_text()) if store.exists() else {}
+if sys.argv[1] == "import":
+    for line in Path(sys.argv[2]).read_text().splitlines():
+        t = json.loads(line)
+        if t["version"] > tickets.get(t["id"], {"version": 0})["version"]:
+            tickets[t["id"]] = t
+    store.write_text(json.dumps(tickets))
+else:
+    Path(sys.argv[3]).write_text("".join(json.dumps(t) + "\\n" for t in tickets.values()))
+'''
+
+
 def g(cwd, *args) -> str:
     r = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False)
     if r.returncode != 0:
@@ -136,6 +153,44 @@ class States(Base):  # AC-6
         g(self.repo("merged", behind=1), "switch", "-q", "-c", "topic")
         r = self.one("merged")
         self.assertEqual((r["state"], r["actions"]), (uc.SAFE, ["ff-ref", "switch"]))
+
+    def test_merged_branch_says_when_the_default_is_checked_out_elsewhere(self):
+        work = self.repo("held")
+        g(work, "switch", "-q", "-c", "topic")
+        g(work, "worktree", "add", "-q", str(self.tmp / "elsewhere"), "main")
+        r = self.one("held")
+        self.assertEqual(r["state"], uc.PERSON)
+        self.assertIn("main is checked out in another worktree", r["reason"])
+        self.assertNotIn("merged", r["reason"])
+
+    def test_tags_that_exist_only_here_survive_the_fetch(self):
+        for name, key, value in (("global-like", "fetch.pruneTags", "true"), ("remote", "remote.origin.pruneTags", "true"),
+                                 ("refspec", "remote.origin.fetch", "+refs/tags/*:refs/tags/*")):
+            work = self.repo(name, behind=1)
+            g(work, "tag", "local-only")
+            g(work, "config", "--add", key, value)
+            state = self.one(name)["state"]
+            self.assertEqual(g(work, "tag"), "local-only", name)
+            self.assertEqual(state, uc.PERSON if name == "refspec" else uc.SAFE)
+
+    def test_only_the_ticket_snapshot_changed_is_safe(self):
+        work, seed = self.repo("tracked"), self.tmp / "seeds" / "tracked"
+        snapshot, mine = ".agent-flow/tickets.jsonl", '{"id": "t-a", "version": 2}\n'
+        (seed / ".agent-flow").mkdir()
+        commit(seed, ".agent-flow/config.json", "{}")
+        commit(seed, snapshot, '{"id": "t-a", "version": 1}\n')
+        g(seed, "push", "-q", "origin", "main")
+        g(work, "pull", "-q", "--ff-only")
+        (work / snapshot).write_text(mine, encoding="utf-8")
+        commit(seed, snapshot, '{"id": "t-a", "version": 1}\n{"id": "t-b", "version": 1}\n')
+        g(seed, "push", "-q", "origin", "main")
+        fake = self.tmp / "agent_flow.py"
+        fake.write_text(FAKE_AGENT_FLOW, encoding="utf-8")
+        before = fingerprint(work)
+        with mock.patch.dict(os.environ, {"FAST_FORWARD_AGENT_FLOW": json.dumps([sys.executable, str(fake)])}):
+            r = self.one("tracked")
+        self.assertEqual((r["state"], r["actions"]), (uc.SAFE, ["tracker-ff"]), r["reason"])
+        self.assertEqual(fingerprint(work), before)
 
     def test_local_edits_are_mentioned_on_a_current_checkout(self):
         (self.repo("edited") / "a.txt").write_text("mine\n", encoding="utf-8")

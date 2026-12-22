@@ -22,8 +22,8 @@ python -I <skill-dir>/scripts/update_checkouts.py check [--gh] [--json] [--timeo
 Ask the owner, unless they have just asked for a check of the other PCs. Say what it does there:
 
 - It starts Python on the peer over SSH, with the program on stdin. Nothing is installed.
-- It runs `git fetch --prune origin` in each checkout without a live session. That updates remote-tracking refs, and
-  removes those whose branch is gone from origin.
+- It runs `git fetch --prune --no-prune-tags origin` in each checkout without a live session. That updates
+  remote-tracking refs, and removes those whose branch is gone from origin. It can add tags, but deletes none.
 - A checkout that is behind and has only a changed agent-flow snapshot gets a rehearsed ticket import, in a temporary
   folder that is deleted afterwards. Reading the tracker database can leave `flow.db-wal` and `flow.db-shm` beside it.
 - It changes no tracked file, index or local branch.
