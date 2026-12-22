@@ -1,4 +1,4 @@
-"""Vendored from synthet/synth-brand icons/render_icons.py at 6bee61c (canonical copy there); paths adapted to this skill.
+"""Vendored from synthet/synth-brand icons/render_icons.py at 62567aa (canonical copy there); paths adapted to this skill.
 
 Render a project's Synth-family app icon and favicons from its vector masters.
 
@@ -11,13 +11,15 @@ icons). A project keeps its masters in one folder:
 
 Usage::
 
-    uv run --with pillow python <skill-dir>/scripts/render_icons.py --masters <dir> --out <dir> [--tint #RRGGBB]
+    uv run --with pillow python <skill-dir>/scripts/render_icons.py --masters <dir> --out <dir> [--tint #RRGGBB] [--expo] [--macos]
     uv run --with pillow python <skill-dir>/scripts/render_icons.py --check <dir>
 
 Outputs in ``--out``: ``png/<size>.png`` for every family size, ``favicon.ico`` (16/32/48, BMP32),
 ``app.ico`` (16-128 BMP32 + 256 PNG, the layout Windows shortcuts and Inno Setup expect), ``favicon.svg``
-(the 32 px master, so browsers scale a legible mark), ``apple-touch-icon.png`` (180) and
-``icon-192.png`` / ``icon-512.png`` for a web manifest.
+(the 32 px master; optional and not linked from pages, because a linked SVG favicon overrides the ICO's
+16 px frame), ``apple-touch-icon.png`` (180) and
+``icon-192.png`` / ``icon-512.png`` for a web manifest. ``--macos`` adds ``macos/`` with ``app.icns``,
+``512.png`` and ``1024.png`` on Apple's smaller tile.
 
 Requires ImageMagick 7 (``magick``) with SVG support. Rasterises at each target size instead of downscaling
 from 1024, so small sizes keep their transparent margin.
@@ -41,6 +43,8 @@ TOKENS = json.loads((Path(__file__).resolve().parent / "tokens.json").read_text(
 PNG_SIZES = tuple(TOKENS["sizes"]["png"])
 FAVICON_ICO_SIZES = tuple(TOKENS["sizes"]["favicon_ico"])
 APP_ICO_SIZES = tuple(TOKENS["sizes"]["app_ico"])
+MACOS = TOKENS["macos"]
+ICNS_SIZES = tuple(MACOS["icns"])
 SILVER_FILL = 'fill="url(#silver)"'
 FLAT_FILL = f'fill="{TOKENS["glyph"]["flat_silver"]}"'
 
@@ -192,11 +196,30 @@ def render(masters: Path, out: Path, tint: str | None) -> list[Path]:
 
 PLATE_RECT = '<rect x="64" y="64" width="896" height="896" rx="184"'
 FULL_BLEED_RECT = '<rect x="0" y="0" width="1024" height="1024" rx="0"'
+GLYPH_GROUP = '<g id="glyph"'
 
 
-def _variant(source: Path, *, full_bleed: bool = False, glyph_only: bool = False, glyph_fill: str | None = None) -> Path:
-    """Write a variant of a master to a temp file: full-bleed plate (iOS), glyph only (Android adaptive/splash)."""
+def macos_plate(size: int) -> dict:
+    """At 32 px and below the plate edge must land on whole pixels to stay sharp."""
+    return MACOS["small_plate"] if size <= 32 else MACOS["plate"]
+
+
+def _variant(source: Path, *, full_bleed: bool = False, glyph_only: bool = False, glyph_fill: str | None = None,
+             macos_size: int | None = None) -> Path:
+    """Write a variant of a master to a temp file: full-bleed plate (iOS), glyph only (Android adaptive/splash),
+    or Apple's icon grid for one macOS size."""
     markup = source.read_text(encoding="utf-8")
+    if macos_size:
+        if markup.count(PLATE_RECT) != 1 or markup.count(GLYPH_GROUP) != 1:
+            raise SystemExit(f"{source} needs one standard plate rect and one glyph group")
+        plate = macos_plate(macos_size)
+        inset, width = plate["inset"], plate["size"]
+        markup = markup.replace(PLATE_RECT, f'<rect x="{inset}" y="{inset}" width="{width}" height="{width}" rx="{plate["radius"]}"')
+        if macos_size > 32:
+            # The small masters are drawn on whole pixels, so only the larger ones are scaled with the plate.
+            scale = width / TOKENS["plate"]["size"]
+            shift = TOKENS["canvas"] / 2 * (1 - scale)
+            markup = markup.replace(GLYPH_GROUP, f'{GLYPH_GROUP} transform="translate({shift:.3f} {shift:.3f}) scale({scale:.6f})"')
     if full_bleed:
         if PLATE_RECT not in markup:
             raise SystemExit(f"{source} has no standard plate rect")
@@ -234,6 +257,42 @@ def render_expo(masters: Path, out: Path) -> list[Path]:
     return [expo / name for name in files]
 
 
+def render_macos(masters: Path, out: Path, tint: str | None) -> list[Path]:
+    """macOS app icon on Apple's grid. No 16 px frame: macOS scales one down, and the family 16 px mark has no
+    room on the smaller tile."""
+    frames = {size: render_svg(_variant(source_for(masters, size), macos_size=size), size, tint) for size in ICNS_SIZES}
+    macos = out / "macos"
+    for size in (512, 1024):
+        save_png(macos / f"{size}.png", frames[size])
+    frames[1024].save(macos / "app.icns", format="ICNS", append_images=[frames[s] for s in ICNS_SIZES if s != 1024])
+    check_macos(macos)
+    return [macos / "512.png", macos / "1024.png", macos / "app.icns"]
+
+
+def check_macos_tile(image: Image.Image, label: str) -> None:
+    """Fail on the family tile: it is 7 points wider, which is what made the icons look large in the Dock."""
+    check_transparent_surround(image, label)
+    size = image.width
+    box = image.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
+    expected = macos_plate(size)["size"] / TOKENS["canvas"] * size
+    if box is None or abs(box[2] - box[0] - expected) > 1 or abs(box[3] - box[1] - expected) > 1:
+        raise SystemExit(f"{label} has tile bounds {box}, expected a tile about {expected:.0f}px wide")
+
+
+def check_macos(macos: Path) -> None:
+    for size in (512, 1024):
+        with Image.open(macos / f"{size}.png") as image:
+            if image.size != (size, size):
+                raise SystemExit(f"macos/{size}.png is {image.size}")
+            check_macos_tile(image.convert("RGBA"), f"macos/{size}.png")
+    with Image.open(macos / "app.icns") as icon:
+        frames = [icon.icns.getimage(size).convert("RGBA") for size in icon.icns.itersizes()]
+    if {frame.width for frame in frames} != set(ICNS_SIZES):
+        raise SystemExit(f"macos/app.icns contains {sorted({f.width for f in frames})}, expected {sorted(ICNS_SIZES)}")
+    for frame in frames:
+        check_macos_tile(frame, f"macos/app.icns {frame.width}px")
+
+
 def check(out: Path) -> None:
     for size in PNG_SIZES:
         with Image.open(out / "png" / f"{size}.png") as image:
@@ -242,6 +301,8 @@ def check(out: Path) -> None:
             check_transparent_surround(image.convert("RGBA"), f"png/{size}.png")
     check_ico(out / "favicon.ico", FAVICON_ICO_SIZES)
     check_ico(out / "app.ico", APP_ICO_SIZES)
+    if (out / "macos").exists():
+        check_macos(out / "macos")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -251,6 +312,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tint", help="optional glyph tint (#RRGGBB), e.g. a release channel")
     p.add_argument("--check", type=Path, metavar="OUT", help="only verify an existing output folder")
     p.add_argument("--expo", action="store_true", help="also write expo/ (iOS icon, Android adaptive, splash, web favicon)")
+    p.add_argument("--macos", action="store_true", help="also write macos/ (app.icns, 512 and 1024 px on Apple's 824 px tile)")
     a = p.parse_args(argv)
     if a.check:
         check(a.check)
@@ -261,6 +323,8 @@ def main(argv: list[str] | None = None) -> int:
     written = render(a.masters, a.out, a.tint)
     if a.expo:
         written += render_expo(a.masters, a.out)
+    if a.macos:
+        written += render_macos(a.masters, a.out, a.tint)
     print(f"Rendered and verified {len(written)} files under {a.out}")
     return 0
 

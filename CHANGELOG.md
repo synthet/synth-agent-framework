@@ -43,6 +43,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `app-icons` matches synth-brand again. `render_icons.py --macos` writes a macOS `.icns` and PNGs on Apple's smaller icon
+  plate, and `--check` rejects macOS files that use the family plate. The skill no longer says to link `favicon.svg`, and
+  the list of fleet marks is current (scf-bljdq). dev-tools 0.5.7.
 - A generated agent without a shell tool now has none in Codex either: its file sets `features.shell_tool = false`. A
   `read_only` agent stays without shell and edit tools in Antigravity even when its `tools:` list names them.
   `session-option-reviewer` sets `readonly: true` for Cursor, which has no per-agent tool list (scf-p61bg). agent-ops 0.8.12.
