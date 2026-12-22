@@ -27,6 +27,7 @@ Load this when a run crosses PCs, runs under Git Bash on Windows, or meets a gen
   regenerated on Windows looks modified. The harness reports line-ending-only edits as a note.
 - A hung `git.exe` (credential helper) outlives a client timeout. The harness starts each git call in its
   own process group and, on timeout, tries to stop the whole tree (`taskkill /T` or the process group).
+  The merge and the branch switch get 30 minutes, because stopping them halfway leaves a half-written checkout.
 
 ## Generated snapshots
 

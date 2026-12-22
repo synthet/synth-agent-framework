@@ -51,7 +51,8 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
 ## Live sessions: what it can't see
 
 - **Claude Code** records every running session's folder, so those are reliable. A session that works outside its own
-  folder isn't recognised. One that runs in a parent folder gives a warning.
+  folder isn't recognised, even when it holds a live ticket claim in another checkout's tracker. Ask the running
+  sessions about the rows before an `apply`. One that runs in a parent folder gives a warning.
 - **Codex** counts when its session log changed in the last 30 minutes. An idle Codex session isn't seen.
 - **Other agents** (Cursor, Antigravity, Gemini, Grok) record no folder. If one runs, that PC gets a warning.
   Repeat the warning to the user before anyone updates a checkout there.

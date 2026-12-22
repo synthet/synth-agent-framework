@@ -59,6 +59,10 @@ OPERATIONS = (("MERGE_HEAD", "merge"), ("rebase-merge", "rebase"), ("rebase-appl
 JUNK = re.compile(r"(^-|^=|^(nul|con|prn|aux)(\..*)?$|&1$|^\d$)", re.IGNORECASE)
 
 
+# Seconds for a command that rewrites the working tree. Stopping one halfway would leave a half-written checkout.
+WRITE_TIMEOUT = 1800
+
+
 class UsageError(Exception):
     pass
 
@@ -748,13 +752,13 @@ def execute(row: dict, now: dict, top: Path, d: str, origin: str, backup_dir: st
         if cur and cur != origin and git_ok(top, "merge-base", "--is-ancestor", cur, origin):
             git(top, "update-ref", "-m", "fast-forward: switch", f"refs/heads/{d}", origin, cur, read_only=False)
             out["undo"].append(f"git -C \"{top}\" update-ref refs/heads/{d} {cur} {origin}")
-        git(top, "switch", "--no-guess", "--no-overwrite-ignore", d, read_only=False)
+        git(top, "switch", "--no-guess", "--no-overwrite-ignore", d, timeout=WRITE_TIMEOUT, read_only=False)
         out["undo"].append(f"git -C \"{top}\" switch {now['head_branch']}")
     return {"result": "ok", "head": rev(top, "HEAD")}
 
 
 def merge_ff(top: Path, origin: str) -> None:
-    git(top, "merge", "--ff-only", "--no-stat", "--no-overwrite-ignore", origin, read_only=False)
+    git(top, "merge", "--ff-only", "--no-stat", "--no-overwrite-ignore", origin, timeout=WRITE_TIMEOUT, read_only=False)
     if rev(top, "HEAD") != origin:
         raise GitError("HEAD is not at the origin SHA after the merge")
 
