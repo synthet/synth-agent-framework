@@ -259,6 +259,27 @@ def test_merged_branch_switches_to_advanced_default(env, tmp_path):
     assert g(work, "rev-parse", "HEAD") == tip
 
 
+def test_large_updates_are_not_stopped_after_a_minute(env, tmp_path, ffmod, monkeypatch):
+    work, other = setup(tmp_path)
+    (tmp_path / "merged").mkdir()
+    branch, branch_other = setup(tmp_path / "merged")
+    g(branch, "switch", "-q", "--no-track", "-c", "topic")
+    push_new(other)
+    push_new(branch_other)
+    given, real = {}, ffmod.run_raw
+
+    def run_raw(cmd, cwd, timeout=60, env=None):
+        given.update({word: timeout for word in ("merge", "switch") if word in cmd})
+        return real(cmd, cwd, timeout, env)
+    monkeypatch.setattr(ffmod, "run_raw", run_raw)
+    fetched = ffmod.fetch_all([str(work), str(branch)], 60)
+    recs = [ffmod.inventory_repo(p, 60, False, fetched[p]) for p in fetched]
+    receipt = ffmod.apply_plan(ffmod.build_plan(recs), None)
+    assert [o["result"] for r in receipt["repos"] for o in r["outcomes"]] == ["ok", "ok", "ok"], receipt
+    assert given == {"merge": ffmod.WRITE_TIMEOUT, "switch": ffmod.WRITE_TIMEOUT}
+    assert ffmod.WRITE_TIMEOUT >= 1800
+
+
 def test_merged_branch_with_local_edit_does_not_switch(env, tmp_path):
     work, other = setup(tmp_path)
     g(work, "switch", "-q", "--no-track", "-c", "topic")

@@ -1,6 +1,7 @@
 """Tests for update_checkouts.py: temporary git repositories and fake peers. No network, no ssh, no real sessions."""
 from __future__ import annotations
 
+import base64
 import contextlib
 import hashlib
 import importlib.util
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -25,6 +27,7 @@ CODE = uc.sources()
 ri, ff = uc.load("repo_inventory", CODE["repo_inventory"]), uc.load("fast_forward", CODE["fast_forward"])
 OPTIONS = {"depth": 2, "timeout": 60, "gh": False}
 PID = 4242
+REAL_LAUNCH = uc.launch
 
 
 # import keeps the higher version of each ticket; export writes them all. Tickets live in the tracker's own folder.
@@ -40,7 +43,8 @@ if sys.argv[1] == "import":
             tickets[t["id"]] = t
     store.write_text(json.dumps(tickets))
 else:
-    Path(sys.argv[3]).write_text("".join(json.dumps(t) + "\\n" for t in tickets.values()))
+    target = sys.argv[3] if "--out" in sys.argv else Path(os.environ["AGENT_FLOW_HOME"], ".agent-flow", "tickets.jsonl")
+    Path(target).write_text("".join(json.dumps(t) + "\\n" for t in tickets.values()))
 '''
 
 
@@ -99,6 +103,24 @@ class Base(unittest.TestCase):
         for i in range(behind):
             commit(seed, "b.txt", f"{i}\n")
         g(seed, "push", "-q", "origin", "main")
+        return work
+
+    def tracked(self) -> Path:
+        """A checkout that is behind and whose only change is a newer ticket, with a fake agent-flow."""
+        work, seed, snapshot = self.repo("tracked"), self.tmp / "seeds" / "tracked", ".agent-flow/tickets.jsonl"
+        (seed / ".agent-flow").mkdir()
+        commit(seed, ".agent-flow/config.json", "{}")
+        commit(seed, snapshot, '{"id": "t-a", "version": 1}\n')
+        g(seed, "push", "-q", "origin", "main")
+        g(work, "pull", "-q", "--ff-only")
+        (work / snapshot).write_text('{"id": "t-a", "version": 2}\n', encoding="utf-8")
+        commit(seed, snapshot, '{"id": "t-a", "version": 1}\n{"id": "t-b", "version": 1}\n')
+        g(seed, "push", "-q", "origin", "main")
+        fake = self.tmp / "agent_flow.py"
+        fake.write_text(FAKE_AGENT_FLOW, encoding="utf-8")
+        patch = mock.patch.dict(os.environ, {"FAST_FORWARD_AGENT_FLOW": json.dumps([sys.executable, str(fake)])})
+        patch.start()
+        self.addCleanup(patch.stop)
         return work
 
     def session(self, cwd, pid: int = PID, **more) -> None:
@@ -174,21 +196,9 @@ class States(Base):  # AC-6
             self.assertEqual(state, uc.PERSON if name == "refspec" else uc.SAFE)
 
     def test_only_the_ticket_snapshot_changed_is_safe(self):
-        work, seed = self.repo("tracked"), self.tmp / "seeds" / "tracked"
-        snapshot, mine = ".agent-flow/tickets.jsonl", '{"id": "t-a", "version": 2}\n'
-        (seed / ".agent-flow").mkdir()
-        commit(seed, ".agent-flow/config.json", "{}")
-        commit(seed, snapshot, '{"id": "t-a", "version": 1}\n')
-        g(seed, "push", "-q", "origin", "main")
-        g(work, "pull", "-q", "--ff-only")
-        (work / snapshot).write_text(mine, encoding="utf-8")
-        commit(seed, snapshot, '{"id": "t-a", "version": 1}\n{"id": "t-b", "version": 1}\n')
-        g(seed, "push", "-q", "origin", "main")
-        fake = self.tmp / "agent_flow.py"
-        fake.write_text(FAKE_AGENT_FLOW, encoding="utf-8")
+        work = self.tracked()
         before = fingerprint(work)
-        with mock.patch.dict(os.environ, {"FAST_FORWARD_AGENT_FLOW": json.dumps([sys.executable, str(fake)])}):
-            r = self.one("tracked")
+        r = self.one("tracked")
         self.assertEqual((r["state"], r["actions"]), (uc.SAFE, ["tracker-ff"]), r["reason"])
         self.assertEqual(fingerprint(work), before)
 
@@ -416,6 +426,474 @@ class Peers(Base):
     def test_plain_interpreters_are_left_as_they_are(self):
         for python in ("python", "py -3", "python3", '"/opt/my python/bin/python3"'):
             self.assertEqual(uc.remote_command(python), f"{python} -I -B -")
+
+
+class Applying(Base):
+    """check --plan-out, then apply. Every PC runs in this process, with its own host name and a fixed process list."""
+
+    def setUp(self):
+        super().setUp()
+        home, self.where, self.answers, self.running = self.tmp / "home", threading.local(), {}, {PID: "claude"}
+        self.one_at_a_time = threading.Lock()  # here all PCs share one copy of fast_forward.py
+        home.mkdir()
+        self.plan = self.tmp / "plan.json"
+        self.pcs(me=self.root)
+        for patch in (mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home)}),
+                      mock.patch.object(uc, "launch", self.launch),
+                      mock.patch.object(uc, "sources", lambda: CODE),
+                      mock.patch.object(uc, "processes", lambda: self.running),
+                      mock.patch.object(uc, "this_host", lambda: self.where.name)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def pcs(self, **roots) -> None:
+        hosts = {name: {"ssh": name, "roots": [str(root)]} for name, root in roots.items()}
+        (self.tmp / "ssh.json").write_text(json.dumps({"self": "me", "hosts": hosts}), encoding="utf-8")
+
+    def launch(self, argv, stdin, timeout, kill):
+        self.where.name = argv[-2] if argv[0] == "ssh" else "me"
+        options = json.loads(base64.b64decode(stdin.split(b"'")[1]))["options"]
+        kind = "apply" if "apply" in options else "again" if "only" in options else "check"
+        if (self.where.name, kind) in self.answers:
+            answer = self.answers[self.where.name, kind](options)
+            if isinstance(answer, tuple):
+                return answer
+        else:
+            with self.one_at_a_time:
+                answer = uc.work(ri, ff, options)
+        return 0, (uc.BEGIN + json.dumps(answer) + uc.END).encode(), b""
+
+    def main(self, *args) -> tuple[int, dict]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = uc.main([*args, "--json"])
+        return code, {"error": out.getvalue()} if code == 2 else json.loads(out.getvalue())
+
+    def check(self) -> str:
+        return self.main("check", "--plan-out", str(self.plan))[1]["approval_code"]
+
+    def apply(self, code: str, *args) -> tuple[int, dict]:
+        """(exit code, {"pc:folder": (result, reason)})"""
+        status, data = self.main("apply", "--plan", str(self.plan), "--approve", code, *args)
+        self.assertNotEqual(status, 2, data)
+        return status, {f"{pc['pc']}:{r['folder']}": (r["result"], r["reason"]) for pc in data["pcs"] for r in pc["rows"]}
+
+    def level(self, work: Path) -> bool:
+        return g(work, "rev-parse", "main") == g(self.tmp / "origins" / f"{work.name}.git", "rev-parse", "main")
+
+    def assert_left(self, code: str, work: Path, why: str) -> None:
+        before = fingerprint(work)
+        status, rows = self.apply(code)
+        result, reason = rows[f"me:{work.name}"]
+        self.assertEqual((status, result), (1, uc.LEFT), reason)
+        self.assertIn(why, reason)
+        self.assertEqual(fingerprint(work), before)
+
+    def after_first_update(self, then):
+        """Run then() once, right after the first checkout was updated."""
+        real, calls = ff.apply_plan, []
+
+        def run(plan, backup):
+            receipt = real(plan, backup)
+            calls.append(1)
+            if len(calls) == 1:
+                then()
+            return receipt
+        return mock.patch.object(ff, "apply_plan", run)
+
+
+class ApplyPlan(Applying):  # AC-9
+    def test_the_approved_rows_are_updated(self):
+        late, merged, level = self.repo("late", behind=2), self.repo("merged", behind=1), self.repo("level")
+        g(merged, "switch", "-q", "-c", "topic")
+        status, rows = self.apply(self.check())
+        self.assertEqual((status, {k: v[0] for k, v in rows.items()}),
+                         (0, {"me:late": uc.UPDATED, "me:merged": uc.UPDATED}), rows)
+        for work in (late, merged, level):
+            self.assertEqual(g(work, "branch", "--show-current"), "main")
+            self.assertTrue(self.level(work))
+        self.assertEqual(g(merged, "rev-parse", "topic"), g(merged, "rev-parse", "main~1"))  # the branch is kept
+
+    def test_the_program_applies_from_stdin(self):
+        work = self.repo("late", behind=1)
+        fixed = CODE["update_checkouts"].replace('if __name__ == "__main__":',
+                                                 f'def processes():\n    return {{{PID}: "claude"}}\n\n\nif __name__ == "":')
+        self.assertNotEqual(fixed, CODE["update_checkouts"])
+        with mock.patch.object(uc, "launch", REAL_LAUNCH), \
+                mock.patch.object(uc, "sources", lambda: {**CODE, "update_checkouts": fixed}):
+            status, rows = self.apply(self.check())
+        self.assertEqual((status, rows["me:late"][0]), (0, uc.UPDATED), rows)
+        self.assertTrue(self.level(work))
+
+    def test_the_plan_table_names_commits_backup_and_code(self):
+        work = self.repo("late", behind=1)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            uc.main(["check", "--plan-out", str(self.plan)])
+        text = out.getvalue()
+        code = uc.approval_code(json.loads(self.plan.read_text(encoding="utf-8")))
+        for part in (g(work, "rev-parse", "main")[:7] + " -> " + g(work, "rev-parse", "origin/main")[:7],
+                     uc.BACKUPS, f"Approval code: {code}", "| ff |", "Nothing was updated."):
+            self.assertIn(part, text)
+
+    def test_no_plan_an_edited_plan_or_another_code_runs_nothing(self):
+        work = self.repo("late", behind=1)
+        code = self.check()
+        before = fingerprint(work)
+        original = self.plan.read_text(encoding="utf-8")
+        edited = json.loads(original)
+        edited["pcs"][0]["rows"][0]["backup"] = str(self.tmp)
+        for text, given in ((original, "0" * 12), (json.dumps(edited), code), ("{", code), ("[]", code),
+                            (json.dumps({"schema": "fast-forward-plan"}), code)):
+            self.plan.write_text(text, encoding="utf-8")
+            status, data = self.main("apply", "--plan", str(self.plan), "--approve", given)
+            self.assertEqual(status, 2, data)
+        self.plan.unlink()
+        self.assertEqual(self.main("apply", "--plan", str(self.plan), "--approve", code)[0], 2)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            uc.main(["apply", "--plan", str(self.plan)])
+        self.assertEqual(fingerprint(work), before)
+
+    def test_only_selected_rows_run(self):
+        one, two = self.repo("one", behind=1), self.repo("two", behind=1)
+        code, before = self.check(), fingerprint(two)
+        status, rows = self.apply(code, "--only", "me:one")
+        self.assertEqual((status, rows["me:one"][0], rows["me:two"]), (0, uc.UPDATED, (uc.LEFT, "not selected")))
+        self.assertTrue(self.level(one))
+        self.assertEqual(fingerprint(two), before)
+        self.assertEqual(self.main("apply", "--plan", str(self.plan), "--approve", code, "--only", "me:three")[0], 2)
+
+    def test_two_checkouts_with_one_name_need_the_path(self):
+        first = self.repo("widget", behind=1)
+        self.root = self.tmp / "other"
+        self.root.mkdir()
+        shutil.copytree(first, self.root / "widget")
+        second, roots = self.root / "widget", [str(self.tmp / "src"), str(self.root)]
+        (self.tmp / "ssh.json").write_text(json.dumps({"self": "me", "local_roots": roots}), encoding="utf-8")
+        code, before = self.check(), [fingerprint(first), fingerprint(second)]
+        status, data = self.main("apply", "--plan", str(self.plan), "--approve", code, "--only", "me:widget")
+        self.assertEqual(status, 2)
+        self.assertIn("fits several rows", data["error"])
+        self.assertEqual([fingerprint(first), fingerprint(second)], before)
+        path = next(r["path"] for r in json.loads(self.plan.read_text(encoding="utf-8"))["pcs"][0]["rows"]
+                    if uc.place(r["path"]) == uc.place(second))
+        self.main("apply", "--plan", str(self.plan), "--approve", code, "--only", f"me:{path}")
+        self.assertEqual((self.level(first), self.level(second)), (False, True))
+
+    def test_names_that_differ_only_in_case_are_two_rows(self):
+        plan = {"pcs": [{"pc": "me", "rows": [{"folder": n, "path": f"/src/{n}"} for n in ("App", "app")]}]}
+        self.assertEqual(uc.choose(plan, []), {"me": {"/src/App", "/src/app"}})
+        self.assertEqual(uc.choose(plan, ["me:app"]), {"me": {"/src/app"}})
+        with self.assertRaises(uc.UsageError):
+            uc.choose(plan, ["me:APP"])
+
+    def test_a_plan_never_rests_on_a_pull_request_lookup(self):
+        self.repo("late", behind=1)
+        self.assertEqual(self.main("check", "--plan-out", str(self.plan), "--gh")[0], 2)
+        self.assertFalse(self.plan.exists())
+
+    def test_another_pc_behind_the_same_name_is_refused(self):
+        work = self.repo("late", behind=1)
+        code = self.check()
+        with mock.patch.object(uc, "this_host", lambda: "someone-else"):
+            self.assert_left(code, work, "not the PC")
+
+    def test_a_row_that_changed_is_left_alone(self):
+        def new_commit(work):
+            commit(work, "c.txt", "local\n")
+
+        def new_branch(work):
+            g(work, "switch", "-q", "-c", "topic")
+
+        def origin_moved(work):
+            seed = self.tmp / "seeds" / work.name
+            commit(seed, "d.txt", "later\n")
+            g(seed, "push", "-q", "origin", "main")
+            g(work, "fetch", "-q", "origin")
+
+        def edited_file(work):
+            (work / "a.txt").write_text("mine\n", encoding="utf-8")
+
+        def configured(work):
+            g(work, "config", "alias.x", "status")
+        for change, key in ((new_commit, "head_sha"), (new_branch, "head_branch"), (origin_moved, "origin_sha"),
+                            (edited_file, "tracked"), (configured, "config_digest")):
+            with self.subTest(change.__name__):
+                work = self.repo(change.__name__, behind=1)
+                code = self.check()
+                change(work)
+                self.assert_left(code, work, key)
+
+    def test_a_colliding_file_that_changed_is_left_alone(self):
+        work = self.repo("collide", behind=1)
+        (work / "b.txt").write_text("0\n", encoding="utf-8")
+        code = self.check()
+        (work / "b.txt").write_text("mine\n", encoding="utf-8")
+        self.assert_left(code, work, "collisions")
+
+
+class ApplySessions(Applying):  # AC-8
+    def test_a_session_that_started_after_the_plan(self):
+        for name in ("checkout", "subfolder", "worktree", "parent"):
+            with self.subTest(name):
+                work = self.repo(name, behind=1)
+                code = self.check()
+                cwd = {"checkout": work, "subfolder": work / "sub", "parent": self.root,
+                       "worktree": self.tmp / f"{name}-linked"}[name]
+                if name == "worktree":
+                    g(work, "worktree", "add", "-q", "-b", "topic", str(cwd))
+                self.session(cwd)
+                self.assert_left(code, work, "sessions in its parent folders" if name == "parent" else "widget-81")
+                (self.claude / "sessions" / f"{PID}.json").unlink()
+
+    def test_a_session_that_starts_during_the_last_evidence_read(self):
+        work = self.repo("late", behind=1)
+        code, real, reads = self.check(), ff.inventory_repo, []
+
+        def inventory(*args):
+            reads.append(1)
+            if len(reads) == 2:  # the first read belongs to this script, the second to apply_plan
+                self.session(work)
+            return real(*args)
+        with mock.patch.object(ff, "inventory_repo", inventory):
+            self.assert_left(code, work, "widget-81")
+
+    def test_a_session_that_starts_during_a_ticket_import(self):
+        work = self.tracked()
+        code, real, head = self.check(), ff.flow, g(work, "rev-parse", "HEAD")
+
+        def flow(home, cwd, *args, **kw):
+            real(home, cwd, *args, **kw)
+            if args[:2] == ("import", "origin.jsonl") and home == work:
+                self.session(work)
+        with mock.patch.object(ff, "flow", flow):
+            result, reason = self.apply(code)[1]["me:tracked"]
+        self.assertEqual((result, g(work, "rev-parse", "HEAD")), (uc.FAILED, head), reason)
+        self.assertIn("stopped before the merge", reason)
+        tickets = [json.loads(x) for x in (work / ".agent-flow/tickets.jsonl").read_text().splitlines()]
+        self.assertIn(("t-a", 2), {(x["id"], x["version"]) for x in tickets})
+
+    def test_a_second_session_in_the_same_parent_folder(self):
+        work = self.repo("late", behind=1)
+        self.session(self.root)
+        code = self.check()
+        self.running = {PID: "claude", PID + 1: "claude"}
+        self.session(self.root, pid=PID + 1, sessionId="another")
+        self.assert_left(code, work, "sessions in its parent folders")
+
+    def test_an_agent_without_a_folder_that_started_after_the_plan(self):
+        work = self.repo("late", behind=1)
+        code = self.check()
+        self.running = {PID: "claude", 7: "grok"}
+        self.assert_left(code, work, "without a record of their folder")
+
+    def test_warnings_that_the_owner_saw_do_not_block(self):
+        self.repo("late", behind=1)
+        self.running = {PID: "claude", 7: "grok"}
+        self.session(self.root)
+        self.assertEqual(self.apply(self.check())[1]["me:late"][0], uc.UPDATED)
+
+    def test_unknown_sessions_block(self):
+        work = self.repo("late", behind=1)
+        code = self.check()
+        (self.claude / "sessions" / f"{PID}.json").write_text("{", encoding="utf-8")
+        self.assert_left(code, work, "can't be read")
+
+    def test_a_session_that_starts_between_two_checkouts(self):
+        self.repo("a-first", behind=1)
+        second = self.repo("b-second", behind=1)
+        code, before = self.check(), fingerprint(second)
+        with self.after_first_update(lambda: self.session(second)):
+            rows = self.apply(code)[1]
+        self.assertEqual((rows["me:a-first"][0], rows["me:b-second"][0]), (uc.UPDATED, uc.LEFT), rows)
+        self.assertEqual(fingerprint(second), before)
+
+
+class ApplyReport(Applying):  # AC-10
+    def test_every_pc_is_reported(self):
+        self.root = self.tmp / "peer"
+        self.root.mkdir()
+        far = self.repo("far", behind=1)
+        self.root = self.tmp / "src"
+        near = self.repo("near", behind=1)
+        self.repo("busy", behind=1)
+        self.session(self.root / "busy")
+        self.pcs(me=self.root, peer=self.tmp / "peer", down=self.tmp)
+        self.answers["down", "check"] = lambda _: (255, b"", b"connect: timed out")
+        status, rows = self.apply(self.check())
+        self.assertEqual({k: v[0] for k, v in rows.items()}, {
+            "me:near": uc.UPDATED, "me:busy": uc.LEFT, "peer:far": uc.UPDATED, f"down:{uc.WHOLE_PC}": uc.UNCHECKED}, rows)
+        self.assertIn("timed out", rows[f"down:{uc.WHOLE_PC}"][1])
+        self.assertTrue(self.level(far) and self.level(near))
+
+    def test_origin_that_moves_on_is_still_an_update_and_says_so(self):
+        work, seed = self.repo("late", behind=1), self.tmp / "seeds" / "late"
+        code, approved = self.check(), g(work, "rev-parse", "origin/main")
+
+        def push():
+            commit(seed, "d.txt", "later\n")
+            g(seed, "push", "-q", "origin", "main")
+        with self.after_first_update(push):
+            result, reason = self.apply(code)[1]["me:late"]
+        self.assertEqual((result, g(work, "rev-parse", "main")), (uc.UPDATED, approved))
+        self.assertIn("origin has moved 1 commit", reason)
+
+    def test_origin_that_was_rewritten_is_not_an_update(self):
+        self.repo("late", behind=1)
+        code, seed = self.check(), self.tmp / "seeds" / "late"
+
+        def rewrite():
+            g(seed, "reset", "-q", "--hard", "HEAD~1")
+            commit(seed, "d.txt", "other\n")
+            g(seed, "push", "-q", "--force", "origin", "main")
+        with self.after_first_update(rewrite):
+            result, reason = self.apply(code)[1]["me:late"]
+        self.assertEqual(result, uc.FAILED)
+        self.assertIn("needs a person now: main diverged", reason)
+
+    def test_a_failure_after_files_were_moved_says_so(self):
+        (self.repo("collide", behind=1) / "b.txt").write_text("0\n", encoding="utf-8")
+        code = self.check()
+        with mock.patch.object(ff, "merge_ff", side_effect=ff.GitError("no merge today")):
+            result, reason = self.apply(code)[1]["me:collide"]
+        self.assertEqual(result, uc.FAILED)
+        self.assertIn("1 untracked file(s) were moved to the backup folder", reason)
+
+    def test_nothing_starts_after_the_time_for_a_pc(self):
+        work = self.repo("late", behind=1)
+        code, before = self.check(), fingerprint(work)
+        self.assertIn("not started", self.apply(code, "--pc-timeout", "0")[1]["me:late"][1])
+        self.assertEqual(fingerprint(work), before)
+
+    def test_a_malformed_answer_costs_only_that_pc(self):
+        near = self.repo("near", behind=1)
+        self.pcs(me=self.root, peer=self.tmp)
+        good = {"folder": "x", "path": "/x", "state": uc.SAFE, "reason": "r", "notes": [], "actions": ["ff"]}
+        for bad in (good, {**good, "approve": {"entry": {}}}, {**good, "state": uc.CURRENT, "facts": {"local_default_sha": 5}}):
+            self.answers["peer", "check"] = lambda _, bad=bad: {"schema": uc.SCHEMA, "host": "peer", "warnings": [],
+                                                                "rows": [bad]}
+            code = self.check()
+            pcs = {p["pc"]: p for p in json.loads(self.plan.read_text(encoding="utf-8"))["pcs"]}
+            self.assertEqual((pcs["peer"]["rows"], pcs["peer"]["others"][0]["state"]), ([], uc.NOT_CHECKED))
+        self.assertEqual(self.apply(code)[1]["me:near"][0], uc.UPDATED)
+        self.assertTrue(self.level(near))
+
+    def test_a_peer_cannot_rename_its_row_in_the_plan(self):
+        r = {**uc.row("x", "/x", uc.SAFE, "r"), "approve": {"entry": {}, "backup": "b", "above": [], "folder": "y\n| z |"}}
+        plan = uc.make_plan([{"pc": "peer", "host": "peer", "rows": [r]}], OPTIONS)
+        self.assertEqual(plan["pcs"][0]["rows"][0]["folder"], "x")
+
+    def test_a_pc_that_stops_answering_may_have_changed(self):
+        def lost(_):
+            raise subprocess.TimeoutExpired("ssh", 1)
+        self.repo("late", behind=1)
+        code = self.check()
+        for answer in (lost, lambda _: (255, b"", b"closed"), lambda _: (0, uc.BEGIN.encode() + b"{", b""),
+                       lambda _: {"schema": uc.APPLY_SCHEMA, "host": "me", "results": []}):
+            self.answers["me", "apply"] = answer
+            status, rows = self.apply(code)
+            self.assertEqual((status, rows["me:late"][0]), (1, uc.UNCHECKED))
+            self.assertIn("may have changed", rows["me:late"][1])
+
+    def test_a_result_that_cannot_be_compared_is_unchecked(self):
+        work = self.repo("late", behind=1)
+        code = self.check()
+        with self.after_first_update(lambda: self.session(work)):
+            result, reason = self.apply(code)[1]["me:late"]
+        self.assertEqual(result, uc.UNCHECKED)
+        self.assertIn("not compared again", reason)
+
+    def test_success_that_the_fresh_check_contradicts_is_a_failure(self):
+        self.repo("late", behind=1)
+        code = self.check()
+        self.answers["me", "apply"] = lambda o: {"schema": uc.APPLY_SCHEMA, "host": "me", "results": [
+            {"path": o["apply"][0]["path"], "result": "ok", "reason": "ff"}]}
+        self.assertEqual(self.apply(code)[1]["me:late"][0], uc.FAILED)
+
+    def test_a_switch_that_fails_halfway_says_what_moved(self):
+        g(self.repo("merged", behind=1), "switch", "-q", "-c", "topic")
+        code, real = self.check(), ff.git
+
+        def git(repo, *args, **kw):
+            if args[0] == "switch":
+                raise ff.GitError("no switch today")
+            return real(repo, *args, **kw)
+        with mock.patch.object(ff, "git", git):
+            status, rows = self.apply(code)
+        self.assertEqual((status, rows["me:merged"][0]), (1, uc.FAILED), rows)
+        self.assertIn("no switch today; main moved from", rows["me:merged"][1])
+
+    def test_a_changed_git_configuration_stops_the_rest_of_that_pc(self):
+        self.repo("a-first", behind=1)
+        second, real = self.repo("b-second", behind=1), ff.execute
+        code, before = self.check(), fingerprint(second)
+
+        def execute(row, now, top, *rest):
+            result = real(row, now, top, *rest)
+            g(top, "config", "alias.x", "status")
+            return result
+        with mock.patch.object(ff, "execute", execute):
+            rows = self.apply(code)[1]
+        self.assertEqual((rows["me:a-first"][0], rows["me:b-second"][0]), (uc.FAILED, uc.LEFT), rows)
+        self.assertIn("rest of this PC was stopped", rows["me:b-second"][1])
+        self.assertEqual(fingerprint(second), before)
+
+    def test_backups_and_receipts(self):
+        tracked, collide = self.tracked(), self.repo("collide", behind=1)
+        (collide / "b.txt").write_text("0\n", encoding="utf-8")
+        code = self.check()
+        backups = {r["folder"]: Path(r["backup"])
+                   for r in json.loads(self.plan.read_text(encoding="utf-8"))["pcs"][0]["rows"]}
+        self.assertFalse(any(b.exists() for b in backups.values()))
+        status, rows = self.apply(code)
+        self.assertEqual((status, {v[0] for v in rows.values()}), (0, {uc.UPDATED}), rows)
+        self.assertEqual([p.read_text() for p in backups["collide"].rglob("b.txt")], ["0\n"])
+        self.assertEqual([p.read_text() for p in backups["tracked"].rglob("tickets.jsonl")],
+                         ['{"id": "t-a", "version": 2}\n'])
+        tickets = [json.loads(x) for x in (tracked / ".agent-flow/tickets.jsonl").read_text().splitlines()]
+        self.assertEqual({(x["id"], x["version"]) for x in tickets}, {("t-a", 2), ("t-b", 1)})
+        for folder in backups.values():
+            receipt = json.loads(next(folder.glob("receipt-*.json")).read_text(encoding="utf-8"))
+            self.assertTrue(receipt["undo"])
+
+
+class NeverChanged(Applying):  # AC-11
+    def unsafe(self) -> list[Path]:
+        works = {n: self.repo(n, behind) for n, behind in (("ahead", 0), ("diverged", 1), ("overlap", 1), ("detached", 1),
+                                                           ("unmerged", 0), ("unmerged-late", 1))}
+        for name in ("ahead", "diverged"):
+            commit(works[name], "c.txt", "local\n")
+        (works["overlap"] / "b.txt").write_text("mine\n", encoding="utf-8")
+        g(works["detached"], "checkout", "-q", "--detach")
+        for name in ("unmerged", "unmerged-late"):
+            g(works[name], "switch", "-q", "-c", "topic")
+            commit(works[name], "t.txt", "topic\n")
+        return list(works.values())
+
+    def test_they_are_not_in_the_plan_and_stay_as_they_are(self):
+        works = self.unsafe()
+        safe = self.repo("safe", behind=1)
+        before = [fingerprint(w) for w in works]
+        rows = self.apply(self.check())[1]
+        self.assertEqual({k: v[0] for k, v in rows.items()}, {"me:safe": uc.UPDATED})
+        self.assertTrue(self.level(safe))
+        self.assertEqual([fingerprint(w) for w in works], before)
+
+    def test_a_plan_that_names_them_anyway_is_refused(self):
+        works = self.unsafe()
+        self.where.name = "me"
+        self.scan()  # fetches
+        before = [fingerprint(w) for w in works]
+        for work in works:
+            entry = json.loads(json.dumps(ff.build_plan([ff.inventory_repo(work)])["repos"][0]))
+            for actions in (entry["rows"], [{"action": "ff", "reason": "x"}],
+                            [{"action": "ff-ref", "reason": "x"}, {"action": "switch", "reason": "x"}]):
+                item = {"path": str(work), "backup": str(self.tmp / "b"), "above": [], "entry": {**entry, "rows": actions}}
+                out = uc.apply_rows(ff, {**OPTIONS, "apply": [item], "host": "me", "session_warnings": [],
+                                         "budget": 60})
+                self.assertEqual(out["results"][0]["result"], "refused", (work.name, actions))
+                self.assertIn("not safe to update", out["results"][0]["reason"])
+        self.assertEqual([fingerprint(w) for w in works], before)
 
 
 class Targets(unittest.TestCase):
