@@ -137,14 +137,24 @@ def _parse_agent(md: Path) -> tuple[str, str, str]:
     return name, description, body
 
 
+def _agent_setup():
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts import agent_setup
+    return agent_setup
+
+
 def _render_codex_agent(md: Path) -> str:
     name, description, body = _parse_agent(md)
+    setup = _agent_setup()
+    limits = setup.codex_agent_limits(setup.frontmatter(md.read_text(encoding="utf-8")))
     return (
         f"name = {json.dumps(name, ensure_ascii=False)}\n"
         f"description = {json.dumps(description, ensure_ascii=False)}\n"
         'developer_instructions = """\n'
         f"{body}\n"
         '"""\n'
+        f"{limits}"
     )
 
 
@@ -321,10 +331,8 @@ def _sync_plugins(check: bool = False) -> list[str]:
 
 
 def _antigravity_expected(kind: str) -> dict[str, str]:
-    if str(ROOT) not in sys.path:
-        sys.path.insert(0, str(ROOT))
-    from scripts.agent_setup import antigravity_agent, antigravity_rule
-    render = antigravity_rule if kind == "rules" else antigravity_agent
+    setup = _agent_setup()
+    render = setup.antigravity_rule if kind == "rules" else setup.antigravity_agent
     return {path.name: render(path.read_text(encoding="utf-8"))
             for path in sorted((CLAUDE / kind).glob("*.md"))}
 

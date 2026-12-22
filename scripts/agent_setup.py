@@ -751,22 +751,39 @@ _CLAUDE_TO_AGY_TOOLS = {
 }
 
 
+_READ_ONLY_DENIED = {"run_command", "edit_file", "write_file"}
+
+
+def _agent_tools(meta: dict[str, str]) -> list[str]:
+    """Lower-case entries of an agent's ``tools:`` field, inline list or comma-separated."""
+    return [t for t in (raw.strip(" []\"'").lower() for raw in meta.get("tools", "").split(",")) if t]
+
+
+def agent_denies_shell(meta: dict[str, str]) -> bool:
+    """True for a ``read_only`` agent, or one whose ``tools:`` list names no shell tool."""
+    tools = _agent_tools(meta)
+    has_shell = any(t.split("(")[0] in {"bash", "powershell"} for t in tools)
+    return meta.get("side_effect_level") == "read_only" or (bool(tools) and not has_shell)
+
+
 def _antigravity_agent_policy(meta: dict[str, str]) -> tuple[list[str] | None, bool, str]:
     """Return (tools_allowlist_or_None, inherit_mcp, command_execution_policy).
 
     - Explicit ``tools:`` frontmatter maps strictly to canonical Antigravity tool names.
-    - ``read_only`` agents (even without ``tools:``) never get shell, edit, write, or MCP tools.
+    - ``read_only`` agents never get shell, edit, write, or MCP tools, whatever ``tools:`` says.
     - ``external_export`` agents (MCP-backed external reviewers) omit the built-in ``tools``
       allowlist so both lazy (``call_mcp_tool``) and eager (``mcp_<server>_<tool>``) MCP tools
       remain callable, while keeping ``commandExecutionPolicy: off`` and ``inheritMcp: true``.
     - Write-capable agents receive file-edit and sandboxed shell tools.
     """
-    raw_tools = [t.strip().lower() for t in meta.get("tools", "").split(",") if t.strip()]
+    raw_tools = _agent_tools(meta)
     side_effect = meta.get("side_effect_level", "")
     if raw_tools:
         mapped: list[str] = []
         for token in raw_tools:
             agy_tool = _CLAUDE_TO_AGY_TOOLS.get(token)
+            if side_effect == "read_only" and agy_tool in _READ_ONLY_DENIED:
+                continue
             if agy_tool and agy_tool not in mapped:
                 mapped.append(agy_tool)
         if "send_message" not in mapped:
@@ -804,10 +821,18 @@ def antigravity_agent(text: str, name: str = "reviewer") -> str:
     return "\n".join(fields) + body(text)
 
 
+def codex_agent_limits(meta: dict[str, str]) -> str:
+    """TOML that turns the shell off for an agent that must not have one.
+
+    A Codex agent file can't set a sandbox or a tool list; it can only disable features.
+    """
+    return "\n[features]\nshell_tool = false\n" if agent_denies_shell(meta) else ""
+
+
 def codex_agent(text: str, name: str) -> str:
     meta = frontmatter(text)
     return "\n".join(["name = " + json.dumps(name), "description = " + json.dumps(meta.get("description", name)),
-                      "developer_instructions = " + json.dumps(body(text), ensure_ascii=False), ""])
+                      "developer_instructions = " + json.dumps(body(text), ensure_ascii=False), ""]) + codex_agent_limits(meta)
 
 
 def convert_server(source: dict, harness: str) -> tuple[dict, list[str]]:

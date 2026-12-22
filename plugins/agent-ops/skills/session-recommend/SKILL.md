@@ -69,7 +69,7 @@ the screen excerpt and `git status`, with secret-shaped text redacted. Nothing f
 ## 4. Review
 
 Start the `session-option-reviewer` sub-agent (in the plugin, `agent-ops:session-option-reviewer`) and pass it the
-packet file. If that agent isn't installed, use a general-purpose agent limited to Read, Grep and Glob, with the
+packet file. In Codex this agent has no shell to open files with, so paste the packet into its prompt. If that agent isn't installed, use a general-purpose agent limited to Read, Grep and Glob, with the
 brief in [references/reviewer-brief.md](references/reviewer-brief.md). Save its JSON array, then check it:
 
 ```bash
