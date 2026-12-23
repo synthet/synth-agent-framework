@@ -105,6 +105,10 @@ secret in a prompt. Don't tell a session to search the whole user folder.
 
 Write a plan file beside the prompts. Set `"agent": "codex"` on Codex entries and use Herdr for any plan containing one. Entries without an agent retain the Claude Code default. In Codex, choose Codex unless the user names a different harness.
 
+To reopen a saved conversation, give the entry `"resume": "<session id>"` instead of `"prompt_file"`. `fanout.py saved` lists the
+ids that fan-out and wrap-up recorded, with name, folder and the command that reopens each one by hand. A conversation that
+already runs is skipped, because a second copy would go on separately.
+
 ```json
 {"name": "monday", "sessions": [
   {"name": "gallery-crop-fix", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md", "agent": "codex"}]}
@@ -129,7 +133,8 @@ Don't type into tabs when the layout works: keys go to whatever has focus. When 
 
 1. After about 15 seconds, run `fanout.py verify monday`, or `verify plan.json` when there is no layout. It checks Claude's first message
    and verifies Codex's Herdr process and launch argument. If it can't verify Codex's argument, inspect the first message with `hc read` before reporting success. A link that matches no layout opens nothing and
-   shows no error, so don't skip this.
+   shows no error, so don't skip this. It also **saves each session's id** in `~/.claude/session-orchestrator/sessions.jsonl`, so the
+   session can be reopened later. "No session id yet" means that it hasn't started: run `verify` again after it has.
 2. A missing session usually waits at the folder trust question. Tell the user. Don't open the layout again: to retry one
    session, write a new plan with only that one. **Never answer trust, permission or
    other questions in a tab, and never change the trust setting:** it also turns on that folder's pre-approved permissions.
@@ -141,7 +146,10 @@ Don't type into tabs when the layout works: keys go to whatever has focus. When 
 
 ## 7. Report
 
-Give the table again with each session's state, what you left out and why, and what waits for the user. With paired
+Give the table again with each session's state and id, what you left out and why, and what waits for the user. With paired
 PCs, send the peers the final list. If an overlap shows up later, tell both sessions and let the user decide.
+
+To end the sessions again with a work log from each and one summary, use `agent-ops:session-wrapup`. Its summary is a good start for the
+next fan-out.
 
 Evaluation prompts: [references/evaluation.md](references/evaluation.md).
