@@ -423,6 +423,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `session-recommend` can journal a question that the user must answer. `journal --prompt` takes the reason from the classify
+  verdict and writes digests with no eligible options; before, `journal` needed a packet, which such a question never gets
+  (scf-fu1s1). agent-ops 0.8.19.
 - The Gemini review commands and agents pass `antigravity` to `run_subagent`, which rejects `gemini`. `cross-pc-sync`,
   `subagent-review` and `managing-python-dependencies` no longer carry stale notes.
 - `flow-resume` reads Claude Code `/export` text files again. Current exports mark assistant turns with `●`, not `⏺`,
