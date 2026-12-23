@@ -571,13 +571,49 @@ def test_the_user_answers_the_exit_dialog(fake, monkeypatch, capsys, act, code, 
 
 @pytest.mark.parametrize("command, option", [
     ("claude --mcp-config x.json", "--mcp-config"), ("claude --add-dir ../lib", "--add-dir"),
-    ("claude --agent my_agent", "--agent my_"), ("& 'claude' '--mcp-config' 'x.json'", "--mcp-config"),
+    ("claude --agent my_agent", "--agent my_agent"), ("& 'claude' '--mcp-config' 'x.json'", "--mcp-config"),
     ("& 'claude' --add-dir=../lib", "--add-dir"), ("claude -n w 'do it' --mcp-config x.json", "--mcp-config"),
     ("claude -n w (Get-Content -Raw x.md) --add-dir ../lib", "--add-dir"), ("C:\\bin\\claude.exe --ide", "--ide"), ("claude -n worker --model opus 'read --help'", None),
     ("claude -n worker (Get-Content -Raw -LiteralPath 'C:/x.md')", None), ("& 'claude'", None),
 ])
 def test_start_options_that_cannot_be_repeated(command, option):
     assert restart.not_repeatable(["pwsh", "-NoExit", "-Command", command]) == option
+
+
+@pytest.mark.parametrize("command, option", [
+    ("claude --model claude-opus-4-5@20251101", "--model claude-opus-4-5@20251101"),
+    ("claude --model vendor/some-model", "--model vendor/some-model"),
+    ("claude --model='opus[1m]'", "--model"),
+    ("claude --permission-mode bypassPermissions", "--permission-mode bypassPermissions"),
+    ("cd C:/x;claude --mcp-config x.json", "--mcp-config"),
+    ("if(1){claude --mcp-config x.json}", "--mcp-config"),
+    ("(claude --mcp-config x.json)", "--mcp-config"),
+    ("cd C:/src/claude; claude --mcp-config x.json", "--mcp-config"),
+    ("& 'C:/npm/claude.cmd' --mcp-config x.json", "--mcp-config"),
+    ("& 'C:/my tools/claude.ps1' --mcp-config x.json", "--mcp-config"),
+])
+def test_a_session_that_could_not_be_reopened_gets_no_key_and_the_next_is_restarted(fake, capsys, command, option):
+    fake.shell["argv"] = ["pwsh", "-NoExit", "-Command", command]
+    other = second(fake)
+    assert go(fake, "--restart", "worker", "--restart", "helper") == 4
+    assert fake.keys == [] and fake.running and other.pid == 301
+    assert f"started with {option}, which only the user may repeat" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", [
+    "claude -n w (Get-Content (Join-Path a b) -Raw)", "claude --resume 'my long name' --model opus", "claude; ls --all",
+    "claude --model=claude-opus-5-6 --permission-mode acceptEdits", "claude --continue | Tee-Object -FilePath x",
+])
+def test_start_commands_that_can_be_repeated(command):
+    assert restart.not_repeatable(["pwsh", "-NoExit", "-Command", command]) is None
+
+
+def test_a_session_that_comes_back_in_another_terminal_stops_the_run(fake, monkeypatch, capsys):
+    second(fake)
+    monkeypatch.setattr(watch, "parents", lambda: {100: 50, 101: 150})
+    assert go(fake) == 1
+    captured = capsys.readouterr()
+    assert "not in the same terminal" in captured.out and "worker still runs: look at its tab, t2" in captured.err
 
 
 def test_a_herdr_error_after_exit_was_typed_says_so(fake, monkeypatch, capsys):

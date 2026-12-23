@@ -32,7 +32,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Callable, Optional, Sequence
+from typing import Callable, Iterator, Optional, Sequence
 
 SHELLS = ("pwsh", "powershell", "bash", "zsh", "sh", "fish")
 INTERACTIVE = ("-nologo", "-noprofile", "-interactive", "-login", "--login", "-l", "-i", "-li", "-il")
@@ -41,9 +41,8 @@ RESUME = re.compile(r"^claude(?: \S+)* --resume (\S+)$")
 OPTIONS = {"--model", "--effort", "--permission-mode", "--agent", "--resume"}
 VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]*")  # "hc keys" can't press "_", ":" or "#"
 SKIPS_PERMISSIONS = "bypassPermissions"
-# In the command that started Claude, these mean that its resume command would be refused, after the session has ended.
-ONLY_THE_USER = re.compile(r"dangerously-skip-permissions|bypassPermissions|--(?:model|agent|effort)[ =]\S*[\[_:]")
-HARMLESS = {"-n", "--name", "-c", "--continue", "-r"}  # Claude keeps the name itself
+HARMLESS = {"-n", "--name", "-c", "--continue", "-r", "--resume"}  # Claude's own resume command carries these, whatever the value
+WORDS = re.compile(r"(?:'[^']*'|\"[^\"]*\"|[^\s'\"();|&{}])+|[();|&{}]")  # of a shell command: quoted text belongs to its word
 PROMPT = re.compile(r"[^>$%#❯]*[>$%#❯]")  # one prompt sign, at the end: text after a prompt never matches
 MODE = re.compile(r"^\s*[⏵⏸]+\s*(.+?) on\b")
 DIALOG = "Background work is running"
@@ -188,13 +187,15 @@ def resume_command(lines: Sequence[str], session_id: str) -> Optional[str]:
     return None
 
 
+def repeatable(name: str, value: str) -> bool:
+    """One rule for the start command, before any key, and for the resume command, after the session has ended."""
+    return name in OPTIONS and VALUE.fullmatch(value) is not None and value != SKIPS_PERMISSIONS
+
+
 def safe_to_type(command: str) -> bool:
     """Only known options with plain values: nothing a shell would read as more than words."""
     words = command.split(" ")[1:]
-    if len(words) % 2:
-        return False
-    pairs = list(zip(words[::2], words[1::2]))
-    return all(name in OPTIONS and VALUE.fullmatch(value) and value != SKIPS_PERMISSIONS for name, value in pairs)
+    return len(words) % 2 == 0 and all(repeatable(*pair) for pair in zip(words[::2], words[1::2]))
 
 
 def prompt_line(lines: Sequence[str]) -> Optional[str]:
@@ -233,18 +234,32 @@ def transcript(session_id: str, cwd: str, projects: Optional[Path] = None) -> Pa
     return (projects or Path.home() / ".claude" / "projects") / slug / f"{session_id}.jsonl"
 
 
+def claude_commands(text: str) -> Iterator[list[str]]:
+    """The words after each "claude" in a shell command, up to the end of that command. Text in brackets is one word."""
+    words = WORDS.findall(text)
+    for i, first in enumerate(words):
+        if re.split(r"[/\\]", first.strip("'\""))[-1].lower() not in ("claude", "claude.exe", "claude.cmd", "claude.ps1"):
+            continue
+        found, depth = [], 0
+        for word in words[i + 1:]:
+            if depth == 0 and word in (")", ";", "|", "&", "{", "}"):
+                break
+            if depth == 0:
+                found.append(re.sub(r"['\"]", "", word))
+            depth += {"(": 1, ")": -1}.get(word, 0)
+        yield found
+
+
 def not_repeatable(argv: Sequence[object]) -> Optional[str]:
     """An option in the command that started Claude which this script won't type again."""
-    text = " ".join(str(word) for word in argv)
-    hit = ONLY_THE_USER.search(text)
-    if hit:
-        return hit.group(0)
-    text = re.sub(r"\([^)]*\)", " ", text)  # a command in brackets, such as (Get-Content -Raw ...), has options of its own
-    words = [word.strip("'\"") for word in re.findall(r"'[^']*'|\"[^\"]*\"|[^\s'\"]+", text)]
-    names = [re.split(r"[/\\]", word)[-1].lower() for word in words]
-    start = next((i for i, name in enumerate(names) if name in ("claude", "claude.exe")), len(words))
-    options = [word.split("=")[0] for word in words[start:] if re.match(r"--?[A-Za-z]", word)]
-    return next((option for option in options if option not in OPTIONS | HARMLESS), None)
+    for words in claude_commands(" ".join(str(word) for word in argv)):
+        for word, following in zip(words, [*words[1:], ""]):
+            name, equals, value = word.partition("=")
+            if not re.match(r"--?[A-Za-z]", name) or name in HARMLESS:
+                continue
+            if not repeatable(name, value if equals else following):
+                return name if equals or name not in OPTIONS else f"{name} {following}".strip()
+    return None
 
 
 def shell_stays(process: dict) -> bool:
