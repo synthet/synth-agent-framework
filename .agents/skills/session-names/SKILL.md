@@ -57,8 +57,11 @@ renaming them at the same time.
    Keep both files in a folder that git ignores. The script refuses the whole plan when a name changed since the list, and
    reads everything back at the end. `apply undo.json --backup other.json` puts the old names back,
    and leaves out what someone else has renamed since.
-4. A space with several repositories can't get a right name by renaming. Name it after the repository of most of its tabs,
-   and offer to move the others: `references/herdr.md` of `session-fanout`, "Move a tab to another space".
+4. Leave the name of a space with several repositories: any one repository's name would be wrong for the other tabs. Rename
+   its tabs, say which repositories it holds, and offer to move tabs out: `references/herdr.md` of `session-fanout`, "Move a
+   tab to another space". The space gets its name when one repository is left.
+5. Leave a tab that has no repository, such as a shell in the home folder, even when the list shows a `problem` for its
+   name: there is no project to name it after. The same goes for a space without any repository. Report both as left.
 
 ## Rename the sessions too
 
