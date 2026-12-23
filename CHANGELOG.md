@@ -72,6 +72,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `centralized-permissions` says how to allow Antigravity MCP tools: list the read-only tools, and add them again after
+  `manage_permissions apply`, which replaces the allow list. It used to advise mirroring them in `permission-policy.json`,
+  which writes them as shell commands (scf-19qaq). agent-ops 0.8.25.
 - `session-names` leaves the name of a space that holds several repositories, because any one name would be wrong for the
   other tabs. It names the repositories and offers to move tabs out. It also leaves a tab or space without a repository,
   such as a shell in the home folder (scf-lqsln). agent-ops 0.8.22.
