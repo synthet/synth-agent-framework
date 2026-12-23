@@ -9,9 +9,13 @@ All notable changes to this framework are documented here. The format follows
 ### Added
 
 - `session-wrapup` is the counterpart of `session-fanout`: it asks each running Claude Code session on this PC to pause and write a
-  work log, closes the finished ones through `session-restart`, and writes one private summary with open work, questions,
+  work log, closes the finished ones through `session-restart`, closes the Herdr spaces that then hold only idle shells
+  (`spaces.py`), and writes one private summary with open work, questions,
   unsaved changes and resume commands. A session without a complete log, or one that waits for the user, stays open
   (scf-fwdgt). agent-ops 0.8.17.
+- `session-fanout` and `session-wrapup` save the id of every session in `~/.claude/session-orchestrator/sessions.jsonl`.
+  `fanout.py saved` lists them with the command that reopens each one, and a fan-out plan can reopen saved Claude Code and Codex
+  conversations with `"resume"`. `fanout.py herdr` also works when the open window is Synth Mux (scf-fwdgt).
 - `session-names` names a tab and its session `<project>-<topic>`, for example `gallery-crop-fix`, because lists of sessions
   don't show the space. `names.py list` reports a tab whose first word doesn't fit its repository; a usual short name is
   still accepted (scf-eag8g). agent-ops 0.8.16.

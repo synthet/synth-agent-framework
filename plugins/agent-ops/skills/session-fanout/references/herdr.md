@@ -12,6 +12,7 @@ python <skill-dir>/scripts/fanout.py herdr plan.json     # checks the plan again
 python <skill-dir>/scripts/fanout.py verify plan.json    # after about 15 seconds
 ```
 
+- The script talks to the window that is open: `herdr-app`, or its fork `synth-mux`, which takes the same commands.
 - One space per group, one tab per session. A space with the group's name is reused. A session without a group gets its own.
 - The tabs open with `focus` false, so the user's current tab stays in front.
 - It prints each session's terminal, such as `gallery-crop-fix | t9 | gallery`. There is no layout file to clean up.

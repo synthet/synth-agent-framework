@@ -27,6 +27,11 @@ def row(name="gallery", status="idle", updated=None, **extra):
             "status_updated_at": updated, **extra}
 
 
+@pytest.fixture(autouse=True)
+def no_real_record(monkeypatch, tmp_path_factory):
+    monkeypatch.setenv("SESSION_ORCHESTRATOR_DIR", str(tmp_path_factory.mktemp("record")))
+
+
 @pytest.fixture
 def item(tmp_path):
     path = tmp_path / "gallery.md"
@@ -162,6 +167,7 @@ def test_command_line_from_start_to_summary(tmp_path, monkeypatch, capsys):
     folder = tmp_path / "wrap"
     assert wrapup.main(["start", str(folder)]) == 0
     assert capsys.readouterr().out.count("The user is wrapping up") == 1
+    assert [entry["source"] for entry in wrapup.fanout.saved()] == ["wrapup"] * len(wrapup.fanout.saved()) != []
     assert wrapup.main(["start", str(folder)]) == 2
     assert wrapup.main(["check", str(folder)]) == 3
     log = next(i["log"] for i in json.loads((folder / "wrapup.json").read_text())["sessions"] if not i["own"])

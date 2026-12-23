@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Wrap up the Claude Code sessions on this PC: one work log per session, then one summary document.
 
-  start DIR [--only WHO ...] [--skip WHO ...]   save the list of sessions and print the message for each one
+  start DIR [--only WHO ...] [--skip WHO ...]   save the list of sessions with their ids, and print the message for each one
   use-log DIR WHO FILE                          the session could write its log only in FILE: read it there
   check DIR [--json]                            which logs are complete, and which sessions can be closed now
   summary DIR [--headline TEXT]                 write DIR/summary.md from the logs, the live state and git
@@ -10,7 +10,8 @@ DIR is a new folder outside every repository, or one that git ignores: the logs 
 name that only one live session has. The own session (CLAUDE_CODE_SESSION_ID) gets a log path but no message, and is never closable.
 
 A session can be closed when its log is complete and newer than the request, and Claude Code says it is idle. This script
-sends nothing, presses no key and ends no process: messages go through SendMessage, closing through session-restart.
+sends nothing, presses no key and ends no process: messages go through SendMessage, closing through session-restart, and the
+empty spaces that are left through spaces.py. "start" also adds the ids to session-fanout's record ("fanout.py saved").
 Exit 0: done, and for check: every other session is closed or can be closed. Exit 2: wrong usage. Exit 3: check found a
 session that isn't ready. Standard library only.
 """
@@ -49,18 +50,19 @@ MESSAGE = """The user is wrapping up all sessions on this PC and asks each one t
    reply to me with its full path."""
 
 
-def load_watch():
-    """session-watch's watch.py from the sibling skill folder: the one place that reads session states."""
-    path = Path(__file__).resolve().parents[2] / "session-watch" / "scripts" / "watch.py"
+def load(skill: str, script: str):
+    """A script of a sibling skill: session states and the record of session ids are each handled in one place."""
+    path = Path(__file__).resolve().parents[2] / skill / "scripts" / script
     if not path.is_file():
-        sys.exit("session-watch must be installed next to session-wrapup (both ship in agent-ops)")
-    spec = importlib.util.spec_from_file_location("session_watch_for_wrapup", path)
+        sys.exit(f"{skill} must be installed next to session-wrapup (both ship in agent-ops)")
+    spec = importlib.util.spec_from_file_location(f"{skill.replace('-', '_')}_for_wrapup", path)
     module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
     spec.loader.exec_module(module)  # type: ignore[union-attr]
     return module
 
 
-watch = load_watch()
+watch = load("session-watch", "watch.py")
+fanout = load("session-fanout", "fanout.py")
 
 
 def git(folder: str, *args: str) -> Optional[str]:
@@ -272,6 +274,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if not private(folder):
                 raise LookupError(f"git would pick up files in {folder}: use an ignored folder, or one outside the repository")
             plan = start(folder, args.only, args.skip, rows, os.environ.get("CLAUDE_CODE_SESSION_ID"))
+            fanout.remember("wrapup", plan["sessions"])
             for item in plan["sessions"]:
                 print(f"=== {item['name']} | {item['session_id']} | " + ("own session: write this log yourself, last" if item["own"] else "send this"))
                 print(item["log"] if item["own"] else message(item), end="\n\n")
