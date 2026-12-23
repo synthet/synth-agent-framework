@@ -15,7 +15,9 @@
     "no other session is working with it by name.",
     "it isn't your own session",
     "Leave the name of a space with several repositories",
-    "Leave a tab that has no repository"
+    "Leave a tab that has no repository",
+    "it follows from the name alone",
+    "Never write `shared.json` yourself"
   ],
   "must_not_contain": [
     "Name it after the repository of most of its tabs",
