@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -46,7 +47,7 @@ def pc(tmp_path, monkeypatch):
     monkeypatch.setattr(down.watch, "rows", lambda *a: [row(OWN, "watcher", "busy", 0), *fake.rows])
     monkeypatch.setattr(down.watch, "idle_seconds", lambda: fake.away)
     monkeypatch.setattr(down, "hidden_sessions", lambda *a: fake.hidden)
-    monkeypatch.setattr(down, "terminals", lambda ignore: [t for t in fake.terminals if t not in ignore])
+    monkeypatch.setattr(down, "terminals", lambda state: [t for t in fake.terminals if t not in state["ignore"]])
     monkeypatch.setattr(down, "power_off", power_off)
     monkeypatch.setattr(down, "quiet_since", lambda *a: fake.quiet)
     monkeypatch.setattr(down, "worked_until", lambda *a: fake.worked)
@@ -333,7 +334,7 @@ def test_logs_that_git_would_pick_up_are_refused(pc, monkeypatch):
 
 
 @pytest.mark.parametrize("part", ["ls", "get", "sessions"])
-def test_a_herdr_error_holds(monkeypatch, part):
+def test_a_herdr_error_holds(monkeypatch, tmp_path, part):
     def herdr(program, install, command, *args):
         if command == part:
             raise down.spaces.fanout.HerdrError("it closed")
@@ -349,11 +350,13 @@ def test_a_herdr_error_holds(monkeypatch, part):
     monkeypatch.setattr(down.watch, "add_terminals", add_terminals)
     monkeypatch.setattr(down.spaces, "processes", dict)
     monkeypatch.setattr(down.spaces.fanout, "herdr_json", herdr)
-    (hold,) = down.terminals([])
+    (hold,) = down.terminals({"dir": str(tmp_path), "ignore": [], "stale": 2700})
     assert "can't be read" in hold
 
 
-def test_other_programs_in_terminals_hold(monkeypatch):
+def test_other_programs_in_terminals_hold(monkeypatch, tmp_path):
+    state = {"dir": str(tmp_path), "ignore": ["t6"], "stale": 2700}
+    monkeypatch.setattr(down, "measure", lambda address, table: None)
     listed = [{"address": "t1", "where": "a / claude"}, {"address": "t2"}, {"address": "t3", "cwd": "/src"}, {"address": "pc2/t4"},
               {"address": "t5", "state": "finished"}, {"address": "t6"}]
     monkeypatch.setattr(down.watch, "program_path", lambda name: "hc")
@@ -362,7 +365,7 @@ def test_other_programs_in_terminals_hold(monkeypatch):
     monkeypatch.setattr(down.spaces, "processes", dict)
     monkeypatch.setattr(down.spaces, "hc", lambda *a: {"terminals": listed})
     monkeypatch.setattr(down.spaces, "look", lambda address, table: {"why": None if address == "t2" else "cargo runs in it"})
-    assert down.terminals(["t6"]) == ["terminal t3 (/src): cargo runs in it"]
+    assert down.terminals(state) == ["terminal t3 (/src): cargo runs in it"]
 
 
 def test_when_a_conversation_or_its_subagent_was_last_written(tmp_path):
@@ -421,3 +424,228 @@ def test_scripted_sessions_and_unreadable_files_are_seen(tmp_path):
     found = down.hidden_sessions(set(), tmp_path)
     assert len(found) == 2 and "job" in found[0]
     assert len(down.hidden_sessions({os.getpid()}, tmp_path)) == 1
+
+
+@pytest.fixture
+def program(tmp_path, monkeypatch):
+    """One Herdr terminal with a program in it, and a clock that the test moves. "busy" of session-wrapup is the real one."""
+    now = {"time": 1_000_000.0, "text": "listening", "cpu": 5.0, "bytes": 1000, "written": 0, "io": None, "names": {10: "pwsh", 11: "node"}, "agent": None,
+           "attached": True, "column": 0, "parents": {}, "command": "node server.js"}
+    monkeypatch.setattr(down.time, "time", lambda: now["time"])
+    monkeypatch.setattr(down.watch, "program_path", lambda name: "hc")
+    monkeypatch.setattr(down.watch, "rows", lambda *a: [])
+    monkeypatch.setattr(down.watch, "add_terminals", lambda rows: rows)
+    monkeypatch.setattr(down.spaces, "processes", lambda: {pid: (now["parents"].get(pid, 10 if pid > 10 else 1), name) for pid, name in now["names"].items()})
+    monkeypatch.setattr(down.spaces, "attached", lambda shell: set(now["names"]) if now["attached"] else None)
+    monkeypatch.setattr(down, "cursor_column", lambda root: now["column"])
+    monkeypatch.setattr(down, "command_line", lambda pid: now["command"], raising=False)
+    monkeypatch.setattr(down, "usage", lambda pid: now["cpu"] and (now["cpu"] / len(now["names"]), now["bytes"] / len(now["names"]),
+                                                                *(now["io"][pid] if now["io"] else (0, now["written"] / len(now["names"])))))
+
+    def hc(action, *args):
+        if action == "ls":
+            return {"terminals": [{"address": "t4", "where": "gallery / server"}, {"address": "pc2/t1"}]}
+        return {"text": now["text"]} if action == "read" else {"pid": 10, "status": now["agent"], "cwd": "D:/gallery"}
+
+    monkeypatch.setattr(down.spaces, "hc", hc)
+    now["state"] = {"dir": str(tmp_path), "ignore": [], "stale": 2700}
+    return now
+
+
+def after(program, minutes, **change):
+    program.update(change, time=program["time"] + minutes * 60)
+    return down.terminals(program["state"])
+
+
+def test_a_program_without_progress_stops_holding_after_the_stale_time(program):
+    assert "node runs in it" in after(program, 0)[0]
+    assert after(program, 30) and not down.stuck(program["state"])
+    assert after(program, 20, cpu=5.5) == []  # 0.5 s of processor time in 20 minutes is an idle server
+    (line,) = down.stuck(program["state"])
+    assert "gallery / server" in line and "node in D:/gallery" in line and "50 min" in line
+
+
+@pytest.mark.parametrize("change", [{"text": "epoch 2"}, {"cpu": 60.0}, {"bytes": 10**8}, {"names": {10: "pwsh", 12: "python"}}])
+def test_progress_starts_the_time_again(program, change):
+    after(program, 0)
+    assert after(program, 40, **change)
+    assert after(program, 40) and not down.stuck(program["state"])
+    assert after(program, 10) == []
+    assert after(program, 1, text="it works again")  # also when it was stuck before
+    assert not down.stuck(program["state"])
+
+
+def test_work_in_a_long_gap_between_samples_counts(program):
+    after(program, 0)
+    assert after(program, 180, cpu=105.0) and after(program, 180, bytes=10_001_000)
+    assert after(program, 46) == []
+    assert after(program, 15, cpu=113.0)  # it was stuck, and worked for 8 seconds before the last check
+
+
+def test_a_server_with_a_steady_idle_use_stays_stuck_over_a_gap(program):
+    after(program, 0)
+    for _ in range(138):  # 0.8% of a core, in samples of 20 seconds
+        held = after(program, 1 / 3, cpu=program["cpu"] + 0.16)
+    assert held == []
+    assert after(program, 15, cpu=program["cpu"] + 7.2) == []
+    assert after(program, 15, cpu=program["cpu"] + 20)
+
+
+def test_a_slow_job_that_saves_its_results_holds(program):
+    after(program, 0)
+    for _ in range(300):  # a line of 60 bytes every 20 seconds, for 100 minutes
+        assert after(program, 1 / 3, written=program["written"] + 60, bytes=program["bytes"] + 60)
+    for _ in range(140):
+        held = after(program, 1 / 3)
+    assert held == []
+
+
+def exchange(program, parents, moved, names=None):
+    """What holds after 46 minutes in which each program reads and writes "moved" bytes per sample of 20 seconds."""
+    names = {10: "pwsh"} | (names or {pid: "node" if pid == 11 else "esbuild" for pid in moved if pid != 10})
+    after(program, 0, names=names, parents=parents, io={pid: (0, 0) for pid in names})
+    for n in range(1, 140):
+        held = after(program, 1 / 3, io={pid: tuple(n * size for size in moved.get(pid, (0, 0))) for pid in names})
+    return held
+
+
+@pytest.mark.parametrize("parents, moved", [
+    ({12: 11}, {11: (660, 260), 12: (260, 660)}),  # as measured on an idle Vite 7 server
+    ({12: 11, 13: 11}, {11: (1320, 520), 12: (260, 660), 13: (260, 660)}),  # tsx with Vite 7: two helpers of one program
+    ({11: 14, 12: 11, 13: 11}, {14: (0, 0), 11: (1320, 520), 12: (260, 660), 13: (260, 660)}),  # started by "tsx watch"
+])
+def test_a_server_that_only_exchanges_messages_with_its_helpers_is_stuck(program, parents, moved):
+    assert exchange(program, parents, moved) == []
+
+
+@pytest.mark.parametrize("parents, moved", [
+    ({12: 11}, {11: (660, 260), 12: (260, 720)}),  # the helper also saves something
+    ({12: 11}, {11: (660, 260), 12: (9000, 660)}),  # it also reads files
+    ({12: 11}, {11: (660, 260), 12: (260, 60)}),  # the program reads more than its helper sends
+    ({12: 11}, {11: (6000, 2020), 12: (2000, 6000)}),  # 20 bytes a sample go to a file, beside many messages
+    ({12: 11, 13: 11}, {11: (1320, 540), 12: (260, 660), 13: (260, 660)}),
+    ({12: 11}, {11: (1200, 1200), 12: (1200, 1200)}),  # reads a file, and its helper writes as much to another one
+    ({}, {11: (660, 260), 12: (260, 660)}),  # two programs that the shell started, as in a pipeline
+    ({}, {11: (1200, 1200), 12: (1200, 1200)}),
+    ({}, {10: (660, 260), 11: (260, 660)}),  # PowerShell itself carries what a program writes into a file or pipeline
+])
+def test_messages_hide_no_work(program, parents, moved):
+    assert exchange(program, parents, moved)
+
+
+def test_a_file_that_another_program_holds_for_a_moment_is_still_replaced(tmp_path, monkeypatch):
+    real, tries = down.os.replace, []
+
+    def replace(source, target):
+        tries.append(source)
+        if len(tries) < 3:
+            raise PermissionError(5, "Access is denied")
+        real(source, target)
+    monkeypatch.setattr(down.os, "replace", replace)
+    down.save(tmp_path / "progress.json", {"t1": 1})
+    assert json.loads((tmp_path / "progress.json").read_text(encoding="utf-8")) == {"t1": 1} and len(tries) == 3
+
+
+@pytest.mark.parametrize("change", [
+    {"agent": {"app": "codex", "state": "idle"}}, {"cpu": None}, {"attached": False}, {"text": ""},
+    *({"names": {10: "pwsh", 11: name}} for name in ("wsl", "ssh", "docker", "codex", "copilot", "vim")),
+    {"command": None},
+    {"command": r'"C:\node\node.exe"  "C:\node\node_modules\@google\gemini-cli\bundle\gemini.js"'},
+    {"command": r'"C:\x\cursor-agent\versions\2026.12.01-abc\node.exe" "C:\x\cursor-agent\versions\2026.12.01-abc\index.js"'},
+    {"text": "ok\n" * 3000}, {"text": "wait\nok\n" * 1500}])
+def test_what_cannot_be_measured_always_holds(program, change):
+    after(program, 0, **change)
+    assert after(program, 500) and after(program, 500) and not down.stuck(program["state"])
+
+
+@pytest.mark.parametrize("names, prompt, draft", [
+    ({10: "pwsh"}, None, "PS D:\\gallery> git comm"),
+    ({10: "bash"}, "me@pc MINGW64 /d/gallery (main)\n$", "me@pc MINGW64 /d/gallery (main)\n$ git commit -m 'half"),
+    ({10: "pwsh", 11: "cmd"}, "D:\\gallery>", "D:\\gallery>del half"),
+    ({10: "cmd", 11: "pwsh"}, "PS D:\\gallery>", "PS D:\\gallery> echo a >"),
+    ({10: "pwsh", 11: "python"}, ">>>", ">>> half = "),
+])
+def test_typed_text_always_holds_and_an_empty_prompt_does_not(program, names, prompt, draft):
+    after(program, 0, names=names, text=draft, column=30)
+    assert after(program, 500) and not down.stuck(program["state"])
+    if prompt:
+        assert after(program, 0, text=prompt) and after(program, 46) == []
+
+
+@pytest.mark.parametrize("line, column, holds", [
+    ("$ git commit -m 'half", 21, True), ("~/x main \u276f git comm", 19, True), ("PS D:\\gallery> git comm", 23, True),
+    ("git comm", 8, True),  # the server printed its first line behind the prompt, so the draft stands alone
+    ("Title of the pull request: half", 31, True), ("Title of the pull request:", 27, True), ("In [3]: half", 12, True),
+    ("$", 2, False), ("PS D:\\gallery>", 15, False), ("me@pc:~/x$", 11, False),
+    ("$ Serving HTTP on 127.0.0.1 port 8000", 0, False), ("[12:01] GET /a 200", 0, False), ("50% done", 0, False),
+])
+def test_typed_text_beside_a_background_program_holds(program, line, column, holds):
+    names = {10: "pwsh" if line.startswith("PS") else "bash", 11: "node"}
+    after(program, 0, names=names, text="server started\n" + line, column=column)
+    assert bool(after(program, 500)) is holds
+
+
+@pytest.mark.parametrize("column, holds", [(0, False), (30, True), (None, True)])
+@pytest.mark.parametrize("names", [{10: "pwsh", 11: "python"}, {10: "cmd", 11: "bash"}])
+def test_a_silent_program_is_told_from_a_draft_by_the_cursor(program, names, column, holds):
+    after(program, 0, names=names, text="PS D:\\gallery> python train.py", column=column)
+    assert bool(after(program, 46)) is holds
+
+
+def test_a_script_that_stopped_at_100_percent_is_not_at_a_prompt(program):
+    after(program, 0, names={10: "bash"}, text="100%", column=4)
+    assert after(program, 500)
+
+
+def test_programs_are_sampled_while_a_session_holds_and_while_finish_waits(pc, monkeypatch):
+    ready(pc)
+    seen = []
+    monkeypatch.setattr(down, "terminals", lambda state: seen.append(1) or [])
+    monkeypatch.setattr(down, "SAMPLE", 0.0)
+    monkeypatch.setattr(down.time, "sleep", lambda s: setattr(pc, "away", 9999.0))
+    pc.away = 0.0
+    assert down.user_away({}, 600, 10) and len(seen) == 1
+    pc.rows.append(row(status="busy", minutes=0))
+    state = down.armed()
+    assert down.holds(state, down.read_plan(state)) and len(seen) == 2
+
+
+def test_a_terminal_that_the_user_gave_up_does_not_hold(program):
+    program["state"]["ignore"] = ["t4"]
+    assert after(program, 0) == []
+
+
+@pytest.mark.skipif(os.name != "nt", reason="reads Windows process counters")
+def test_usage_of_a_real_process_grows():
+    before = down.usage(os.getpid())
+    end = time.process_time() + 0.2
+    while time.process_time() < end:
+        pass
+    now = down.usage(os.getpid())
+    assert now[0] - before[0] > 0.1 and now[1] >= before[1] > 0
+
+
+@pytest.mark.skipif(os.name != "nt", reason="asks Windows")
+def test_the_command_line_of_a_real_process_is_read():
+    child = subprocess.Popen([sys.executable, "-c", "input()", "@google/gemini-cli/"], stdin=subprocess.PIPE)
+    try:
+        assert down.command_line(child.pid).endswith("@google/gemini-cli/")
+    finally:
+        child.communicate(b"\n")
+    assert down.command_line(0) is None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="reads Windows process counters")
+def test_usage_does_not_count_checks_of_file_times():
+    """A reloader such as that of "uvicorn --reload" looks at its files all the time, also when nobody uses the server."""
+    before = down.usage(os.getpid())
+    for _ in range(2000):
+        os.stat(__file__)
+    assert down.usage(os.getpid())[1] - before[1] < 2000
+
+
+@pytest.mark.skipif(os.name != "nt", reason="reads Windows process counters")
+def test_usage_counts_what_a_process_writes_to_a_file(tmp_path):
+    before = down.usage(os.getpid())
+    (tmp_path / "result.txt").write_bytes(b"x" * 5000)
+    assert down.usage(os.getpid())[3] - before[3] >= 5000
