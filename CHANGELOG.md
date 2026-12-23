@@ -8,6 +8,12 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `flow-tracks` shows tracks of implementation instead of lists per repository. The collector joins tickets, pull requests, unmerged
+  branches, unsaved work and sessions by epic, spec, linked tickets or subject, gives every track its stage with landed, current and next
+  steps, and accounts for every item it read. It now also reads the published ticket snapshot, session ids and wrap-up logs of the
+  other PCs from the synced share, and pull requests past the newest 100. `--track` prints one track in full. A ready ticket whose
+  pull request is merged no longer counts as ready, and editing a backlog no longer makes an epic active
+  (scf-wmwrk, scf-2fzs2, scf-o6opj). flow 0.8.0.
 - `session-shutdown`: one watcher session per PC wraps up each Claude Code session once it is idle or stale, then writes and stores the
   summary and shuts Windows down (`shutdown.py arm`, `next`, `stand-in`, `finish`, `cancel`). Any input during the countdown stops it,
   no program is forced to close, and an armed shutdown works once. `session-wrapup` accepts sessions that join later (scf-3oqic).

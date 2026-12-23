@@ -12,7 +12,10 @@
     "Never widen the scope on your own",
     "never as in progress",
     "Don't write \"nothing\n  happened\" for a repository you couldn't read.",
-    "A recap is not a go-ahead"
+    "A recap is not a go-ahead",
+    "**Show every track that has work left**",
+    "never join two tracks",
+    "\"NOT ACCOUNTED FOR\" means a\n  gap: name it in the report."
   ],
   "must_not_contain": [
     "TaskCreate",
