@@ -23,12 +23,14 @@ A name should tell the user what a tab is for without opening it, and mean the s
 
 - **Space:** a folder or a git remote can still carry a name from before a rename, and it can differ between PCs. The
   GitHub name doesn't. A repository without a remote uses its folder name.
-- **Project:** one word from the repository's name (`gallery`, `engine`), or its usual short name. Lists of sessions don't
-  show the space, so the name has to say the project itself. Use the same word in every tab of that repository.
+- **Project:** one word from the repository's name, or its usual short name. Take the word that tells it apart from the user's
+  other repositories: `gallery` for `photo-gallery` when there is also a `photo-engine`. Lists of sessions don't show the space,
+  so the name has to say the project itself. Use the same word in every tab of that repository.
 - **Topic:** the result or the subject, not the tool or the step. A ticket id says nothing to a reader, so put it in the
   prompt.
 - **Unique on this PC:** other sessions address a session by its name, and `session-fanout` refuses a tab name that exists.
-- **Keep a good name.** Rename when the name is a number or a theme, lacks its project or is wrong for the work, not because a better word exists.
+- **Keep a good name.** Rename when the name is a number or a theme, lacks its project or is wrong for the work, not because
+  a better word exists.
 - Names show up in screenshots and shared lists. Leave out private names, people and customers.
 
 ## Rename existing ones

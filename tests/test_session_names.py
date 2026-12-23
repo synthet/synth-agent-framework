@@ -218,10 +218,23 @@ def test_only_listed_herdr_commands_can_run():
 
 
 @pytest.mark.parametrize("name, fits", [
-    ("gallery-crop-fix", True), ("photo-crop-fix", True), ("mail-peers-tab", True), ("crop-fix", False), ("wgui-timeout", False),
+    ("gallery-crop-fix", True), ("photo-crop-fix", True), ("mail-peers-tab", True), ("crop-fix", False), ("g-crop-fix", False),
 ])
 def test_a_tab_starts_with_a_word_for_its_project(name, fits):
     assert (names.project_problem(name, {"photo-gallery", "agent-mailbox"}) is None) == fits
+
+
+@pytest.mark.parametrize("name, repository, fits", [
+    ("gallery-fix", "PhotoGallery", True), ("viewer-fix", "3d-viewer", True), ("crop-fix", "c-cleanup", False), ("c-crop-fix", "c-cleanup", True),
+])
+def test_capitals_and_short_words_in_a_repository_name(name, repository, fits):
+    assert (names.project_problem(name, {repository}) is None) == fits
+
+
+def test_apply_accepts_a_usual_short_name(tmp_path, herdr, monkeypatch):
+    monkeypatch.setattr(names, "repository", lambda folder: pytest.fail("apply looked up a repository"))
+    assert names.project_problem("pg-crop-fix", {"photo-gallery"})
+    assert run(tmp_path, {"tabs": [entry("tb1", "1", "pg-crop-fix")]}) == 0
 
 
 def test_a_tab_outside_a_repository_needs_no_project_word():
