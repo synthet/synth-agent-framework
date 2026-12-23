@@ -503,7 +503,7 @@ def test_a_session_or_a_text_that_names_several_tracks_never_merges_them():
 def test_a_pull_request_belongs_to_the_ticket_of_its_branch_then_title_then_refs():
     repo = tracked("app", [ticket(f"x-aaaa{n}", "done") for n in range(1, 5)], [
         pr(1, "af/x-aaaa1-slug", "Finish x-aaaa2", body="Refs x-aaaa3"), pr(2, "topic", "Finish x-aaaa2", body="Refs x-aaaa3"),
-        pr(3, "topic-3", body="See x-aaaa4.\n\nRefs x-aaaa3"), pr(4, "topic-4", body="Follows x-aaaa4")])
+        pr(3, "topic-3", body="See x-aaaa4.\n\nRefs x-aaaa3"), pr(4, "topic-4", body="Follow-up ticket x-aaaa4")])
     owners = {p["number"]: s["key"] for t in build([repo], [])["tracks"] for s in t["steps"] for p in s["prs"]}
     assert owners == {1: ("ticket", "app", "x-aaaa1"), 2: ("ticket", "app", "x-aaaa2"), 3: ("ticket", "app", "x-aaaa3"),
                       4: ("pr", "app", 4)}
@@ -535,6 +535,10 @@ def test_a_ticket_id_used_in_two_trackers_stays_two_tickets():
     ("in_progress", [pr(1, "b", state="open")], None, None, "review"), ("in_progress", [pr(1, "b", state="open", isDraft=True)], None, None, "building"),
     ("blocked", [pr(1, "b", state="open", isDraft=True)], None, None, "blocked"), ("done", [], None, None, "landed"),
     (None, [], {"name": "b"}, None, "building"), (None, [pr(1, "b")], None, None, "landed"),
+    # Open work is never reported as landed because something else of it was merged.
+    ("blocked", [pr(1, "b")], None, 1, "blocked"), ("in_progress", [pr(1, "b")], {"name": "b"}, 1, "building"),
+    ("in_progress", [pr(1, "b")], None, 1, "landed"), ("review", [pr(1, "b")], None, 1, "landed"), ("review", [], {"name": "b"}, None, "review"),
+    (None, [pr(1, "b")], {"name": "b"}, None, "building"), ("done", [pr(1, "b")], {"name": "b"}, 1, "building"),
 ])
 def test_the_state_of_a_step(status, prs, branch, landed, expected):
     row = {**ticket("x-aaaaa", status), "recent": True} if status else None
@@ -732,4 +736,22 @@ def test_the_digest_is_shortened_to_fit_and_a_track_prints_in_full(tmp_path, too
     assert collect.main(["--repo", str(repo), "--no-prs", "--track", "CROP"]) == 0
     assert "Step 250" in capsys.readouterr().out
     assert collect.main(["--repo", str(repo), "--no-prs", "--track", "nothing like it"]) == 0
-    assert "no track matches" in capsys.readouterr().out
+    assert "no track or session matches" in capsys.readouterr().out
+
+
+def test_local_sessions_outside_every_repository_show_in_a_wide_recap(tmp_path, tools, capsys):
+    make_repo(tmp_path / "src" / "widget")
+    (tmp_path / "notes").mkdir()
+    session(tmp_path, "12345678-aaaa", tmp_path / "notes", "Plan the gateway")
+    session(tmp_path, "headless", tmp_path / "notes", "Scripted", entrypoint="sdk-cli")
+    share = make_share(tmp_path, str(tmp_path / "notes"))  # this PC's own session, wrapped up
+    wide = ("--root", str(tmp_path / "src"), "--no-prs", "--share", str(share))
+    data = report(capsys, *wide)
+    found = {s["title"]: s for s in data["unplaced_sessions"]}
+    assert set(found) == {"Plan the gateway", "export"}
+    assert found["Plan the gateway"]["log"]["open"][1] == "Write the notes"
+    assert data["sessions_left_out"]["scripted or untitled outside these repositories"] == 1
+    assert collect.main([*wide, "--track", "gateway"]) == 0
+    out = capsys.readouterr().out
+    assert "Test the crop on a wide photo | Write the notes" in out and "full log:" in out
+    assert report(capsys, "--repo", str(tmp_path / "src" / "widget"), "--no-prs", "--share", str(share))["unplaced_sessions"] == []

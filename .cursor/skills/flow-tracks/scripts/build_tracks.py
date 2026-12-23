@@ -23,7 +23,7 @@ from typing import Callable, Iterable
 CLOSED = ("done", "cancelled")
 IN_FLIGHT = ("claimed", "in_progress", "review", "blocked")
 ID = re.compile(r"(?<![a-z0-9])(?=([a-z][a-z0-9]*-[a-z0-9]{4,6})(?![a-z0-9]))")
-REFS = re.compile(r"\b(?:refs?|closes|fixes|resolves|implements|tickets?)\b[^\n]{0,200}", re.I)
+REFS = re.compile(r"\b(?:refs?|closes|fixes|resolves|implements)\b[^\n]{0,200}", re.I)
 CONVENTIONAL = re.compile(r"(?:feat|fix|docs|chore|refactor|perf|test|tests|ci|build|style|revert)(?:\(([^)]+)\))?!?:\s*", re.I)
 PREFIX = re.compile(r"([\w./ -]{3,40}?)(?: skill)?:\s")
 BOOKKEEPING = re.compile(r"chore\((?:tracker|backlog)\)", re.I)
@@ -103,7 +103,8 @@ def ticket_of(pr: dict, repo: str, tickets: Tickets) -> tuple[str, str] | None:
 
 
 def step_state(ticket: dict | None, prs: list[dict], branch: dict | None, landed_pr: int | None) -> str:
-    """How far one piece of work is. A branch or a pull request is stronger evidence than the ticket's status."""
+    """How far one piece of work is. Work that is still open wins over a merge or a closed ticket: collect.py leaves out the
+    branches that were merged, so a branch given here holds commits or files that are nowhere else."""
     if ticket and ticket.get("type") == "epic":
         ticket = None  # An epic's status is about all of it, not about the one pull request that names it
     opened = [p for p in prs if p["state"] == "open"]
@@ -112,16 +113,16 @@ def step_state(ticket: dict | None, prs: list[dict], branch: dict | None, landed
         return "review"
     if opened:
         return "blocked" if status == "blocked" else "building"
-    if ticket is None:
-        return "landed" if prs else "building"
-    if status == "done" or landed_pr:
+    if status == "blocked":
+        return "blocked"
+    if branch:
+        return "review" if status == "review" and not landed_pr else "building"
+    if ticket is None or status == "done" or landed_pr:
         return "landed"
     if status in ("claimed", "in_progress"):
         return "stalled" if ticket.get("lease_expired") or not ticket.get("recent") else "building"
-    if status in ("review", "blocked"):
-        return status if ticket.get("recent") or status == "blocked" else "stalled"
-    if branch:
-        return "building"
+    if status == "review":
+        return "review" if ticket.get("recent") else "stalled"
     return "landed" if prs else "ready" if status == "ready" else "planned"
 
 

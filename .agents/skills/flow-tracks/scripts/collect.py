@@ -517,8 +517,12 @@ def track_sessions(results: list[dict], keys: dict[str, set[str]], sessions: lis
         owner = f"{harness.split('-')[0]}:{s['id'][:8]}".lower() in owned
         log = (saved.pop(s["id"], None) or {}).get("log")
         if not (where or prs or owner):
-            continue
-        if s["scripted"]:
+            if not everywhere:
+                continue  # another project's session; the recap is about this one
+            if s["scripted"] or not s["title"]:
+                left_out["scripted or untitled outside these repositories"] += 1
+                continue
+        elif s["scripted"]:
             left_out["scripted"] += 1
             continue
         rows.append({"id": s["id"], "title": s["title"] or "untitled session", "untitled": not s["title"], "harness": harness, "at": s["folders"][0]["at"],
@@ -1097,6 +1101,11 @@ def render(data: dict, level: tuple, only: str | None) -> str:
             out.extend(["", f"{title}{f' ({keep} of {len(items)} shown)' if len(items) > keep else ''}:"])
             out.extend(f"- {item}" for item in items[:keep])
 
+    def session(s: dict) -> str:
+        where = ", ".join(s["repositories"]) or f"{s['folder']}, not a repository read here"
+        linked = f"; linked {', '.join(f'{name} #{n}' for name, n in sorted(s['prs'])[:5])}" if s["prs"] and not s["tracks"] else ""
+        return f"{day(s['at'])} {cut(s['title'], 90)} ({s['host'] or 'this PC'}; {where}{linked})"
+
     tracks = [t for t in data["tracks"] if t["kind"] != "single"]
     singles = [t for t in data["tracks"] if t["kind"] == "single"]
     if only:
@@ -1106,7 +1115,13 @@ def render(data: dict, level: tuple, only: str | None) -> str:
              *(s["ticket"]["id"] for s in t["steps"] if s["ticket"])]).lower()]
         for t in hits:
             out += ["", *track_lines(t, level)]
-        return "\n".join(out + ([] if hits else ["", f"no track matches {only!r}"]))
+        others = [s for s in (*data["coordinators"], *data["unplaced_sessions"])
+                  if words in " ".join([s["title"], s["folder"], *s["repositories"], s["id"]]).lower()]
+        if others:
+            out += ["", "## Sessions not on one of these tracks"]
+        for s in others:
+            out += [f"- {session(s)}", *log_lines(s, level[4], width)]
+        return "\n".join(out + ([] if hits or others else ["", f"no track or session matches {only!r}"]))
 
     out += ["", "## Where everything went"]
     for name, a in data["account"].items():
@@ -1149,11 +1164,6 @@ def render(data: dict, level: tuple, only: str | None) -> str:
                 out.append(f"  - {t['steps'][0]['state']} {step_line(t['steps'][0], width, False)}")
                 for s in t["sessions"]:
                     out += ["  " + line for line in log_lines(s, level[4], width)]
-
-    def session(s: dict) -> str:
-        where = ", ".join(s["repositories"]) or f"{s['folder']}, not a repository read here"
-        linked = f"; linked {', '.join(f'{name} #{n}' for name, n in sorted(s['prs'])[:5])}" if s["prs"] and not s["tracks"] else ""
-        return f"{day(s['at'])} {cut(s['title'], 90)} ({s['host'] or 'this PC'}; {where}{linked})"
 
     for title, found, keep in (("Sessions that worked on many tracks", data["coordinators"], 99),
                                ("Sessions with no track", data["unplaced_sessions"], max(10, level[5] * 3))):
