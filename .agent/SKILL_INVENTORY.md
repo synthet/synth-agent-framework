@@ -132,17 +132,10 @@ specializations remain authoritative. Review notes and trigger cases are in
 | external-codex-review | Codex-only external review | L1 | 2026-07-01 |
 | external-gemini-review | Gemini-only external review | L1 | 2026-07-01 |
 | pr-ready-hygiene | Definition-of-done checks and paste-ready PR text | L2 | 2026-07-01 |
-| agent-flow | Core rules for projects tracked by agent-flow (`.agent-flow/`): ready queue, claims, evidence, handoffs | L1 | 2026-11-06 |
-| task-complete | Finish an agent-flow ticket: DoD, push, PR, handoff, submit for review | L2 | 2026-11-28 |
-| task-land | End-of-session handoff for agent-flow tickets | L1 | 2026-11-06 |
-| task-loop | Capped autonomous agent-flow ticket loop under a run contract; explicit invocation only | L2 | 2026-11-06 |
-| task-next | Claim the next ready agent-flow ticket and set up its branch or worktree | L1 | 2026-11-28 |
-| task-plan | Turn a request or spec into agent-flow tickets with dependencies | L1 | 2026-12-17 |
-| task-review | Review an agent-flow ticket against its acceptance criteria | L2 | 2026-12-16 |
-| task-status | Read-only agent-flow board summary | L1 | 2026-11-06 |
-| task-work | Implement a claimed agent-flow ticket test-first and record evidence | L1 | 2026-11-06 |
-| task-triage | Find stale agent-flow tickets; Jev decides flag, cancel or keep; cancels need approval | L2 | 2026-12-16 |
-| task-request-review | Hand your submitted ticket to an independent reviewer subagent for approval; scope a repeated same-criterion rejection with a threat model and rejection grounds | L2 | 2026-12-12 |
+
+The agent-flow skills (agent-flow and task-complete, task-land, task-loop, task-next, task-plan, task-request-review,
+task-review, task-status, task-triage, task-work) belong to synthet-agent-flow, which ships them as the `task` plugin
+from `plugin/skills/`. The framework keeps no copy; the library points at that repository (scf-kkxwt).
 
 ### Stateless conversation loop (`flow` plugin)
 
