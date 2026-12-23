@@ -398,6 +398,53 @@ def test_pull_requests_filter_by_author_and_period(tools):
     assert result["partial"] is False
 
 
+def test_ready_tickets_with_a_merged_pr_are_not_ready():
+    merged = [{"number": 7, "headRefName": "af/x-aaaaa-some-slug"}]
+    result = collect.summarize_tickets([ticket("x-aaaaa", "ready"), ticket("x-bbbbb", "ready")], SINCE, NOW, merged)
+    assert result["ready_count"] == 1
+    assert result["ready_but_merged"] == ["x-aaaaa (PR #7 merged): Title x-aaaaa"]
+
+
+def publish(repo: Path, *tickets: dict) -> None:
+    """The tracker file on the remote's default branch, without a remote to fetch from."""
+    (repo / ".agent-flow").mkdir(exist_ok=True)
+    (repo / ".agent-flow" / "tickets.jsonl").write_text(
+        "".join(json.dumps(t) + "\n" for t in tickets) + "not json\n", encoding="utf-8")
+    git(repo, "add", ".agent-flow/tickets.jsonl")
+    commit(repo, "chore(tracker): publish")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+
+def test_a_newer_published_status_wins_and_both_are_shown(tmp_path, tools, capsys):
+    replies, calls = tools
+    repo = make_repo(tmp_path / "tracked")
+    before = (NOW - timedelta(days=2)).isoformat()
+    child = {"deps": [{"id": "x-other", "kind": "blocks"}, {"id": "x-epic1", "kind": "parent"}],
+             "acceptance": [{"verdict": "Verified"}, {"verdict": "Unknown"}]}
+    publish(repo, ticket("x-aaaaa", "done"), ticket("x-bbbbb", "ready", updated_at=before),
+            ticket("x-ccccc", "review", **child))
+    replies["agent-flow list"] = [ticket("x-aaaaa", "review", updated_at=before), ticket("x-bbbbb", "in_progress")]
+    calls.clear()
+    entry = report(capsys, "--no-prs", "--repo", str(repo))["repositories"][0]["tracker"]
+    assert [t["id"] for t in entry["done"]] == ["x-aaaaa"]
+    rows = {t["id"]: t for t in entry["in_flight"]}
+    assert set(rows) == {"x-bbbbb", "x-ccccc"}  # the local copy of x-bbbbb is newer and stays
+    assert (rows["x-ccccc"]["parent"], rows["x-ccccc"]["criteria"]) == ("x-epic1", "1/2")
+    assert set(entry["differs"]) == {"x-aaaaa: done on the remote, review here",
+                                     "x-ccccc: review on the remote, not in the tracker here"}
+    assert not any(c[1] == "fetch" for c in calls if c[0] == "git")
+
+
+def test_a_repository_without_a_published_tracker(tmp_path, tools, capsys):
+    replies, _ = tools
+    repo = make_repo(tmp_path / "tracked")
+    (repo / ".agent-flow").mkdir()
+    replies["agent-flow list"] = [ticket("x-aaaaa", "review")]
+    data = report(capsys, "--no-prs", "--repo", str(repo))
+    assert data["repositories"][0]["tracker"]["differs"] == []
+    assert data["repositories"][0]["unread"] == []
+
+
 def test_collector_runs_only_reading_commands(tmp_path, tools, capsys):
     replies, calls = tools
     repo = make_repo(tmp_path / "tracked", "https://github.com/acme/tracked.git")
@@ -410,7 +457,7 @@ def test_collector_runs_only_reading_commands(tmp_path, tools, capsys):
     assert "x-aaaaa in_progress" in capsys.readouterr().out
     seen = {tuple(c[:3]) if c[0] != "git" else tuple(c[:2]) for c in calls}
     assert seen <= {("git", "rev-parse"), ("git", "config"), ("git", "log"), ("git", "for-each-ref"), ("git", "worktree"),
-                    ("git", "--no-optional-locks"),
+                    ("git", "--no-optional-locks"), ("git", "show"),
                     ("agent-flow", "workspaces", "list"), ("agent-flow", "list", "--all"),
                     ("gh", "repo", "view"), ("gh", "api", "user"), ("gh", "pr", "list")}
     assert all("--get" in c for c in calls if c[:2] == ["git", "config"])

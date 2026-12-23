@@ -459,6 +459,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `flow-tracks` no longer counts a ready ticket as open work when a pull request with its id is merged, and reads the tracker file
+  on the remote's default branch, as of the last fetch. Where that copy is newer, the digest uses its status and shows both
+  (scf-2fzs2). flow 0.7.5.
 - `session-recommend` says that it can't confirm a question when a status timestamp or session-watch is missing, and leaves
   it to the user, instead of saying that the session moved on or that the question doesn't escalate (scf-9pf3o).
   agent-ops 0.8.23.

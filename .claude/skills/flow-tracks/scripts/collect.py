@@ -392,6 +392,41 @@ def ticket_row(t: dict, now: datetime) -> dict:
     return {k: v for k, v in row.items() if v is not None}
 
 
+def published_tickets(clone: Path) -> dict[str, dict]:
+    """The tracker file on the remote's default branch, as of the last fetch: what other PCs and people closed."""
+    out = None
+    for ref in ("origin/HEAD", "origin/main", "origin/master"):
+        out, _ = run(["git", "show", f"{ref}:.agent-flow/tickets.jsonl"], clone)
+        if out is not None:
+            break
+    found = {}
+    for line in (out or "").splitlines():
+        try:
+            t = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(t, dict) and isinstance(t.get("id"), str) and isinstance(t.get("status"), str):
+            t["parent"] = next((d.get("id") for d in t.get("deps") or []
+                                if isinstance(d, dict) and d.get("kind") == "parent"), None)
+            criteria = [a for a in t.get("acceptance") or [] if isinstance(a, dict)]
+            t["ac_total"], t["ac_verified"] = len(criteria), sum(a.get("verdict") == "Verified" for a in criteria)
+            found[t["id"]] = t
+    return found
+
+
+def with_published(tickets: dict[str, dict], published: dict[str, dict]) -> dict[str, dict]:
+    """Where the published copy is newer and says something else, use it and keep the local status beside it."""
+    merged = dict(tickets)
+    for id_, there in published.items():
+        here = tickets.get(id_)
+        if here is None:
+            merged[id_] = {**there, "local_status": "missing"}
+        elif there["status"] != here["status"] and (at := when(there.get("updated_at"))) \
+                and at > (when(here.get("updated_at")) or at):
+            merged[id_] = {**there, "parent": there["parent"] or here.get("parent"), "local_status": here["status"]}
+    return merged
+
+
 def ticket_age(t: dict) -> tuple[int, str]:
     return t.get("version") or 0, t.get("updated_at") or ""
 
@@ -433,6 +468,7 @@ def summarize_tickets(tickets: list[dict], since: datetime, now: datetime, merge
     open_work = newest([t for t in work if t["status"] in IN_FLIGHT])
     flight = [t for t in open_work if recent(t)]
     landed = newest([t for t in work if t["status"] == "done" and recent(t, "closed_at")], "closed_at")
+    ready = [(t, merged_pr(t, merged)) for t in newest([t for t in work if t["status"] == "ready"])]
     return {
         "epics": sorted(epics, key=lambda e: e["last_activity"], reverse=True),
         "in_flight_count": len(flight),
@@ -443,7 +479,11 @@ def summarize_tickets(tickets: list[dict], since: datetime, now: datetime, merge
         "done_count": len(landed),
         "done": [{"id": t["id"], "title": t["title"][:120], "parent": t.get("parent"), "closed_at": t["closed_at"]}
                  for t in landed[:MAX_ROWS]],
-        "ready_count": sum(t["status"] == "ready" for t in work),
+        "ready_count": sum(n is None for _, n in ready),
+        "ready_but_merged": [f"{t['id']} (PR #{n} merged): {(t.get('title') or '')[:120]}" for t, n in ready if n is not None],
+        "differs": [f"{t['id']}: {t['status']} on the remote, "
+                    + ("not in the tracker here" if t["local_status"] == "missing" else f"{t['local_status']} here")
+                    for t in newest([t for t in tickets if t.get("local_status")])],
         "created_count": sum(recent(t, "created_at") for t in work),
     }
 
@@ -585,6 +625,12 @@ def collect(repo: dict, since: datetime, now: datetime, with_prs: bool, login: s
             if not known or ticket_age(t) > ticket_age(known):
                 tickets[t["id"]] = t
     if tickets is not None:
+        newest_copy: dict[str, dict] = {}
+        for clone in clones:
+            for id_, t in published_tickets(clone).items():
+                if id_ not in newest_copy or (t.get("updated_at") or "") > (newest_copy[id_].get("updated_at") or ""):
+                    newest_copy[id_] = t
+        tickets = with_published(tickets, newest_copy)
         result["tracker"] = summarize_tickets(list(tickets.values()), since, now, all_merged)
     else:
         result["subjects"] = [subject[:120] for _, subject in newest_first[:MAX_ROWS]]
@@ -645,6 +691,8 @@ def digest(data: dict) -> str:
                 for x in t["in_flight"]], t["in_flight_count"])
             if t["stale_in_flight"]:
                 out.append(f"in flight but untouched in this period: {', '.join(t['stale_in_flight'])}")
+            rows("ready, but a PR with this ticket is merged", t["ready_but_merged"][:MAX_ROWS], len(t["ready_but_merged"]))
+            rows("ticket status differs", t["differs"][:MAX_ROWS], len(t["differs"]))
             rows("done", [f"{x['id']}" + (f" epic {x['parent']}" if x.get("parent") else "") + f": {x['title']}"
                           for x in t["done"]], t["done_count"])
         else:

@@ -76,6 +76,10 @@ Then correct for what trackers get wrong:
 
 - **"PR already merged"** on a ticket in `claimed`, `in_progress` or `review`: the work has landed and the
   ticket wasn't closed. Report it as landed and needing closure, never as in progress.
+- **"ready, but a PR with this ticket is merged"**: check that PR before you call the ticket open work. It isn't counted as ready.
+- **"ticket status differs"**: the tracker file on the remote's default branch, as of the last fetch, is newer than this
+  machine's tracker, so another PC or person moved the ticket. The digest already uses the newer status. Mention it only
+  when it matters to a track.
 - **"lease expired"**, or untouched in this period: nobody is known to be working on it. Call it stalled.
 - **"blocked"**: the reason dates from when the ticket was blocked. Before you list it under "Waiting on you", read its
   newest notes (`agent-flow show <id> -C <repository>`). If a later note records the user's decision, leave it out of that list and say
