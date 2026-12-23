@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Collect recent work in a project (for /flow-tracks): epics, tickets, PRs and commits.
+"""Collect recent work in a project (for /flow-tracks) and group it into development tracks.
 
 By default it covers the repository you are in, from any subfolder or worktree. In a folder that isn't a
 repository it covers the repositories directly under it. `--all`, `--root` and `--repo` choose others.
+
+tracks.py builds the tracks from epics, tickets, pull requests, unfinished branches and sessions; shared.py adds the
+sessions other paired PCs recorded in the synced share. With one repository the digest also lists what it holds;
+`--details` does that for several, and `--track <key>` prints one track in full.
 
 Read-only. It runs `git` queries, `gh` reads and `agent-flow list`, and prints a digest (or `--json`) to
 stdout. It never fetches, and it uses no `agent-flow` command that changes a tracker (`ready` expires
@@ -34,12 +38,19 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Iterator, Sequence
+from typing import Callable, Iterator, Sequence
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # the two modules beside this file
+import shared  # noqa: E402
+import tracks  # noqa: E402
 
 UTC = timezone.utc
 IN_FLIGHT = ("claimed", "in_progress", "review", "blocked")
 MAX_ROWS = 15
 PR_LIMIT = 100
+PR_LIMIT_MAX = 600
+STATUS_TIMEOUT = 40
+SNAPSHOT = ".agent-flow/tickets.jsonl"
 
 
 def run(args: list[str], cwd: Path | None = None, timeout: int = 60) -> tuple[str | None, str]:
@@ -181,8 +192,10 @@ def text(value: object, limit: int = 120) -> str:
 def read_session(path: Path) -> dict | None:
     """Title, linked PRs, and for each folder the session worked in, its last date and branch there."""
     with path.open("rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        title = next((name for r in records(data, b'"type":"ai-title"', last=True)
-                      if r.get("type") == "ai-title" and (name := text(r.get("aiTitle")))), "")
+        # The name the user gave wins over the agent's name, and both over the generated title.
+        title = next((name for kind, field in (("custom-title", "customTitle"), ("agent-name", "agentName"), ("ai-title", "aiTitle"))
+                      for r in records(data, f'"type":"{kind}"'.encode(), last=True)
+                      if r.get("type") == kind and (name := text(r.get(field)))), "")
         folders = []
         for raw in {m[0] for m in re.finditer(rb'"cwd":"(?:[^"\\\n]|\\.)*"', data)}:
             for r in records(data, raw, last=True):
@@ -392,6 +405,35 @@ def ticket_row(t: dict, now: datetime) -> dict:
     return {k: v for k, v in row.items() if v is not None}
 
 
+def published(lines: str | None) -> dict[str, dict]:
+    """The tickets in a tracker file, in the shape `agent-flow list` gives them."""
+    found = {}
+    for line in (lines or "").splitlines():
+        try:
+            t = json.loads(line)
+            criteria = t.get("acceptance") or []
+            found[t["id"]] = {
+                **{k: v for k, v in t.items() if k not in ("acceptance", "comments", "body")},
+                "parent": next((d["id"] for d in t.get("deps") or [] if d.get("kind") == "parent"), None),
+                "ac_total": len(criteria), "ac_verified": sum(c.get("verdict") == "Verified" for c in criteria)}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return found
+
+
+def newer_of(local: dict[str, dict], remote: dict[str, dict]) -> dict[str, dict]:
+    """The local tickets, each replaced by its published copy when that one was updated later (on another PC, usually)."""
+    merged = dict(local)
+    for id_, t in remote.items():
+        mine = local.get(id_)
+        if mine is None:
+            merged[id_] = {**t, "local_status": "missing"}
+        elif (when(t.get("updated_at")) or datetime.min.replace(tzinfo=UTC)) > (
+                when(mine.get("updated_at")) or datetime.min.replace(tzinfo=UTC)):
+            merged[id_] = {**mine, **t, **({"local_status": mine["status"]} if mine["status"] != t.get("status") else {})}
+    return merged
+
+
 def ticket_age(t: dict) -> tuple[int, str]:
     return t.get("version") or 0, t.get("updated_at") or ""
 
@@ -418,7 +460,9 @@ def summarize_tickets(tickets: list[dict], since: datetime, now: datetime, merge
     epics = []
     for epic in (t for t in tickets if t.get("type") == "epic"):
         kids = [k for k in children.get(epic["id"], []) if k["status"] != "cancelled"]
-        if epic["status"] == "cancelled" or not (recent(epic) or any(recent(k) for k in kids)):
+        # Editing or importing backlog tickets doesn't make an idle epic active; work on a ticket does.
+        if epic["status"] == "cancelled" or not (recent(epic, "created_at") or any(
+                recent(k) for k in kids if k["status"] in (*IN_FLIGHT, "done"))):
             continue
         counts: dict[str, int] = {}
         for k in kids:
@@ -433,6 +477,8 @@ def summarize_tickets(tickets: list[dict], since: datetime, now: datetime, merge
     open_work = newest([t for t in work if t["status"] in IN_FLIGHT])
     flight = [t for t in open_work if recent(t)]
     landed = newest([t for t in work if t["status"] == "done" and recent(t, "closed_at")], "closed_at")
+    ready = [t for t in work if t["status"] == "ready"]
+    ready_merged = {t["id"]: n for t in ready if (n := merged_pr(t, merged))}
     return {
         "epics": sorted(epics, key=lambda e: e["last_activity"], reverse=True),
         "in_flight_count": len(flight),
@@ -443,7 +489,10 @@ def summarize_tickets(tickets: list[dict], since: datetime, now: datetime, merge
         "done_count": len(landed),
         "done": [{"id": t["id"], "title": t["title"][:120], "parent": t.get("parent"), "closed_at": t["closed_at"]}
                  for t in landed[:MAX_ROWS]],
-        "ready_count": sum(t["status"] == "ready" for t in work),
+        "ready_count": len(ready) - len(ready_merged),
+        "ready_but_merged": [f"{id_} (PR #{n})" for id_, n in ready_merged.items()],
+        "newer_elsewhere": [f"{t['id']} {t['local_status']} here, {t['status']} on the remote" for t in newest(tickets)
+                            if t.get("local_status") and (t["local_status"] != "missing" or recent(t))],
         "created_count": sum(recent(t, "created_at") for t in work),
     }
 
@@ -460,17 +509,28 @@ def checks(rollup: list[dict] | None) -> str:
 def pull_requests(repo: dict, since: datetime, login: str | None) -> tuple[dict | None, str]:
     """Open and recently merged PRs. Filtered here, because gh's search doesn't follow a renamed repository."""
     slug = repo["key"].removeprefix("github.com/")
-    base = ["gh", "pr", "list", "-R", slug, "--limit", str(PR_LIMIT)]
-    fields = "number,title,url,author,createdAt,headRefName"
-    opened, err = run_json([*base, "--state", "open", "--json",
-                            fields + ",baseRefName,isDraft,updatedAt,mergeable,reviewDecision,statusCheckRollup"])
+    fields = "number,title,url,author,createdAt,headRefName,body"
+    asked = (("open", fields + ",baseRefName,isDraft,updatedAt,mergeable,reviewDecision,statusCheckRollup"),
+             ("merged", fields + ",mergedAt"))
+    partial = False
+
+    def listed(state: str, wanted: str) -> tuple[list[dict] | None, str]:
+        nonlocal partial
+        for limit in (PR_LIMIT, PR_LIMIT_MAX):
+            rows, err = run_json(["gh", "pr", "list", "-R", slug, "--limit", str(limit), "--state", state, "--json", wanted])
+            if rows is None:
+                return None, err
+            if len(rows) < limit or (when(rows[-1]["createdAt"]) or since) < since:
+                return rows, ""
+        partial = True
+        return rows, ""
+
+    opened, err = listed(*asked[0])
     if opened is None:
         return None, err
-    merged, err = run_json([*base, "--state", "merged", "--json", fields + ",mergedAt"])
+    merged, err = listed(*asked[1])
     if merged is None:
         return None, err
-    partial = any(len(rows) >= PR_LIMIT and (when(rows[-1]["createdAt"]) or since) >= since
-                  for rows in (opened, merged))
 
     def own(pr: dict) -> bool:
         author = (pr.pop("author", None) or {}).get("login", "")
@@ -483,7 +543,7 @@ def pull_requests(repo: dict, since: datetime, login: str | None) -> tuple[dict 
         pr["checks"] = checks(pr.pop("statusCheckRollup", None))
         pr["stale"] = (when(pr.get("updatedAt")) or since) < since
     merged.sort(key=lambda pr: pr["mergedAt"], reverse=True)
-    return {"open": opened, "merged_count": len(merged), "merged": merged[:MAX_ROWS], "partial": partial,
+    return {"open": opened, "merged_count": len(merged), "merged": merged, "partial": partial,
             "all_merged": all_merged}, ""
 
 
@@ -501,6 +561,115 @@ def checkout(top: Path) -> tuple[dict | None, str]:
         ahead, behind = head["branch.ab"].split()
         state |= {"upstream": head["branch.upstream"], "ahead": int(ahead), "behind": -int(behind)}
     return state, ""
+
+
+def not_cloned(known: set[str], since: datetime) -> tuple[list[dict], list[dict]]:
+    """The user's pull requests in repositories without a checkout here, with the tickets those repositories publish."""
+    fields = "number,title,body,url,state,isDraft,closedAt,updatedAt,repository"
+    rows, err = run_json(["gh", "search", "prs", "--author", "@me", "--updated", f">={since.date().isoformat()}",
+                          "--limit", "1000", "--json", fields])
+    if rows is None:
+        return [], [{"source": "pull requests in repositories without a checkout", "reason": err}]
+    found: dict[str, dict] = {}
+    for pr in rows:
+        slug = pr["repository"]["nameWithOwner"]
+        state, closed = pr["state"].lower(), when(pr.get("closedAt"))
+        if f"github.com/{slug}".lower() in known or not (state == "open" or (state == "merged" and closed and closed >= since)):
+            continue
+        name = slug.rpartition("/")[2]
+        repo = found.setdefault(slug, {"name": name, "slug": slug, "keys": {f"github.com/{slug}".lower()},
+                                       "folders": [name.lower()], "tickets": {}, "prs": [], "branches": [], "direct": []})
+        repo["prs"].append({k: pr.get(k) for k in ("number", "title", "body", "url", "isDraft", "updatedAt")}
+                           | ({"mergedAt": pr["closedAt"]} if state == "merged" else {"checks": "unknown", "stale": False}))
+    with ThreadPoolExecutor(8) as pool:
+        files = pool.map(lambda slug: run(["gh", "api", f"repos/{slug}/contents/{SNAPSHOT}",
+                                           "-H", "Accept: application/vnd.github.raw"])[0], found)
+        for repo, lines in zip(found.values(), files):
+            repo["tickets"] = published(lines)
+    return list(found.values()), []
+
+
+def default_ref(clone: Path) -> str:
+    """The branch that finished work ends up on, as this clone last saw it; "" in a repository without one."""
+    head, _ = run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], clone)
+    refs, _ = run(["git", "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin"], clone)
+    known = set((refs or "").split())
+    return next((r for r in ((head or "").strip(), "origin/main", "origin/master", "main", "master") if r in known), "")
+
+
+def uncommitted(tree: Path, since: datetime) -> tuple[int, str, str]:
+    """How many files of a working tree have uncommitted changes, when the newest one changed ("" if not in the period),
+    and why it couldn't be read. The tracker file and exported chats aren't development work."""
+    # In an old worktree git compares every file again, which can take many seconds.
+    out, err = run(["git", "--no-optional-locks", "status", "--porcelain=v1", "-z"], tree, STATUS_TIMEOUT)
+    if out is None:
+        return 0, "", err
+    entries, names = iter(out.split("\0")), []
+    for entry in entries:
+        if len(entry) > 3:
+            names.append(entry[3:])
+            if entry[0] in "RC":
+                next(entries, None)  # the old name of a renamed file
+    names = [n for n in names if n != SNAPSHOT and not EXPORT_NAME.fullmatch(n) and not n.endswith(".stackdump")]
+    newest = 0.0
+    for name in names[:300]:
+        try:
+            newest = max(newest, (tree / name).stat().st_mtime)
+        except OSError:  # deleted, so there is no date
+            continue
+    return len(names), datetime.fromtimestamp(newest, UTC).isoformat() if newest >= since.timestamp() else "", ""
+
+
+def unfinished(clone: Path, base: str, since: datetime, authors: list[str], merged: Sequence[dict],
+               missed: Callable[[str, str, Path], None]) -> list[dict]:
+    """Branches with commits that aren't on the default branch, and working trees with uncommitted changes. A branch
+    whose pull request was merged is finished, also after a squash, unless it got commits later."""
+    merged_at = {pr["headRefName"]: (pr["number"], when(pr.get("mergedAt"))) for pr in reversed(merged)}
+    rows: dict[str, dict] = {}
+    refs, _ = run(["git", "for-each-ref", f"--no-merged={base}", "--sort=-committerdate",
+                   "--format=%(refname)%09%(committerdate:iso-strict)%09%(authoremail)", "refs/heads", "refs/remotes/origin"],
+                  clone) if base else ("", "")
+    for ref, at, email in (line.split("\t") for line in (refs or "").splitlines()):
+        remote = ref.startswith("refs/remotes/origin/")
+        name = ref.removeprefix("refs/remotes/origin/" if remote else "refs/heads/")
+        moment = when(at)
+        if name == "HEAD" or name in rows or not moment or moment < since:
+            continue
+        if remote and authors and not any(a.strip("<>").lower() in email.lower() for a in authors):
+            continue
+        number, closed = merged_at.get(name, (None, None))
+        if closed and moment <= closed:
+            continue
+        ahead, _ = run(["git", "rev-list", "--count", f"{base}..{ref}"], clone)
+        pushed, _ = run(["git", "rev-list", "--count", ref, "--not", "--remotes"], clone)
+        rows[name] = {"name": name, "last": moment.astimezone(UTC).isoformat(), "ahead": int(ahead or 0),
+                      "unpushed": 0 if remote else int(pushed or 0), "uncommitted": 0, "remote": remote}
+        if closed:
+            rows[name]["note"] = f"committed after PR #{number} was merged"
+    trees, _ = run(["git", "worktree", "list", "--porcelain"], clone)
+    listed = [dict(line.partition(" ")[::2] for line in block.splitlines()) for block in (trees or "").split("\n\n")]
+    listed = [facts for facts in listed if "worktree" in facts and Path(facts["worktree"]).is_dir()]
+    with ThreadPoolExecutor(4) as pool:
+        states = list(pool.map(lambda facts: uncommitted(Path(facts["worktree"]), since), listed))
+    for facts, (count, at, err) in zip(listed, states):
+        if err:
+            missed(f"uncommitted files of {facts['worktree']}", err, clone)
+        name = facts.get("branch", "").removeprefix("refs/heads/") or "detached HEAD"
+        if at:
+            row = rows.setdefault(name, {"name": name, "last": at, "ahead": 0, "unpushed": 0, "remote": False})
+            row |= {"uncommitted": count, "folder": facts["worktree"], "last": max(row["last"], at)}
+    return list(rows.values())
+
+
+def direct_commits(clone: Path, base: str, since: datetime, authors: list[str], merged: Sequence[dict]) -> dict[str, str]:
+    """Commits made on the default branch itself: neither merged nor squashed from a pull request."""
+    if not base:
+        return {}
+    log, _ = run(["git", "log", base, "--first-parent", "--no-merges", "--fixed-strings", "--regexp-ignore-case",
+                  f"--since={since.isoformat()}", "--format=%H%x09%s", *(f"--author={a}" for a in authors)], clone)
+    titles = {pr["title"] for pr in merged}
+    rows = (line.split("\t", 1) for line in (log or "").splitlines())
+    return {sha: subject for sha, subject in rows if not re.search(r"\(#\d+\)", subject) and subject not in titles}
 
 
 def own_authors(path: Path, login: str | None) -> list[str]:
@@ -558,6 +727,9 @@ def collect(repo: dict, since: datetime, now: datetime, with_prs: bool, login: s
                           sorted(branches.items(), key=lambda b: when(b[1]) or since, reverse=True)][:MAX_ROWS]
     if sessions is not None:
         rows, left_out = repo_sessions(repo, folders, sessions)
+        result["_sessions"] = {r["id"] for r in rows} | {
+            s["id"] for s in sessions if not s["scripted"] and any(
+                inside(p, folder) for f in s["folders"] for folder in folders for p in (f["path"], without_worktree(f["path"])))}
         result |= {"session_count": len(rows), "sessions": rows[:MAX_ROWS], "sessions_left_out": left_out,
                    "exports": exported_chats(list(dict.fromkeys(clones + repo["named"])), since)}
 
@@ -571,7 +743,7 @@ def collect(repo: dict, since: datetime, now: datetime, with_prs: bool, login: s
             prs = result["prs"] = found
             all_merged = prs.pop("all_merged")
             if prs.pop("partial"):
-                missed("older pull requests", f"only the newest {PR_LIMIT} were checked")
+                missed("older pull requests", f"only the newest {PR_LIMIT_MAX} were checked")
 
     tickets: dict[str, dict] | None = None
     for clone in (c for c in clones if (c / ".agent-flow").is_dir()):
@@ -584,6 +756,31 @@ def collect(repo: dict, since: datetime, now: datetime, with_prs: bool, login: s
             known = tickets.get(t["id"])
             if not known or ticket_age(t) > ticket_age(known):
                 tickets[t["id"]] = t
+    unmerged: dict[str, dict] = {}
+    direct: dict[str, str] = {}
+    for clone in clones:
+        base = default_ref(clone)
+        authors = [] if everyone else own_authors(clone, login)
+        for row in unfinished(clone, base, since, authors, all_merged, missed):
+            known = unmerged.get(row["name"])
+            if not known or (known["remote"], row["last"]) > (row["remote"], known["last"]):
+                unmerged[row["name"]] = row  # a local branch says more than its remote copy
+        direct |= direct_commits(clone, base, since, authors, all_merged)
+        if tickets is not None and base.startswith("origin/"):
+            tickets = newer_of(tickets, published(run(["git", "show", f"{base}:{SNAPSHOT}"], clone)[0]))
+    result["unfinished"] = sorted(unmerged.values(), key=lambda b: b["last"], reverse=True)
+    numbered = {i: n for i, t in (tickets or {}).items() if t["status"] in (*IN_FLIGHT, "ready") and (n := merged_pr(t, all_merged))}
+    result["_raw"] = {
+        "name": result["name"], "keys": repo["keys"], "folders": [c.name.lower() for c in clones],
+        "tickets": {i: {**t, **({"merged_pr": numbered[i]} if i in numbered else {})} for i, t in (tickets or {}).items()},
+        "prs": [dict(pr) for pr in prs.get("open", []) + prs.get("merged", [])], "branches": result["unfinished"],
+        "direct": list(direct.values()),
+    }
+    for pr in prs.get("open", []) + prs.get("merged", []):
+        pr.pop("body", None)
+    if prs:
+        prs["merged"] = prs["merged"][:MAX_ROWS]
+
     if tickets is not None:
         result["tracker"] = summarize_tickets(list(tickets.values()), since, now, all_merged)
     else:
@@ -593,7 +790,7 @@ def collect(repo: dict, since: datetime, now: datetime, with_prs: bool, login: s
     result["unread"] = unread
     result["active"] = bool(
         repo["named"] or commits or result.get("sessions") or result.get("exports") or tracker.get("epics") or tracker.get("in_flight") or tracker.get("done")
-        or prs.get("merged") or any(not pr["stale"] for pr in prs.get("open", [])))
+        or prs.get("merged") or result["unfinished"] or any(not pr["stale"] for pr in prs.get("open", [])))
     return result
 
 
@@ -607,8 +804,10 @@ def leftovers(r: dict) -> str:
     return f" ({'; '.join(parts)})" if parts else ""
 
 
-def digest(data: dict) -> str:
+def digest(data: dict, details: bool) -> str:
     out = [f"Recent work {data['since']} to {data['until']}; commits and PRs by {data['counted']}"]
+    out += tracks.render(data, data["elsewhere"])
+    out += ["", "# Repositories"]
 
     def rows(title: str, items: list[str], total: int | None = None) -> None:
         if items:
@@ -623,6 +822,14 @@ def digest(data: dict) -> str:
             facts += [f"{t['done_count']} tickets done", f"{t['created_count']} created", f"{t['ready_count']} ready"]
         if p:
             facts += [f"{p['merged_count']} PRs merged"]
+        if not details:
+            out.append(f"- {r['name']}: {', '.join(facts)}")
+            if t and t["ready_but_merged"]:
+                out.append(f"  - ready but already merged: {tracks.some(t['ready_but_merged'], 6)}")
+            if t and t["newer_elsewhere"]:
+                out.append(f"  - {len(t['newer_elsewhere'])} newer in the published tracker: {tracks.some(t['newer_elsewhere'], 2)}")
+            out += [f"  - unread {u['source']}: {u['reason']}" for u in r["unread"]]
+            continue
         out += ["", f"## {r['name']} - {', '.join(facts)}", r["path"]]
         if r.get("clones"):
             out.append(f"clones read: {', '.join(r['clones'])}")
@@ -645,6 +852,8 @@ def digest(data: dict) -> str:
                 for x in t["in_flight"]], t["in_flight_count"])
             if t["stale_in_flight"]:
                 out.append(f"in flight but untouched in this period: {', '.join(t['stale_in_flight'])}")
+            rows("ready but already merged", t["ready_but_merged"])
+            rows("newer in the published tracker", t["newer_elsewhere"][:MAX_ROWS], len(t["newer_elsewhere"]))
             rows("done", [f"{x['id']}" + (f" epic {x['parent']}" if x.get("parent") else "") + f": {x['title']}"
                           for x in t["done"]], t["done_count"])
         else:
@@ -666,10 +875,28 @@ def digest(data: dict) -> str:
             out.append("sessions left out: " + ", ".join(f"{n} {kind}" for kind, n in r["sessions_left_out"].items() if n))
         rows("exported chats", [f"{x['file']} ({x['harness']})" for x in r.get("exports", [])])
         rows("unread", [f"{u['source']}: {u['reason']}" for u in r["unread"]])
+    out += [f"- {r['name']} (no checkout here): {r['merged']} PRs merged, {r['open']} open" for r in data["not_cloned"]]
     if data["quiet"]:
         out += ["", "quiet: " + ", ".join(data["quiet"])]
     rows("unread", [f"{u['source']}: {u['reason']}" for u in data["unread"]])
     return "\n".join(out)
+
+
+def all_sessions(local: list[dict], recorded: list[dict], results: list[dict], raw: list[dict], wide: bool) -> list[dict]:
+    """This PC's sessions and the ones recorded in the share, once each, with the repository they belong to."""
+    home = {id_: r["name"] for r in reversed(results) for id_ in r.pop("_sessions", ())}
+    by_folder = {name: r["name"] for r in reversed(raw) for name in (r["name"].lower(), *r["folders"])}
+    found = {}
+    for s in (s for s in local if not s["scripted"]):
+        found[s["id"]] = {"id": s["id"], "title": s["title"], "at": s["folders"][0]["at"], "prs": sorted(s["prs"]),
+                          "branches": [f["branch"] for f in s["folders"] if f["branch"]], "repo": home.get(s["id"])}
+    for s in recorded:
+        if mine := found.get(s["id"]):
+            found[s["id"]] = {**mine, "title": mine["title"] or s["title"], **({"log": s["log"]} if "log" in s else {})}
+        else:
+            folder = shared.project(s["cwd"])
+            found[s["id"]] = {**s, "repo": by_folder.get(folder), "outside": folder if wide else None}
+    return list(found.values())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -682,6 +909,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-prs", action="store_true", help="skip GitHub pull requests")
     ap.add_argument("--no-sessions", action="store_true", help="skip agent sessions and exported chats")
     ap.add_argument("--everyone", action="store_true", help="count everyone's commits and PRs, not only the user's")
+    ap.add_argument("--details", action="store_true", help="also list what each repository holds (the default for one)")
+    ap.add_argument("--track", help="print one track in full: its key from the digest, or words from its title")
     ap.add_argument("--json", action="store_true", help="print the full data instead of the digest")
     args = ap.parse_args(argv)
 
@@ -713,14 +942,33 @@ def main(argv: list[str] | None = None) -> int:
     with ThreadPoolExecutor(6) as pool:
         results = list(pool.map(lambda r: collect(r, since, now, with_prs, login, args.everyone, sessions), found))
     results.sort(key=lambda r: r["commits"], reverse=True)
+    recorded, chats, missing = shared.read(since) if not args.no_sessions else ([], {}, [])
+    unread += missing
+    raw = [r.pop("_raw") for r in results]
+    wide = bool(args.all or roots)  # one project's recap says nothing about the others
+    others, missing = not_cloned({k for r in raw for k in r["keys"]}, since) if wide and login else ([], [])
+    unread += missing
+    grouped = tracks.Builder(raw + others, all_sessions(sessions or [], recorded, results, raw + others, wide), since, now).build()
+    folders = {name for r in raw + others for name in (*r["folders"], r["name"].lower())}
     data = {
         "since": since.isoformat(timespec="minutes"), "until": now.isoformat(timespec="minutes"),
         "counted": "everyone" if args.everyone else "you",
         "repositories": [r for r in results if r["active"]],
         "quiet": sorted(r["name"] + leftovers(r) for r in results if not r["active"]),
-        "unread": unread,
+        "not_cloned": [{"name": r["name"], "repository": r["slug"], "merged": sum(bool(pr.get("mergedAt")) for pr in r["prs"]),
+                        "open": sum(not pr.get("mergedAt") for pr in r["prs"])} for r in others],
+        "unread": unread, **grouped,
+        "elsewhere": [{"project": name, "chats": names} for name, names in chats.items() if wide and name not in folders],
     }
-    print(json.dumps(data, indent=1, ensure_ascii=False) if args.json else digest(data))
+    if args.track:
+        wanted = args.track.lower()
+        found = [t for t in data["tracks"] + data["smaller_work"] if t["key"].lower() == wanted] or \
+            [t for t in data["tracks"] if wanted in t["title"].lower()]
+        print(json.dumps(found, indent=1, ensure_ascii=False) if args.json else
+              "\n\n".join("\n".join(tracks.track_lines(t, full=True)) for t in found) or f"no track matches {args.track!r}")
+        return 0 if found else 1
+    print(json.dumps(data, indent=1, ensure_ascii=False) if args.json else
+          digest(data, args.details or len(data["repositories"]) == 1))
     return 0
 
 

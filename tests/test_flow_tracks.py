@@ -63,6 +63,8 @@ def tools(monkeypatch, tmp_path):
     (tmp_path / "claude" / "projects").mkdir(parents=True)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))  # never the real sessions
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    (tmp_path / "share").mkdir()
+    monkeypatch.setenv("CROSS_PC_SHARE", str(tmp_path / "share"))  # never the real share
     return replies, calls
 
 
@@ -410,9 +412,324 @@ def test_collector_runs_only_reading_commands(tmp_path, tools, capsys):
     assert "x-aaaaa in_progress" in capsys.readouterr().out
     seen = {tuple(c[:3]) if c[0] != "git" else tuple(c[:2]) for c in calls}
     assert seen <= {("git", "rev-parse"), ("git", "config"), ("git", "log"), ("git", "for-each-ref"), ("git", "worktree"),
-                    ("git", "--no-optional-locks"),
+                    ("git", "--no-optional-locks"), ("git", "symbolic-ref"), ("git", "rev-list"), ("git", "show"),
                     ("agent-flow", "workspaces", "list"), ("agent-flow", "list", "--all"),
-                    ("gh", "repo", "view"), ("gh", "api", "user"), ("gh", "pr", "list")}
+                    ("gh", "repo", "view"), ("gh", "api", "user"), ("gh", "pr", "list"), ("gh", "search", "prs")}
     assert all("--get" in c for c in calls if c[:2] == ["git", "config"])
+    assert all(c[2] == "--short" and len(c) == 4 for c in calls if c[:2] == ["git", "symbolic-ref"])
     assert all(c[2] == "list" for c in calls if c[:2] == ["git", "worktree"])
     assert all(c[2] == "status" for c in calls if c[1] == "--no-optional-locks")
+
+
+# ------------------------------------------------------------------ development tracks
+
+def pull(number: int, title: str, branch: str, **extra) -> dict:
+    return {"number": number, "title": title, "url": "u", "author": {"login": "me"}, "createdAt": RECENT, "body": "",
+            "headRefName": branch, "mergedAt": RECENT, **extra}
+
+
+def raw(name: str, tickets: list[dict] = (), prs: list[dict] = (), branches: list[dict] = (), direct: list[str] = ()) -> dict:
+    return {"name": name, "keys": {f"github.com/acme/{name}"}, "folders": [name], "tickets": {t["id"]: t for t in tickets},
+            "prs": list(prs), "branches": list(branches), "direct": list(direct)}
+
+
+def worked(id_: str, title: str, **extra) -> dict:
+    return {"id": id_, "title": title, "at": RECENT, "repo": "app", **extra}
+
+
+def branch(name: str, **extra) -> dict:
+    return {"name": name, "last": RECENT, "ahead": 1, "unpushed": 0, "uncommitted": 0, "remote": False, **extra}
+
+
+def grouped(repos: list[dict], sessions: list[dict] = ()) -> dict:
+    data = collect.tracks.Builder(repos, list(sessions), SINCE, NOW).build()
+    for kind, c in data["coverage"].items():
+        assert c["total"] == c["in_tracks"] + c["smaller_work"] + c["unplaced"], kind
+    return data
+
+
+def test_an_epic_collects_work_from_every_repository():
+    epic = ticket("x-epic1", "in_progress", type="epic", title="One login")
+    plan = [epic, ticket("x-aaaaa", "done", parent="x-epic1"), ticket("x-bbbbb", "ready", parent="x-epic1", priority="p1"),
+            ticket("x-ccccc", "backlog", parent="x-epic1"), ticket("x-loose", "done")]
+    data = grouped([
+        raw("plan", plan),
+        raw("app", prs=[pull(1, "feat: form", "af/x-aaaaa-form"), pull(2, "feat: more", "topic", body="Refs x-aaaaa"),
+                        pull(3, "feat: sso (x-aaaaa)", "sso"), pull(4, "af-tools: about x-aaaaaa", "af/x-aaaaaa-other")])])
+    track = next(t for t in data["tracks"] if t["key"] == "x-epic1")
+    assert (track["title"], track["stage"], track["repositories"]) == ("One login", "landed, more to do", ["plan", "app"])
+    assert [pr["number"] for pr in track["landed_prs"]] == [1, 2, 3]
+    assert track["tickets_by_stage"] == {"planned": 2, "done": 1}
+    assert track["next"] == ["start x-bbbbb (p1): Title x-bbbbb"]
+    assert data["coverage"]["pull requests"] == {"total": 4, "in_tracks": 3, "smaller_work": 1, "unplaced": 0}
+
+
+def test_a_session_joins_no_tracks():
+    plan = [ticket("x-epic1", "in_progress", type="epic", title="First"), ticket("x-epic2", "in_progress", type="epic", title="Second"),
+            ticket("x-aaaaa", "done", parent="x-epic1", owner="claude:12345678"),
+            ticket("x-bbbbb", "done", parent="x-epic2", owner="claude:12345678")]
+    data = grouped([raw("app", plan)], [worked("12345678-aaaa", "Both"), worked("99999999-aaaa", "Only talk")])
+    assert {t["title"]: [s["title"] for s in t["sessions"]] for t in data["tracks"]} == {"First": ["Both"], "Second": ["Both"]}
+    assert [s["title"] for s in data["unplaced"]["sessions"]] == ["Only talk"]
+    assert data["coverage"]["sessions"] == {"total": 2, "in_tracks": 1, "smaller_work": 0, "unplaced": 1}
+
+
+def test_loose_work_is_grouped_by_subject_then_by_session():
+    data = grouped([raw("app", [
+        ticket("x-aaaaa", "done", title="importer: read zip files"), ticket("x-bbbbb", "done", title="importer: skip links"),
+        ticket("x-ccccc", "done", title="Clean one thing", owner="claude:12345678"),
+        ticket("x-ddddd", "done", title="Clean another", owner="claude:12345678"),
+        ticket("x-eeeee", "done", title="Something else")],
+        [pull(5, "chore(tracker): publish x-aaaaa", "tracker")])], [worked("12345678-aaaa", "spring-cleaning")])
+    assert {t["title"]: len(t["landed_tickets"]) for t in data["tracks"]} == {"importer": 2, "spring-cleaning": 2}
+    assert {t["title"] for t in data["smaller_work"]} == {"smaller work", "ticket file upkeep"}
+
+
+def test_stages_and_next_steps():
+    later = (NOW + timedelta(hours=1)).isoformat()
+
+    def one(*tickets: dict, **parts) -> dict:
+        epic = ticket("x-epic1", "in_progress", type="epic")
+        return grouped([raw("app", [epic, *({**t, "parent": "x-epic1"} for t in tickets)], **parts)])["tracks"][0]
+
+    ready_pr = {**pull(7, "feat: x-aaaaa", "b", checks="passing", mergeable="MERGEABLE", stale=False)}
+    del ready_pr["mergedAt"]
+    assert one(ticket("x-aaaaa", "in_progress", lease_until=later, owner="codex:1"))["stage"] == "building"
+    assert one(ticket("x-aaaaa", "in_progress", lease_until=OLD))["stage"] == "stalled"
+    waiting = one(ticket("x-aaaaa", "blocked", unblock_condition="the owner decides"))
+    assert (waiting["stage"], waiting["next"]) == ("blocked", ["x-aaaaa: blocked until the owner decides"])
+    review = one(ticket("x-aaaaa", "in_progress", lease_until=OLD), prs=[ready_pr])
+    assert review["stage"] == "in review"
+    assert review["next"][0] == "app#7: ready to merge (checks pass, no conflicts)"
+    merged = one(ticket("x-aaaaa", "review"), prs=[pull(8, "feat: x", "af/x-aaaaa-x")])
+    assert merged["stage"] == "landed, more to do"
+    assert merged["next"] == ["close if complete, its PR is merged: x-aaaaa (#8)"]
+    done = one(ticket("x-aaaaa", "done"), branches=[branch("af/x-aaaaa-x", last=OLD)])
+    assert (done["stage"], done["branches"][0]["note"]) == ("finished", "leftover, its ticket is done")
+    assert done["next"] == ["close the epic x-epic1: every ticket is done"]
+
+
+def test_a_name_the_user_gave_wins_over_the_generated_title(tmp_path, tools, capsys):
+    repo = make_repo(tmp_path / "widget")
+    session(tmp_path, "named", repo, "Generated")
+    append(tmp_path, "named", '{"type":"agent-name","agentName":"by-agent"}', '{"type":"custom-title","customTitle":"by-user"}')
+    append(tmp_path, "named", '{"type":"ai-title","aiTitle":"Generated again"}')
+    assert [s["title"] for s in report(capsys, "--repo", str(repo), "--no-prs")["repositories"][0]["sessions"]] == ["by-user"]
+
+
+def test_unfinished_code_is_found_in_branches_and_worktrees(tmp_path, tools, capsys):
+    replies, _ = tools
+    seed = make_repo(tmp_path / "seed")
+    repo = tmp_path / "widget"
+    git(tmp_path, "clone", "-q", str(seed), str(repo))
+    git(repo, "config", "user.email", "me@example.com")
+    git(repo, "config", "user.name", "Me")
+    (repo / ".agent-flow").mkdir()
+    replies["agent-flow list"] = [ticket("x-aaaaa", "ready", type="feature")]
+    for name in ("pushed", "squashed", "local"):
+        git(repo, "switch", "-q", "-c", name, "main")
+        commit(repo, f"feat: {name}")
+        if name != "local":
+            git(repo, "push", "-q", "-u", "origin", name)
+    git(repo, "switch", "-q", "main")
+    git(repo, "branch", "-D", "pushed")
+    tree = tmp_path / "tree"
+    git(repo, "worktree", "add", "-q", "-b", "draft", str(tree))
+    (tree / "new.py").write_text("x", encoding="utf-8")
+    (repo / ".agent-flow" / "tickets.jsonl").write_text("{}", encoding="utf-8")
+    base = collect.default_ref(repo)
+    assert base == "origin/main"
+    after = (NOW + timedelta(hours=1)).isoformat()
+    merged = [{"number": 3, "headRefName": "squashed", "mergedAt": after}]
+    problems: list = []
+    rows = {b["name"]: b for b in collect.unfinished(repo, base, SINCE, ["<me@example.com>"], merged, lambda *a: problems.append(a))}
+    assert problems == []
+    assert {n: (b["ahead"], b["unpushed"], b["uncommitted"], b["remote"]) for n, b in rows.items() if n != "main"} == {
+        "local": (1, 1, 0, False), "pushed": (1, 0, 0, True), "draft": (0, 0, 1, False)}
+    late = [{"number": 3, "headRefName": "squashed", "mergedAt": OLD}]
+    again = {b["name"]: b for b in collect.unfinished(repo, base, SINCE, [], late, lambda *a: None)}
+    assert again["squashed"]["note"] == "committed after PR #3 was merged"
+    # Also in a repository with a tracker.
+    data = report(capsys, "--repo", str(repo), "--no-prs")
+    assert {"local", "draft"} <= {b["name"] for b in data["unplaced"]["branches"]}
+    assert collect.main(["--repo", str(repo), "--no-prs"]) == 0
+    assert "widget local (1 commits not merged, 1 not pushed" in capsys.readouterr().out.replace("seed local", "widget local")
+
+
+def test_an_unreadable_worktree_is_reported(tmp_path, tools, monkeypatch):
+    repo = make_repo(tmp_path / "widget")
+    fake = collect.run
+    monkeypatch.setattr(collect, "run", lambda a, cwd=None, timeout=60: (
+        (None, "git timed out") if "status" in a else fake(a, cwd, timeout)))
+    problems: list = []
+    collect.unfinished(repo, "main", SINCE, [], [], lambda *a: problems.append(a))
+    assert [(source.startswith("uncommitted files of"), reason) for source, reason, _ in problems] == [(True, "git timed out")]
+
+
+LOG = """# Work log
+
+## Goal
+
+Private goal
+
+## Done
+
+- Built the parser
+
+## Open
+
+1. Finish x-aaaaa,
+   then test it
+   - a detail
+2. Write the docs
+
+## Waiting on the user
+
+- {question}
+"""
+
+
+def share(tmp_path: Path) -> Path:
+    """Two wrap-ups of one session on another PC, one recorded id, and private files that must never be read."""
+    store = tmp_path / "share" / "private" / "session-logs"
+    (store / "session-ids").mkdir(parents=True)
+    for days, question in ((2, "Old question?"), (1, "Which color?")):
+        folder = store / "wrapups" / f"{(datetime.now() - timedelta(days=days)):%Y-%m-%d-%H%M}-otherpc"
+        folder.mkdir(parents=True)
+        rows = [{"name": "parser-work", "session_id": "abcdef12-1", "cwd": "E:\\code\\widget.worktrees\\p",
+                 "log": "E:\\code\\widget\\logs\\parser.md"},
+                {"name": "far-away", "session_id": "abcdef12-2", "cwd": "/home/me/elsewhere", "log": "../../outside.md"}]
+        (folder / "wrapup.json").write_text(json.dumps({"sessions": rows}), encoding="utf-8")
+        (folder / "parser.md").write_text(LOG.format(question=question), encoding="utf-8")
+    ids = [{"at": f"{datetime.now():%Y-%m-%dT%H:%M:%S}+0000", "agent": "codex", "name": "id-only", "session_id": "abcdef12-3",
+            "cwd": "E:\\code\\widget"}, {"session_id": 5}, ["odd"]]
+    (store / "session-ids" / "otherpc.jsonl").write_text("\n".join(map(json.dumps, ids)) + "\n{cut", encoding="utf-8")
+    (store / "outside.md").write_text(LOG.format(question="SECRET"), encoding="utf-8")
+    (tmp_path / "share" / "private" / "keys.txt").write_text("SECRET", encoding="utf-8")
+    (store / "gadget").mkdir()
+    (store / "gadget" / f"{datetime.now():%Y-%m-%d}-101500-try-the-gadget.txt").write_text("SECRET", encoding="utf-8")
+    return store
+
+
+def test_sessions_of_other_pcs_come_from_the_share(tmp_path, tools, capsys):
+    share(tmp_path)
+    repo = make_repo(tmp_path / "src" / "widget")
+    data = report(capsys, "--repo", str(repo), "--no-prs")
+    track = next(t for t in data["tracks"] if t["title"] == "parser-work")
+    assert (track["stage"], track["repositories"]) == ("open in a session", ["widget"])
+    log = track["sessions"][0]["log"]
+    assert track["sessions"][0]["host"] == "otherpc"
+    assert log["open"] == ["Finish x-aaaaa, then test it - a detail", "Write the docs"]
+    assert log["waiting"] == ["Which color?"]
+    assert [s["title"] for s in data["unplaced"]["sessions"]] == ["id-only"]
+    assert data["elsewhere"] == [] and data["unread"] == []
+    wide = report(capsys, "--root", str(tmp_path / "src"), "--no-prs")
+    assert {(s["title"], s["repo"]) for s in wide["unplaced"]["sessions"]} == {("id-only", "widget"), ("far-away", "elsewhere")}
+    assert [e["project"] for e in wide["elsewhere"]] == ["gadget"]
+    assert "SECRET" not in json.dumps(wide)
+    assert not report(capsys, "--repo", str(repo), "--no-prs", "--no-sessions")["tracks"]
+
+
+def test_open_items_say_what_the_tracker_says_now(tmp_path):
+    session_ = worked("abcdef12-1", "parser-work", log={"at": RECENT, "goal": [], "done": [], "waiting": [], "open": ["Finish x-aaaaa"]})
+    data = grouped([raw("app", [ticket("x-aaaaa", "done")])], [session_])
+    logs = [s["log"]["open"] for t in data["tracks"] + data["smaller_work"] for s in t["sessions"]]
+    assert logs == [["Finish x-aaaaa [now x-aaaaa done]"]]
+
+
+def test_a_branch_belongs_to_the_session_whose_log_names_its_ticket():
+    log = {"at": RECENT, "goal": ["Test it on main"], "done": [], "waiting": [], "open": ["Score y-ab1cd"]}
+    repos = [raw("app", branches=[branch("af/y-ab1cd-test"), branch("main"), branch("af/y-zz9zz-other")])]
+    data = grouped(repos, [worked("abcdef12-1", "scoring", log=log)])
+    assert [b["name"] for b in data["tracks"][0]["branches"]] == ["af/y-ab1cd-test"]
+    assert [b["name"] for b in data["unplaced"]["branches"]] == ["main", "af/y-zz9zz-other"]
+
+
+def test_no_share_is_no_gap_but_an_unreachable_one_is(tmp_path, tools, monkeypatch):
+    assert collect.shared.read(SINCE) == ([], {}, [])
+    monkeypatch.setenv("CROSS_PC_SHARE", str(tmp_path / "unplugged"))
+    assert collect.shared.read(SINCE)[2] == [
+        {"source": "session records of other PCs", "reason": "the synced share is not reachable"}]
+
+
+def test_merged_tickets_are_not_ready_and_idle_epics_not_active():
+    merged = [{"number": 7, "headRefName": "af/x-aaaaa-some-slug"}]
+    epic = {"type": "epic", "updated_at": RECENT}
+    result = collect.summarize_tickets([
+        ticket("x-aaaaa", "ready"), ticket("x-bbbbb", "ready", parent="x-idle1"), ticket("x-idle1", "in_progress", **epic),
+        ticket("x-busy1", "in_progress", **epic), ticket("x-ccccc", "in_progress", parent="x-busy1")], SINCE, NOW, merged)
+    assert (result["ready_count"], result["ready_but_merged"]) == (1, ["x-aaaaa (PR #7)"])
+    assert [e["id"] for e in result["epics"]] == ["x-busy1"]
+
+
+def test_a_newer_published_ticket_wins(tmp_path, tools, capsys):
+    replies, _ = tools
+    seed = make_repo(tmp_path / "seed")
+    (seed / ".agent-flow").mkdir()
+    rows = [{"id": "x-aaaaa", "status": "done", "title": "T", "type": "bug", "updated_at": RECENT, "closed_at": RECENT,
+             "acceptance": [{"verdict": "Verified"}], "deps": [{"id": "x-epic1", "kind": "parent"}]},
+            {"id": "x-bbbbb", "status": "ready", "title": "T", "type": "bug", "updated_at": OLD},
+            {"id": "x-ccccc", "status": "review", "title": "T", "type": "bug", "updated_at": RECENT}]
+    (seed / ".agent-flow" / "tickets.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n[1]\n{cut", encoding="utf-8")
+    git(seed, "add", "-A")
+    commit(seed, "chore: tickets")
+    git(tmp_path, "clone", "-q", str(seed), str(tmp_path / "widget"))
+    replies["agent-flow list"] = [ticket("x-aaaaa", "review", updated_at=OLD), ticket("x-bbbbb", "in_progress")]
+    tracker = report(capsys, "--repo", str(tmp_path / "widget"), "--no-prs")["repositories"][0]["tracker"]
+    assert tracker["done_count"] == 1
+    assert [t["id"] for t in tracker["in_flight"]] == ["x-bbbbb", "x-ccccc"]
+    assert sorted(tracker["newer_elsewhere"]) == [
+        "x-aaaaa review here, done on the remote", "x-ccccc missing here, review on the remote"]
+    assert collect.published(json.dumps(rows[0]))["x-aaaaa"] | {} == {
+        **{k: v for k, v in rows[0].items() if k != "acceptance"}, "parent": "x-epic1", "ac_total": 1, "ac_verified": 1}
+
+
+def test_more_pull_requests_are_read_when_the_first_page_is_full(tools, monkeypatch):
+    replies, calls = tools
+    monkeypatch.setattr(collect, "PR_LIMIT", 2)
+    replies["--limit 2 --state merged"] = [pull(n, "t", "b") for n in (1, 2)]
+    replies["--limit 600 --state merged"] = [pull(n, "t", "b") for n in range(1, 6)]
+    replies["--state open"] = []
+    result, _ = collect.pull_requests({"key": "github.com/acme/widget"}, SINCE, "me")
+    assert (result["merged_count"], result["partial"]) == (5, False)
+
+
+def test_repositories_without_a_checkout_count_in_a_wide_recap(tmp_path, tools, capsys):
+    replies, calls = tools
+    repo = make_repo(tmp_path / "src" / "widget", "https://github.com/acme/widget.git")
+    replies |= {"api user": {"login": "me"}, "repo view": {"nameWithOwner": "acme/widget"}, "pr list": []}
+
+    def found(name: str, number: int, state: str, closed: str) -> dict:
+        return {"number": number, "title": f"feat(sync): part {number}", "body": "", "url": "u", "state": state, "isDraft": False,
+                "closedAt": closed, "updatedAt": RECENT, "repository": {"nameWithOwner": f"acme/{name}"}}
+
+    replies["search prs"] = [found("widget", 1, "merged", RECENT), found("gadget", 2, "merged", RECENT),
+                             found("gadget", 3, "open", "0001-01-01T00:00:00Z"), found("gadget", 4, "closed", RECENT),
+                             found("gadget", 5, "merged", OLD)]
+    data = report(capsys, "--root", str(repo.parent))
+    assert data["not_cloned"] == [{"name": "gadget", "repository": "acme/gadget", "merged": 1, "open": 1}]
+    track = next(t for t in data["tracks"] if t["title"] == "sync")
+    assert (track["repositories"], track["stage"]) == (["gadget"], "in review")
+    calls.clear()
+    assert report(capsys, "--repo", str(repo))["not_cloned"] == []
+    assert not any("search" in c for c in calls)
+
+
+def test_the_digest_leaves_no_track_out(tmp_path, tools, capsys):
+    tickets = [ticket(f"x-{a}{n}aaa", "done", title=f"part-{a}: step {n}") for a in "bcdefghijklmnopqrstu" for n in (1, 2)]
+    data = grouped([raw("app", tickets)])
+    text = "\n".join(collect.tracks.render(data, []))
+    assert len(data["tracks"]) == 20
+    assert all(t["title"] in text for t in data["tracks"])
+    assert "40 tickets: 40 in tracks, 0 smaller work, 0 unplaced" in text
+
+
+def test_one_track_can_be_printed_in_full(tmp_path, tools, capsys):
+    replies, _ = tools
+    repo = make_repo(tmp_path / "widget")
+    (repo / ".agent-flow").mkdir()
+    replies["agent-flow list"] = [ticket(f"x-{n}aaaa", "done", title=f"importer: step {n}") for n in range(8)]
+    assert collect.main(["--repo", str(repo), "--no-prs", "--track", "importer"]) == 0
+    out = capsys.readouterr().out
+    assert all(f"step {n}" in out for n in range(8)) and "more" not in out
+    assert collect.main(["--repo", str(repo), "--no-prs", "--track", "nothing-like-it"]) == 1

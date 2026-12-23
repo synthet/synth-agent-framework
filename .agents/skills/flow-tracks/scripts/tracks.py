@@ -1,0 +1,502 @@
+"""Group what collect.py read into development tracks. Nothing here reads a file or runs a command.
+
+A track is an epic, or loose work that shares a subject. Tickets, pull requests and branches are placed by hard links:
+the epic, a ticket id in a branch, title or "Refs" line. Sessions are attached to the tracks they worked on, but never
+join two tracks: one session often works on several. Whatever fits nowhere is listed, so the counts always add up.
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+OPEN = ("claimed", "in_progress", "review", "blocked")
+TYPES = {"feat", "fix", "docs", "doc", "chore", "test", "tests", "refactor", "ci", "build", "perf", "style", "revert"}
+UPKEEP = re.compile(r"\w+\((?:tracker|agent-flow|backlog|tickets?)\)!?:", re.I)
+DEFAULTS = {"", "HEAD", "main", "master", "detached HEAD"}
+KINDS = ("tickets", "pull requests", "branches", "sessions")
+REFS = re.compile(r"\b(?:refs?|closes?|fix(?:es)?|resolves?|tickets?)\b[:\s]+(.{0,200})", re.I)
+
+
+def clip(value: object, limit: int | None) -> str:
+    line = " ".join(str(value or "").split())
+    return line if limit is None or len(line) <= limit else line[: limit - 3].rstrip() + "..."
+
+
+class Ids:
+    """Finds the known ticket ids in a text. "af-" also starts every branch name, so only known ids count."""
+
+    def __init__(self, known: dict[str, dict]) -> None:
+        self.known = known
+        prefixes = sorted({i.rpartition("-")[0].lower() for i in known if "-" in i}, key=len, reverse=True)
+        self.pattern = re.compile(
+            rf"(?<![a-z0-9])(?=((?:{'|'.join(map(re.escape, prefixes))})-[a-z0-9]+)(?![a-z0-9]))", re.I) if prefixes else None
+
+    def find(self, value: str) -> list[str]:
+        if not self.pattern or not value:
+            return []
+        return list(dict.fromkeys(i for m in self.pattern.finditer(value) if (i := m[1].lower()) in self.known))
+
+    def of_pr(self, pr: dict) -> str | None:
+        """The ticket a pull request is for: its branch says it best, then its title, then a "Refs" line."""
+        refs = " ".join(m[1] for m in REFS.finditer(pr.get("body") or ""))
+        for source in (pr.get("headRefName") or "", pr.get("title") or "", refs):
+            if found := self.find(source):
+                return found[0]
+        return None
+
+
+def area(title: str) -> str:
+    """The subject a title names: the scope in "fix(scope): ..." or the words before the colon in "scope: ..."."""
+    scoped = re.match(r"\w+\(([^)]+)\)!?:", title)
+    plain = None if scoped else re.match(r"([^:]{2,40}):\s", title)
+    if not scoped and (not plain or len(plain[1].split()) > 4):
+        return ""
+    name = re.split(r"[,/ ]", (scoped or plain)[1].strip().lower().lstrip("/"))[0] if scoped else \
+        "-".join(plain[1].strip().lower().lstrip("/").split())
+    return "" if name.rstrip("!") in TYPES else name
+
+
+def named_in(branch: str, words: str) -> bool:
+    """Whether a text names a branch, or the ticket id in the branch's name (the tracker here may not know it)."""
+    if branch in DEFAULTS:
+        return False
+    ids = re.findall(r"(?<![a-z0-9])[a-z][a-z0-9]*-(?=[a-z]*\d)[a-z0-9]{5}(?![a-z0-9])", branch.lower())
+    return branch.lower() in words or any(i in words for i in ids)
+
+
+def owned_by(owner: str | None, session: str) -> bool:
+    """A ticket's owner is "<harness>:<start of the session id>"."""
+    start = (owner or "").rpartition(":")[2]
+    return len(start) >= 8 and session.startswith(start)
+
+
+class Builder:
+    def __init__(self, repos: list[dict], sessions: list[dict], since: datetime, now: datetime) -> None:
+        self.repos, self.sessions = repos, sessions
+        self.since, self.now = since.isoformat(), now.isoformat()
+        self.tickets: dict[str, dict] = {}
+        for repo in repos:
+            for t in repo["tickets"].values():
+                known = self.tickets.get(t["id"].lower())
+                if not known or (t.get("updated_at") or "") > (known.get("updated_at") or ""):
+                    self.tickets[t["id"].lower()] = {**t, "repo": repo["name"]}
+        self.ids = Ids(self.tickets)
+        self.children: dict[str, list[dict]] = {}
+        for t in self.tickets.values():
+            if t.get("parent"):
+                self.children.setdefault(t["parent"].lower(), []).append(t)
+        self.tracks: dict[tuple, dict] = {}
+        self.loose: list[dict] = []
+        self.unplaced: dict[str, list] = {"branches": [], "sessions": []}
+        self.totals = dict.fromkeys(KINDS, 0)
+        self.of_ticket: dict[str, tuple] = {}
+        self.of_pr: dict[tuple, tuple] = {}
+        self.of_branch: dict[tuple, tuple] = {}
+        self.merged_pr: dict[str, int] = {}
+
+    # -------------------------------------------------------------- placing
+
+    def epic(self, ticket: dict) -> dict | None:
+        seen = set()
+        while ticket and ticket["id"] not in seen:
+            seen.add(ticket["id"])
+            if ticket.get("type") == "epic":
+                return ticket
+            ticket = self.tickets.get((ticket.get("parent") or "").lower())
+        return None
+
+    def track(self, key: tuple, title: str, epic: dict | None = None) -> dict:
+        return self.tracks.setdefault(key, {
+            "title": title, "epic": epic, "repos": [], "tickets": [], "prs": [], "branches": [], "sessions": [], "commits": 0})
+
+    def put(self, unit: dict, key: tuple, title: str, epic: dict | None = None) -> None:
+        """A unit is a ticket with its pull requests and branches, or one of those without a ticket."""
+        track = self.track(key, title, epic)
+        if unit["repo"] not in track["repos"]:
+            track["repos"].append(unit["repo"])
+        if unit["ticket"]:
+            track["tickets"].append(unit["ticket"])
+            self.of_ticket[unit["ticket"]["id"].lower()] = key
+        for pr in unit["prs"]:
+            track["prs"].append(pr)
+            self.of_pr[(pr["repo"], pr["number"])] = key
+            if pr["repo"] not in track["repos"]:
+                track["repos"].append(pr["repo"])
+        for branch in unit["branches"]:
+            track["branches"].append(branch)
+            self.of_branch[(branch["repo"], branch["name"])] = key
+        track["commits"] += unit.get("commits", 0)
+
+    def units(self) -> list[dict]:
+        by_ticket: dict[str, dict] = {}
+        rest: list[dict] = []
+
+        def unit(repo: str, ticket: dict | None = None, **parts: object) -> dict:
+            return {"repo": repo, "ticket": ticket, "prs": [], "branches": [], **parts}
+
+        def for_ticket(id_: str) -> dict:
+            t = self.tickets[id_]
+            return by_ticket.setdefault(id_, unit(t["repo"], None if t.get("type") == "epic" else t, about=t))
+
+        for id_, t in self.tickets.items():
+            if t.get("type") != "epic" and (t["status"] in OPEN or (
+                    t["status"] == "done" and (t.get("closed_at") or "") >= self.since[:19])):
+                for_ticket(id_)
+        named_branch = {(t["repo"], t["branch"]): i for i, t in self.tickets.items() if t.get("branch")}
+        heads: dict[tuple, dict] = {}
+        for repo in self.repos:
+            for pr in repo["prs"]:
+                pr = {**pr, "repo": repo["name"]}
+                # A pull request that only publishes the ticket file names tickets it did not work on.
+                id_ = None if UPKEEP.match(pr["title"]) else (
+                    self.ids.of_pr(pr) or named_branch.get((repo["name"], pr.get("headRefName"))))
+                if id_ and pr.get("mergedAt"):
+                    self.merged_pr.setdefault(id_, pr["number"])
+                pr.pop("body", None)
+                home = for_ticket(id_) if id_ else unit(repo["name"])
+                home["prs"].append(pr)
+                if not id_:
+                    rest.append(home)
+                heads[(repo["name"], pr.get("headRefName"))] = home
+            for branch in repo["branches"]:
+                branch = {**branch, "repo": repo["name"]}
+                key = (repo["name"], branch["name"])
+                id_ = named_branch.get(key) or next(iter(self.ids.find(branch["name"])), None)
+                home = heads.get(key) or (for_ticket(id_) if id_ else None)
+                if home:
+                    t = home.get("about") or {}
+                    if t.get("status") == "done" and branch["last"][:19] <= (t.get("closed_at") or "")[:19]:
+                        branch["note"] = "leftover, its ticket is done"
+                    home["branches"].append(branch)
+                else:
+                    self.unplaced["branches"].append(branch)
+            for subject in repo["direct"]:
+                found = self.ids.find(subject)
+                if found:
+                    home = for_ticket(found[0])
+                    home["commits"] = home.get("commits", 0) + 1
+                else:
+                    rest.append(unit(repo["name"], subject=subject, commits=1))
+        units = list(by_ticket.values()) + rest
+        self.totals["tickets"] = sum(bool(u["ticket"]) for u in units)
+        self.totals["pull requests"] = sum(len(u["prs"]) for u in units)
+        self.totals["branches"] = sum(len(u["branches"]) for u in units) + len(self.unplaced["branches"])
+        return units
+
+    @staticmethod
+    def subject(unit: dict) -> str:
+        titles = [pr["title"] for pr in unit["prs"]] + [(unit.get("about") or {}).get("title") or "", unit.get("subject") or ""]
+        return next((name for title in titles if title and (name := area(title))), "")
+
+    def place(self) -> None:
+        subjects: dict[tuple, list[dict]] = {}
+        single: list[dict] = []
+        for unit in self.units():
+            epic = self.epic(unit["about"]) if unit.get("about") else None
+            if epic:
+                self.put(unit, ("epic", epic["id"]), epic["title"], epic)
+            elif (unit["prs"] and all(UPKEEP.match(pr["title"]) for pr in unit["prs"])) or self.subject(unit) == "tracker":
+                self.put(unit, ("upkeep", unit["repo"]), "ticket file upkeep")  # publishing tickets is no line of work
+            elif name := self.subject(unit):
+                subjects.setdefault((unit["repo"], name), []).append(unit)
+            else:
+                single.append(unit)
+        for (repo, name), units in subjects.items():
+            if len(units) > 1:
+                for unit in units:
+                    self.put(unit, ("subject", repo, name), name)
+            else:
+                single += units
+        # What one session did in one repository, when nothing else says what belongs together.
+        by_session: dict[tuple, list[dict]] = {}
+        for unit in single:
+            owner = next((s for s in self.sessions if unit["ticket"] and s["title"]
+                          and owned_by(unit["ticket"].get("owner"), s["id"])), None)
+            by_session.setdefault((unit["repo"], owner["id"] if owner else ""), []).append(unit)
+        titles = {s["id"]: s["title"] for s in self.sessions}
+        for (repo, session), units in by_session.items():
+            for unit in units:
+                if session and len(units) > 1:
+                    self.put(unit, ("session", repo, session), titles[session])
+                else:
+                    self.put(unit, ("small", repo), "smaller work")
+
+    def attach(self) -> None:
+        names = {key: repo["name"] for repo in self.repos for key in repo["keys"]}
+        for s in self.sessions:
+            keys: dict[tuple, int] = {}
+            owned = [t for t in self.tickets.values() if owned_by(t.get("owner"), s["id"])]
+            for t in owned:
+                key = self.of_ticket.get(t["id"].lower())
+                epic = self.epic(t)
+                if not key and epic and ("epic", epic["id"]) in self.tracks:
+                    key = ("epic", epic["id"])
+                if key:
+                    keys[key] = keys.get(key, 0) + 1
+            links = [self.of_pr.get((names.get(f"github.com/{name}"), number)) for name, number in s.get("prs", ())]
+            links += [self.of_branch.get((s.get("repo"), b)) for b in s.get("branches", ()) if b not in DEFAULTS]
+            log = s.get("log")
+            if log and not keys and not any(links):
+                links += [self.of_ticket.get(i) for i in self.ids.find(" ".join(log["goal"] + log["done"] + log["open"]))]
+            for key in filter(None, links):
+                keys[key] = keys.get(key, 0) + 1
+            real = {k: n for k, n in keys.items() if k[0] not in ("small", "upkeep")} or keys
+            if not (real or s.get("repo") or s.get("outside")):
+                continue  # another project's session: outside this recap
+            self.totals["sessions"] += 1
+            row = {"id": s["id"], "title": s["title"] or f"untitled session {s['id'][:8]}", "at": s["at"],
+                   "host": s.get("host") or "this PC", "repo": s.get("repo") or s.get("outside")}
+            if not real and log and (log["open"] or log["waiting"]):
+                # Work that only its session's log tells about, often on another PC. A branch the log names belongs to it.
+                words = " ".join(log["goal"] + log["done"] + log["open"]).lower()
+                key = ("session", row["repo"], s["id"])
+                track = self.track(key, row["title"])
+                track["repos"].append(row["repo"])
+                for b in [b for b in self.unplaced["branches"] if b["repo"] == row["repo"] and named_in(b["name"], words)]:
+                    self.unplaced["branches"].remove(b)
+                    track["branches"].append(b)
+                real = {key: 1}
+            if not real:
+                self.unplaced["sessions"].append({**row, "log": log} if log else row)
+                continue
+            # Its open items are listed once, on the track where it did most of its work.
+            main = max(real, key=lambda k: real[k])
+            for key in real:
+                self.tracks[key]["sessions"].append({**row, "log": log} if log and key == main else row)
+
+    # -------------------------------------------------------------- describing
+
+    def merged(self, ticket: dict) -> int | None:
+        return self.merged_pr.get(ticket["id"].lower()) or ticket.get("merged_pr")
+
+    def describe(self, key: tuple, track: dict) -> dict:
+        epic = track["epic"]
+        kids = [k for k in self.children.get(epic["id"].lower(), []) if k["status"] != "cancelled"
+                and k.get("type") != "epic"] if epic else track["tickets"]
+        landed_prs = [pr for pr in track["prs"] if pr.get("mergedAt")]
+        open_prs = [pr for pr in track["prs"] if not pr.get("mergedAt")]
+        to_close, flight = [], []
+        for t in track["tickets"]:
+            if t["status"] in OPEN:
+                number = self.merged(t)
+                (to_close if number and t["status"] != "blocked" else flight).append({**t, "merged_pr": number})
+        ready_merged = [k for k in kids if k["status"] == "ready" and self.merged(k)]
+        to_close += [{**k, "merged_pr": self.merged(k)} for k in ready_merged]
+        waiting = [k for k in kids if k["status"] in ("ready", "backlog") and k not in ready_merged]
+        done_now = [t for t in track["tickets"] if t["status"] == "done"]
+        live = [t for t in flight if t["status"] in ("claimed", "in_progress") and (t.get("lease_until") or "") > self.now]
+        idle = [t for t in flight if t["status"] in ("claimed", "in_progress") and t not in live]
+        review = [t for t in flight if t["status"] == "review"]
+        blocked = [t for t in flight if t["status"] == "blocked"]
+        fresh_review = [t for t in review if (t.get("updated_at") or "") >= self.since[:19]]
+        fresh_prs = [pr for pr in open_prs if not pr.get("stale")]
+        if any(not pr.get("isDraft") for pr in fresh_prs) or fresh_review:
+            stage = "in review"
+        elif live or fresh_prs or any(not b.get("note", "").startswith("leftover") for b in track["branches"]):
+            stage = "building"
+        elif blocked and not idle and not review:
+            stage = "blocked"
+        elif flight or open_prs:
+            stage = "stalled"
+        elif waiting or to_close:
+            stage = "landed, more to do" if done_now or landed_prs or track["commits"] else "planned"
+        elif any((s.get("log") or {}).get("open") for s in track["sessions"]) and not (done_now or landed_prs):
+            stage = "open in a session"
+        else:
+            stage = "finished"
+        counts = {"planned": len(waiting), "building": len(live) + len(idle), "in review": len(review), "blocked": len(blocked),
+                  "merged, to close": len(to_close), "done": sum(k["status"] == "done" for k in kids)}
+        dates = [t.get("updated_at") or "" for t in track["tickets"]] + [s["at"] for s in track["sessions"]]
+        dates += [pr.get("mergedAt") or pr.get("updatedAt") or "" for pr in track["prs"]]
+        dates += [b["last"] for b in track["branches"]]
+        name = {"epic": key[-1], "subject": ":".join(key[1:]), "session": key[-1][:8]}.get(key[0], f"{key[0]}:{key[1]}")
+        return {
+            "key": name, "kind": key[0], "title": clip(track["title"], 160), "stage": stage, "repositories": track["repos"],
+            "tickets_total": len(kids), "tickets_by_stage": {k: n for k, n in counts.items() if n},
+            "landed_tickets": [{"id": t["id"], "title": t["title"]} for t in done_now], "landed_prs": landed_prs,
+            "open_prs": open_prs, "branches": track["branches"], "direct_commits": track["commits"],
+            "next": self.next_steps(open_prs, to_close, blocked, idle, live, review, waiting, epic, kids),
+            "sessions": sorted(track["sessions"], key=lambda s: s["at"], reverse=True),
+            "last_activity": max(dates, default="")[:16],
+            "size": len(done_now) + len(landed_prs) + 2 * len(flight) + 2 * len(open_prs) + 2 * len(track["branches"])
+            + len(track["sessions"]) + min(track["commits"], 5),
+        }
+
+    @staticmethod
+    def next_steps(open_prs, to_close, blocked, idle, live, review, waiting, epic, kids) -> list[str]:
+        steps = []
+        for pr in open_prs:
+            name = f"{pr['repo']}#{pr['number']}"
+            if pr.get("mergeable") == "CONFLICTING":
+                steps.append(f"{name}: resolve its conflicts")
+            elif pr.get("checks") == "failing":
+                steps.append(f"{name}: fix its failing checks")
+            elif pr.get("isDraft"):
+                steps.append(f"{name}: finish the draft")
+            elif pr.get("checks") == "passing" and pr.get("mergeable") == "MERGEABLE":
+                steps.append(f"{name}: ready to merge (checks pass, no conflicts)")
+            else:
+                steps.append(f"{name}: open, checks {pr.get('checks', 'unknown')}")
+        with_pr = " ".join(pr.get("headRefName") or "" for pr in open_prs)
+        steps += [f"{t['id']}: in review{', needs a person' if 'needs-human' in (t.get('labels') or []) else ''}"
+                  for t in review if t["id"] not in with_pr]
+        steps += [f"{t['id']}: being worked on by {t.get('owner')}" for t in live]
+        steps += [f"{t['id']}: blocked until {clip(t.get('unblock_condition') or t.get('blocked_reason') or 'not said', 160)}"
+                  for t in blocked]
+        steps += [f"{t['id']}: claimed by {t.get('owner')}, lease expired" for t in idle]
+        if to_close:
+            steps.append("close if complete, its PR is merged: " + ", ".join(f"{t['id']} (#{t['merged_pr']})" for t in to_close))
+        ready = sorted((k for k in waiting if k["status"] == "ready" and not k.get("blocked_by")),
+                       key=lambda k: (k.get("priority") or "p9", k["id"]))
+        if ready:
+            steps.append(f"start {ready[0]['id']} ({ready[0].get('priority')}): {clip(ready[0]['title'], 110)}"
+                         + (f"; {len(ready) - 1} more ready" if len(ready) > 1 else ""))
+        if epic and kids and epic["status"] != "done" and all(k["status"] == "done" for k in kids):
+            steps.append(f"close the epic {epic['id']}: every ticket is done")
+        return steps
+
+    def build(self) -> dict:
+        self.place()
+        self.attach()
+        rows = [self.describe(key, track) for key, track in self.tracks.items()]
+        rows.sort(key=lambda t: (t["kind"] in ("small", "upkeep"), -t["size"], t["last_activity"]))
+        small = [t for t in rows if t["kind"] in ("small", "upkeep")]
+        in_small = {"tickets": sum(len(self.tracks[k]["tickets"]) for k in self.tracks if k[0] in ("small", "upkeep")),
+                    "pull requests": sum(len(self.tracks[k]["prs"]) for k in self.tracks if k[0] in ("small", "upkeep")),
+                    "branches": sum(len(self.tracks[k]["branches"]) for k in self.tracks if k[0] in ("small", "upkeep"))}
+        grouped = {s["id"] for t in rows if t not in small for s in t["sessions"]}
+        in_small["sessions"] = len({s["id"] for t in small for s in t["sessions"]} - grouped)
+        coverage = {}
+        for kind in KINDS:
+            out = len(self.unplaced.get(kind, []))
+            coverage[kind] = {"total": self.totals[kind], "in_tracks": self.totals[kind] - in_small[kind] - out,
+                              "smaller_work": in_small[kind], "unplaced": out}
+        statuses = {i: t["status"] for i, t in self.tickets.items()}
+        for row in rows:
+            for s in row["sessions"]:
+                self.annotate(s, statuses)
+        for s in self.unplaced["sessions"]:
+            self.annotate(s, statuses)
+        return {"tracks": [t for t in rows if t not in small], "smaller_work": small,
+                "unplaced": self.unplaced, "coverage": coverage}
+
+    def annotate(self, session: dict, statuses: dict[str, str]) -> None:
+        """A log is a dated claim: next to each ticket it names, say what the tracker says now."""
+        if not session.get("log"):
+            return
+        log = dict(session["log"])
+        for part in ("open", "waiting"):
+            log[part] = [item + (f" [now {', '.join(f'{i} {statuses[i]}' for i in found)}]"
+                                 if (found := self.ids.find(item)) else "") for item in log[part]]
+        log.pop("done", None)
+        session["log"] = log
+
+
+# ------------------------------------------------------------------ text
+
+def some(items: list[str], limit: int | None, mark: str = "; ") -> str:
+    shown = items if limit is None else items[:limit]
+    return mark.join(shown) + (f"{mark}+{len(items) - len(shown)} more" if len(items) > len(shown) else "")
+
+
+def branch_line(b: dict) -> str:
+    facts = [f"{b['ahead']} commits not merged"] * bool(b.get("ahead"))
+    facts += [f"{b['unpushed']} not pushed"] * bool(b.get("unpushed"))
+    facts += [f"{b['uncommitted']} uncommitted files"] * bool(b.get("uncommitted"))
+    facts += ["only on the remote"] * bool(b.get("remote")) + [b.get("note")] * bool(b.get("note"))
+    return f"{b['repo']} {b['name']} ({', '.join(facts)}; {b['last'][:10]})"
+
+
+def track_lines(t: dict, full: bool = False) -> list[str]:
+    few, chars = (None, 600) if full else (3, 95)
+    counts = ", ".join(f"{n} {k}" for k, n in t["tickets_by_stage"].items())
+    facts = f"{t['tickets_total']} tickets: {counts}" if t["tickets_total"] else "no tickets"
+    out = [f"### {t['title']} [{t['stage']}]", f"{t['key']} | {some(t['repositories'], few and 6, ', ')} | {facts} | last {t['last_activity'][:10]}"]
+    # What was built says more than its docs and chores.
+    order = sorted(t["landed_prs"], key=lambda pr: not re.match(r"(feat|fix|perf|refactor)\b", pr["title"]))
+    merged = [f"{pr['repo']}#{pr['number']} {clip(pr['title'], 90)}" for pr in order]
+    if merged or t["landed_tickets"] or t["direct_commits"]:
+        numbers = f"{len(t['landed_tickets'])} tickets, {len(merged)} PRs" + (
+            f", {t['direct_commits']} direct commits" if t["direct_commits"] else "")
+        listed = merged or [f"{x['id']} {clip(x['title'], 90)}" for x in t["landed_tickets"]]
+        out.append(f"landed ({numbers}): {some(listed, few)}")
+        if full and merged and t["landed_tickets"]:
+            out.append("tickets done: " + "; ".join(f"{x['id']} {x['title']}" for x in t["landed_tickets"]))
+    if t["branches"]:
+        out.append(f"unfinished code: {some([branch_line(b) for b in t['branches']], few)}")
+    if t["next"]:
+        out.append(f"next: {some(t['next'], None if full else 5)}")
+    if t["sessions"]:
+        goal = next((g for s in t["sessions"] if t["kind"] == "session" and (g := " ".join((s.get("log") or {}).get("goal", [])))), "")
+        if goal:
+            out.insert(2, f"goal: {clip(goal, None if full else 240)}")
+        out.append("sessions: " + some([f"{clip(s['title'], 60)} ({s['host']}, {s['at'][:10]})" for s in t["sessions"]], few))
+    for s in t["sessions"]:
+        out += log_lines(s, few, chars)
+    return out
+
+
+def log_lines(s: dict, few: int | None, chars: int) -> list[str]:
+    log = s.get("log") or {}
+    out = []
+    for part, label in (("open", "open"), ("waiting", "waiting on the user")):
+        if log.get(part):
+            out.append(f"{label}, by {clip(s['title'], 40)} on {s['host']} at {log['at'][:10]}: "
+                       + some([clip(x, chars) for x in log[part]], few and 2))
+    return out
+
+
+def one_line(t: dict) -> str:
+    landed = len(t["landed_prs"]) or len(t["landed_tickets"]) or t["direct_commits"]
+    pending = [item for s in t["sessions"] for item in (s.get("log") or {}).get("open", [])]
+    return (f"{clip(t['title'], 90)} [{t['stage']}] {t['key']} | {some(t['repositories'], 4, ', ')} | {landed} landed"
+            + (f" | next: {some([clip(x, 100) for x in t['next']], 2)}" if t["next"] else
+               f" | open: {some([clip(x, 100) for x in pending], 1)}" if pending else ""))
+
+
+def render(data: dict, elsewhere: list[dict], blocks: int = 8) -> list[str]:
+    """Every track appears: the largest ones as blocks, the rest on one line each."""
+    out = ["", f"# Tracks ({len(data['tracks'])})"]
+    big = [t for t in data["tracks"] if t["stage"] != "finished" or t["size"] >= 8][:blocks]
+    # Work that only a session's log describes has nothing to count, so it would always end up below the line.
+    big += [t for t in data["tracks"] if t not in big and t["stage"] == "open in a session"]
+    for t in big:
+        out += ["", *track_lines(t)]
+    rest = [t for t in data["tracks"] if t not in big]
+    if rest:
+        done = [t for t in rest if t["stage"] == "finished" and t["kind"] != "epic"]
+        out += ["", "## Other tracks", *(f"- {clip(one_line(t), 200)}" for t in rest if t not in done)]
+        if done:
+            out.append("- finished: " + "; ".join(
+                f"{clip(t['title'], 50)} ({', '.join(t['repositories'])}, {len(t['landed_prs']) or len(t['landed_tickets']) or t['direct_commits']} landed)"
+                for t in done))
+    if data["smaller_work"]:
+        out += ["", "## Smaller work"]
+        for t in data["smaller_work"]:
+            what = [f"#{pr['number']} {clip(pr['title'], 50)}" for pr in t["landed_prs"]] or \
+                [f"{x['id']} {clip(x['title'], 60)}" for x in t["landed_tickets"]]
+            line = f"- {', '.join(t['repositories'])}, {t['title']}: {len(t['landed_prs'])} PRs, {len(t['landed_tickets'])} tickets"
+            line += f", {t['direct_commits']} direct commits" if t["direct_commits"] else ""
+            line += f" ({some(what, 3)})" if what and t["kind"] == "small" else ""
+            line += f" | next: {some([clip(x, 110) for x in t['next']], 3)}" if t["next"] else ""
+            out.append(clip(line, 300))
+            for b in t["branches"]:
+                out.append(f"  - unfinished code: {branch_line(b)}")
+    lost = data["unplaced"]
+    if lost["branches"]:
+        out += ["", "## Unfinished code without a ticket or pull request"]
+        out += [f"- {branch_line(b)}" for b in lost["branches"]]
+    if lost["sessions"]:
+        out += ["", "## Sessions without a ticket, pull request or branch"]
+        same: dict[tuple, int] = {}
+        for s in sorted(lost["sessions"], key=lambda s: s["at"], reverse=True):
+            line = (f"{clip(s['title'], 80)} ({s['host']}, {s['repo']}, {s['at'][:10]})")
+            same[line] = same.get(line, 0) + 1
+        out += [f"- {line}" + (f" x{n}" if n > 1 else "") for line, n in same.items()]
+    if elsewhere:
+        out += ["", "## Projects with chats in the share that this recap did not read"]
+        out += [f"- {e['project']}: {len(e['chats'])} exported chats ({some([clip(c, 70) for c in e['chats']], 2)})" for e in elsewhere]
+    out += ["", "coverage: " + "; ".join(
+        f"{c['total']} {kind}: {c['in_tracks']} in tracks, {c['smaller_work']} smaller work, {c['unplaced']} unplaced"
+        for kind, c in data["coverage"].items())]
+    return out
