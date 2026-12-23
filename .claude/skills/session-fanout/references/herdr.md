@@ -1,9 +1,12 @@
 # Herdr: open and watch the tabs
 
-Used on Windows with herdr-app 0.1.21 and hc 0.1.23 in December 2026. Herdr's own manuals are current, so read them before
-anything this page doesn't cover: `herdr-app --skill` for the window, `hc --skill` for the terminals, `herdr-app commands` for
-every command and its arguments. If the programs aren't on PATH on Windows, look in `%LOCALAPPDATA%\Programs\herdr-app` and
-`%LOCALAPPDATA%\Programs\herdr-core`. The scripts look there themselves.
+The window is Synth Mux (`synth-mux`) or Herdr (`herdr-app`), from which it was forked. Both take the same commands and show the
+same spaces, so the examples name only `synth-mux`: where only Herdr's window is open, write `herdr-app` instead.
+
+Used on Windows with version 0.1.21 of both and hc 0.1.23 in December 2026. Their own manuals are current, so read them before
+anything this page doesn't cover: `synth-mux --skill` for the window, `hc --skill` for the terminals, `synth-mux commands` for
+every command and its arguments. If the programs aren't on PATH on Windows, look in the folders `synth-mux`, `herdr-app` and
+`herdr-core` of `%LOCALAPPDATA%\Programs`. The scripts look there themselves.
 
 ## Open
 
@@ -12,10 +15,10 @@ python <skill-dir>/scripts/fanout.py herdr plan.json     # checks the plan again
 python <skill-dir>/scripts/fanout.py verify plan.json    # after about 15 seconds
 ```
 
-- The script talks to the window that is open: `synth-mux`, or `herdr-app`, from which it was forked and which takes the same commands.
+- The script talks to the window that is open, and to Synth Mux when both are.
 - One space per group, one tab per session. A space with the group's name is reused. A session without a group gets its own.
-- After it made a new space, it gives the spaces the color of their name (`names.py colors` of `session-names`). A `note:` means
-  that this failed: the sessions run, so only run that command again.
+- It gives each space it made the color of its name (`names.py colors <id>` of `session-names`), also when a later tab failed. The
+  other spaces keep theirs. A `note:` means that this failed: the sessions run, so only run that command again.
 - The tabs open with `focus` false, so the user's current tab stays in front.
 - It prints each session's terminal, such as `gallery-crop-fix | t9 | gallery`. There is no layout file to clean up.
 - It refuses a tab name that is already there. That tab can hold a session that waits for folder trust, which no session list
@@ -29,16 +32,16 @@ python <skill-dir>/scripts/fanout.py verify plan.json    # after about 15 second
 For a single extra tab, or a split:
 
 ```bash
-herdr-app ls                                                            # spaces, tabs, terminals and their ids
-herdr-app do tab.new '{"space":"<id>","name":"server-logs","folder":"C:/src/gallery","focus":false}'
+synth-mux ls                                                            # spaces, tabs, terminals and their ids
+synth-mux do tab.new '{"space":"<id>","name":"server-logs","folder":"C:/src/gallery","focus":false}'
 ```
 
 - `space.new` and `tab.new` answer with the new `space`, `tab` and `terminal`. A refused command prints an `error` and exits 1.
-- In PowerShell, pipe every `herdr-app` call, for example to `Out-String`. It is a window app, so without a pipe
+- In PowerShell, pipe every `synth-mux` call, for example to `Out-String`. It is a window app, so without a pipe
   PowerShell doesn't wait: the exit code is lost, and the output comes late or not at all. Bash needs no pipe.
 - win-gui-mcp's `launch_app` can run the same commands, but it returns no ids and reports `Timeout`. Use it only if the user
   asks for it.
-- After any unclear result, run `herdr-app ls` before you try again. A second call makes a second tab and session.
+- After any unclear result, run `synth-mux ls` before you try again. A second call makes a second tab and session.
 
 ## Move a tab to another space
 
@@ -47,9 +50,9 @@ terminal has a pane. So take the pane away, then set the label. The program keep
 
 ```bash
 hc get t9                                             # note "pid" and the status; leave a working session alone
-herdr-app do terminal.park --terminal t9              # its tab goes; repeat `herdr-app ls` until t9 isn't listed
+synth-mux do terminal.park --terminal t9              # its tab goes; repeat `synth-mux ls` until t9 isn't listed
 hc label t9 herdr.space=<space id> herdr.tab=         # it comes back in a new tab of that space
-herdr-app do tab.rename --id <new tab id> --name gallery-crop-fix   # the tab name is lost on the way
+synth-mux do tab.rename --id <new tab id> --name gallery-crop-fix   # the tab name is lost on the way
 hc get t9                                             # the same "pid", and "keep": true again
 ```
 
@@ -57,7 +60,7 @@ hc get t9                                             # the same "pid", and "kee
   another project than the one its tab was opened in.
 - Prefer renaming to moving (`session-names`). That programs survive a move was checked with idle shells only, so
   ask the user before you move a terminal with an agent session.
-- Save `herdr-app ls` and every `foreground.pid` before the first move. At the end, every terminal must be listed with the
+- Save `synth-mux ls` and every `foreground.pid` before the first move. At the end, every terminal must be listed with the
   same one: `pid` alone is the shell, which stays even when the program in it has ended.
 - Move one terminal at a time, and stop at the first that doesn't arrive: it still runs, but without a tab. Set the label
   again, or show it with `terminal.keep`.
@@ -65,7 +68,7 @@ hc get t9                                             # the same "pid", and "kee
 - Try it on a terminal of your own first when the Herdr version is newer than the one above.
 - Herdr lists the spaces of every connected PC. Change only this PC's, unless the user names another: a session there may
   be sorting its own at the same time.
-- Run `herdr-app ls` again right before each change. A space can be renamed or gone since the last look.
+- Run `synth-mux ls` again right before each change. A space can be renamed or gone since the last look.
 
 ## Other PCs
 
@@ -84,7 +87,7 @@ Use `session-watch`: `watch.py status --herdr` shows which tab each session is i
 forward. Its `wait` reports the next question, and `wait --stopped <names>` also a session that finished.
 
 - Stop watching when any session stops, and report that one.
-- `herdr-app ls` can still name `claude-code` on a tab after Claude has ended there. `hc ls` and `hc get` are right.
+- `synth-mux ls` can still name `claude-code` on a tab after Claude has ended there. `hc ls` and `hc get` are right.
 - Don't answer for the user. `hc send` and `hc keys` type into the session, and `hc send --force` can answer an open dialog.
 - Close only tabs you opened and the user no longer needs. Closing a tab or space ends its sessions. Closing the Herdr
   window doesn't.

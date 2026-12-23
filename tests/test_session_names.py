@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -234,6 +235,7 @@ def test_a_color_depends_on_the_name_alone():
     # Fixed values: another formula would give every space on every PC a new color.
     assert [names.color(n) for n in ("photo-gallery", "photo-lab", "agent-tools")] == ["#61aac1", "#c14d68", "#a656a9"]
     assert names.color("Photo-Gallery") == names.color("photo-gallery")
+    assert names.color("Straße") != names.color("strasse")  # as in Synth Mux, which has the same formula in JavaScript
     many = [names.color(f"repository-{n}") for n in range(200)]
     assert all(len(c) == 7 and int(c[1:], 16) >= 0 for c in many) and len(set(many)) > 150
 
@@ -276,19 +278,53 @@ def test_a_closed_window_changes_nothing(herdr, monkeypatch, capsys):
     assert not (herdr.home / "mods").exists() and colors(herdr) == {"sp1": "ansi6", "gone": "ansi1"}
 
 
-def test_synth_mux_is_used_where_it_is_installed_and_herdr_elsewhere(tmp_path, monkeypatch):
+@pytest.mark.parametrize("installed, open_now, expected", [
+    ((), (), "herdr-app"),
+    (("herdr-app", "synth-mux"), ("herdr-app", "synth-mux"), "synth-mux"),
+    (("herdr-app", "synth-mux"), ("herdr-app",), "herdr-app"),  # as session-fanout, which opens the tabs there
+    (("herdr-app", "synth-mux"), (), "synth-mux"),
+])
+def test_the_open_window_is_used_and_synth_mux_first(tmp_path, monkeypatch, installed, open_now, expected):
+    def answer(program, *args):
+        if program not in open_now:
+            raise names.HerdrError("no window")
+        return {"spaces": []}
+
     for variable in ("SYNTH_MUX_HOME", "HERDR_APP_HOME"):
         monkeypatch.delenv(variable, raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    monkeypatch.setattr(names.shutil, "which", lambda program: None)
-    assert (names.window(), names.app_home()) == ("herdr-app", tmp_path / "config" / "herdr-app")
-    installed = tmp_path / "Programs" / "synth-mux" / "synth-mux.exe"
-    installed.parent.mkdir(parents=True)
-    installed.touch()
-    assert (names.window(), names.app_home()) == ("synth-mux", tmp_path / "config" / "synth-mux")
-    monkeypatch.setenv("SYNTH_MUX_HOME", str(tmp_path / "own"))
-    assert names.app_home() == tmp_path / "own"
+    monkeypatch.setattr(names, "find", lambda program: program if program in installed else None)
+    monkeypatch.setattr(names, "herdr", answer)
+    names.window.cache_clear()
+    try:
+        assert (names.window(), names.app_home()) == (expected, tmp_path / "config" / expected)
+        monkeypatch.setenv("SYNTH_MUX_HOME" if expected == "synth-mux" else "HERDR_APP_HOME", str(tmp_path / "own"))
+        assert names.app_home() == tmp_path / "own"
+    finally:
+        names.window.cache_clear()
+
+
+def test_colors_can_be_limited_to_some_spaces(herdr, capsys):
+    assert names.main(["colors", "sp2"]) == 0
+    assert colors(herdr) == {"sp1": "ansi6", "sp2": names.color("engine"), "gone": "ansi1"}
+    assert names.main(["colors", "sp2", "nope"]) == 1 and "nope" in capsys.readouterr().err
+
+
+def test_a_mod_that_cannot_be_written_is_a_failure_not_wrong_usage(herdr, capsys):
+    (herdr.home / "mods").write_text("a file where the folder should be", encoding="utf-8")
+    assert names.main(["colors"]) == 1 and "can't write the mod" in capsys.readouterr().err
+
+
+def test_a_mod_that_may_have_opened_is_not_opened_again(herdr, monkeypatch, capsys):
+    def slow(program, *args):
+        if args[0] == "do":
+            herdr.mod_opens += 1
+            raise names.HerdrError("no answer in time") from subprocess.TimeoutExpired("synth-mux", 30)
+        return herdr(program, *args)
+
+    monkeypatch.setattr(names, "herdr", slow)
+    assert names.main(["colors"]) == 1 and herdr.mod_opens == 1  # mod.open closes a mod that is open
+    assert "no answer in time" in capsys.readouterr().out
 
 
 def test_only_listed_herdr_commands_can_run():

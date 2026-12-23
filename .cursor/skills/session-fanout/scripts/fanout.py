@@ -546,12 +546,15 @@ def herdr_sessions() -> list[dict]:
     return found
 
 
-def color_spaces() -> None:
+def color_spaces(ids: Sequence[str]) -> None:
     """Give the new spaces the color of their name. The sessions already run, so a problem here is only reported."""
     script = Path(__file__).resolve().parents[2] / "session-names" / "scripts" / "names.py"
     try:
-        done = subprocess.run([sys.executable, str(script), "colors"], capture_output=True, encoding="utf-8", errors="replace",
-                              timeout=90)
+        done = subprocess.run([sys.executable, str(script), "colors", *ids], capture_output=True, encoding="utf-8",
+                              errors="replace", timeout=90)
+        for line in done.stdout.splitlines():
+            if line.startswith("colored:"):  # with the color it replaced
+                print(line)
         problem = "" if done.returncode == 0 else (done.stderr or done.stdout).strip()
     except (OSError, subprocess.TimeoutExpired) as exc:
         problem = str(exc)
@@ -577,7 +580,7 @@ def open_in_herdr(plan: dict, shell: str) -> int:
         print(f"refused: {line}")
     if refused:
         return 1
-    new_space = False
+    new_spaces, stopped = [], 0
     for item in plan["sessions"]:
         name, group = item["name"], item.get("group") or item["name"]
         start = launch(item, shell)
@@ -591,14 +594,16 @@ def open_in_herdr(plan: dict, shell: str) -> int:
                 made = herdr_app("do", "tab.new", json.dumps({"space": homes[group], "name": name, **tab}))
             else:
                 made = herdr_app("do", "space.new", json.dumps({"name": group, "tab": name, **tab}))
-                homes[group], new_space = made["space"], True
+                homes[group] = made["space"]
+                new_spaces.append(made["space"])
         except (HerdrError, LookupError) as exc:
-            print(f"error: {name}: {exc}; stopped. Run herdr-app ls before you try again", file=sys.stderr)
-            return 1
+            print(f"error: {name}: {exc}; stopped. Run synth-mux ls (or herdr-app ls) before you try again", file=sys.stderr)
+            stopped = 1
+            break
         print(f"{name} | {made.get('terminal')} | {group}")
-    if new_space:
-        color_spaces()
-    return 0
+    if new_spaces:
+        color_spaces(new_spaces)
+    return stopped
 
 
 def open_link(link: str) -> None:
