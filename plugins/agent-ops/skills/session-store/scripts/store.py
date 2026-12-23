@@ -9,7 +9,7 @@
 
 exports, wrapup and ids are a dry run until --apply. They copy: originals stay, and nothing in the store is overwritten,
 except that a PC extends its own id file. Each copy is checked by SHA-256. A file in which a known key format is found is
-held back (--allow NAME after the user has looked at it).
+held back, and so is one that can't be read as text (--allow FILE after the user has looked at it).
 
 The store is <share>/private/session-logs. The share is --root, CROSS_PC_SHARE, or "root" in ~/.config/cross-pc-mail.json, the
 same setting cross-pc-sync uses. The script never creates the store. Everything copied reaches every PC in the share.
@@ -34,7 +34,7 @@ from typing import Iterator, Optional, Sequence
 
 CONFIG = Path("~/.config/cross-pc-mail.json")
 STORE = Path("private") / "session-logs"
-WRAPUPS, IDS = "wrapups", "session-ids"
+WRAPUPS, IDS, ARCHIVES = "wrapups", "session-ids", "project-session-archives-"  # no project may use these
 HOST = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 EXPORT = re.compile(
     r"^(?:(\d{4}-\d\d-\d\d)-\d{6}-.+\.(?:txt|md)|codex-session-.+\.md|pi-session-(\d{4}-\d\d-\d\d)T.+\.html)$", re.I)
@@ -82,9 +82,15 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def read_text(path: Path) -> str:
-    """The file's text. A Pi export keeps its chat base64-encoded, so the decoded text is added."""
-    text = path.read_text(encoding="utf-8", errors="replace")
+def scan(path: Path) -> tuple:
+    """(text, findings). A file that isn't plain text counts as a finding: no rule can match in it."""
+    data = path.read_bytes()
+    encoding = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
+    try:
+        text = data.decode(encoding)
+        odd = "\0" in text
+    except UnicodeDecodeError:
+        text, odd = data.decode(encoding, "replace"), True
     if path.suffix.lower() == ".html":
         for blob in re.findall(r"[A-Za-z0-9+/]{2000,}={0,2}", text):
             try:
@@ -92,7 +98,20 @@ def read_text(path: Path) -> str:
                 text += "\n" + base64.b64decode(blob + "=" * (-len(blob) % 4)).decode("utf-8", "replace")
             except ValueError:
                 pass
-    return text
+    return text, {**findings(text), **({"unreadable-text": 1} if odd else {})}
+
+
+def read_text(path: Path) -> str:
+    return scan(path)[0]
+
+
+def allowed_files(names: Sequence[str]) -> set:
+    """The files the user has looked at. A path, because several files can share a name."""
+    paths = {Path(name).resolve() for name in names}
+    missing = [str(path) for path in paths if not path.is_file()]
+    if missing:
+        raise ValueError(f"--allow needs the path of a file: {', '.join(missing)}")
+    return paths
 
 
 def findings(text: str) -> dict:
@@ -148,7 +167,8 @@ def project_of(folder: str, roots: Sequence[str], share: str) -> Optional[str]:
     for root in roots:
         if path.lower().startswith(root.lower() + "/"):
             name = re.sub(r"\.worktrees$", "", path[len(root) + 1:].split("/")[0])
-            return name if name.strip(". ") else None
+            usable = name.strip(". ") and ":" not in name and not name.lower().startswith((WRAPUPS, IDS, ARCHIVES))
+            return name if usable else None
     return None
 
 
@@ -179,7 +199,7 @@ def not_exported(since: str, texts: Sequence[str]) -> Iterator[tuple]:
                     yield tool, session
 
 
-def exports(store: Path, host: str, roots: Sequence[str], since: str, depth: int, allow: Sequence[str], apply: bool) -> int:
+def exports(store: Path, host: str, roots: Sequence[str], since: str, depth: int, allow: set, apply: bool) -> int:
     share = store.parents[1].as_posix()
     known: dict = {}
     for path in store.rglob("*"):
@@ -187,11 +207,11 @@ def exports(store: Path, host: str, roots: Sequence[str], since: str, depth: int
             known.setdefault(path.stat().st_size, []).append(path)
     start = dt.datetime.fromisoformat(since).timestamp()
     texts = [read_text(p) for same in known.values() for p in same if EXPORT.match(p.name) and p.stat().st_mtime >= start]
-    rows, bad, planned = [], 0, []
+    rows, bad, planned = [], 0, {}  # planned: hash -> its new file in the store
     for path in sorted(set(search(roots, since, depth))):
         if store in path.resolve().parents:
             continue
-        text = read_text(path)
+        text, hits = scan(path)
         if not is_export(path, text):
             print(f"skipped (not an export)  {path.as_posix()}")
             continue
@@ -202,21 +222,23 @@ def exports(store: Path, host: str, roots: Sequence[str], since: str, depth: int
         project = project or project_of(path.parent.as_posix(), roots, share)
         row = {"original": path.as_posix(), "sha256": sha(path), "size": path.stat().st_size, "project": project,
                "header_cwd": from_header, "new": None}
-        hits = findings(text)
         same = [other for other in known.get(row["size"], []) if sha(other) == row["sha256"]]
-        if same:
+        if row["sha256"] in planned:
+            row.update(new=planned[row["sha256"]].as_posix(), disposition="same as another one")
+        elif same:
             row.update(new=same[0].as_posix(), disposition="already in the store")
-        elif hits and path.name not in allow:
+        elif hits and path.resolve() not in allow:
             row.update(disposition="held back: possible keys", findings=hits)
         elif not project:
             row.update(disposition="held back: project unknown")
         else:
-            target = free_name(store / project / path.name, planned)
-            planned.append(target)
-            row.update(new=target.as_posix(), disposition="to copy")
-            if apply:
-                row["disposition"] = "copied" if copy(path, target) else "FAILED: check this copy"
-            known.setdefault(row["size"], []).append(path)
+            target = free_name(store / project / path.name, list(planned.values()))
+            if store not in target.resolve().parents:
+                raise ValueError(f"{target} would lie outside the store")
+            good = not apply or copy(path, target)
+            row.update(new=target.as_posix(), disposition="FAILED: check this copy" if not good else "copied" if apply else "to copy")
+            if good:
+                planned[row["sha256"]] = target
         bad += row["disposition"].startswith(("held", "FAILED"))
         rows.append(row)
         note = "" if from_header else "  (project from the folder, not the header)"
@@ -226,7 +248,7 @@ def exports(store: Path, host: str, roots: Sequence[str], since: str, depth: int
         print(f"no export found: {tool} session {session}")
     if apply and any(row["disposition"] in ("copied", "FAILED: check this copy") for row in rows):
         today = dt.date.today().isoformat()
-        receipt = free_name(store / f"project-session-archives-{today}" / "_receipts" / f"batch-{today}-{host}.json")
+        receipt = free_name(store / f"{ARCHIVES}{today}" / "_receipts" / f"batch-{today}-{host}.json")
         receipt.parent.mkdir(parents=True, exist_ok=True)
         with receipt.open("x", encoding="utf-8") as handle:
             json.dump({"host": host, "created": dt.datetime.now().isoformat(timespec="seconds"),
@@ -237,7 +259,7 @@ def exports(store: Path, host: str, roots: Sequence[str], since: str, depth: int
 
 # wrap-ups
 
-def wrapup(store: Path, host: str, folder: Path, allow: Sequence[str], apply: bool) -> int:
+def wrapup(store: Path, host: str, folder: Path, allow: set, apply: bool) -> int:
     """Copy the summary, the list of sessions and every work log, also a log that lies in another folder."""
     plan = json.loads((folder / "wrapup.json").read_text(encoding="utf-8"))
     started = dt.datetime.fromtimestamp(plan["started"])
@@ -246,12 +268,12 @@ def wrapup(store: Path, host: str, folder: Path, allow: Sequence[str], apply: bo
     bad, planned = 0, []
     for source in dict.fromkeys(sources):
         target = home / source.name
-        hits = findings(read_text(source)) if source.is_file() else {}
+        hits = scan(source)[1] if source.is_file() else {}
         if not source.is_file():
             state = "missing"
         elif any(sha(old) == sha(source) for old in home.glob(f"{glob.escape(target.stem)}*{target.suffix}")):
             state = "already in the store"
-        elif hits and source.name not in allow:
+        elif hits and source.resolve() not in allow:
             state = f"held back: possible keys {hits}"
         else:
             target = free_name(target, planned)
@@ -294,8 +316,9 @@ def ids(store: Path, host: str, apply: bool) -> int:
         return 1
     if apply and fresh:
         target.parent.mkdir(parents=True, exist_ok=True)
+        torn = target.is_file() and target.read_bytes()[-1:] not in (b"", b"\n")
         with target.open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(lines)
+            handle.write("\n" * torn + lines)
     print(f"{len(fresh)} {'added' if apply else 'to add'}, {len(local) - len(fresh)} already there: {target.as_posix()}")
     return 0
 
@@ -328,7 +351,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for action in (chats, logs, record):
         action.add_argument("--apply", action="store_true", help="copy; without it nothing is written")
     for action in (chats, logs):
-        action.add_argument("--allow", action="append", default=[], metavar="NAME", help="copy this file although a key format was found")
+        action.add_argument("--allow", action="append", default=[], metavar="FILE", help="path of a file to copy although a key format was found, or it isn't plain text")
     chats.add_argument("--since", default=dt.date.today().isoformat(), help="first day, YYYY-MM-DD (default: today)")
     chats.add_argument("--projects-root", action="append", help="folder that holds the projects (default: every <drive>:/Projects)")
     chats.add_argument("--depth", type=int, default=4, help="folder levels searched below it (default 4)")
@@ -350,14 +373,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.action == "ids":
             code = ids(store, host, args.apply)
         elif args.action == "wrapup":
-            code = wrapup(store, host, args.dir, args.allow, args.apply)
+            code = wrapup(store, host, args.dir, allowed_files(args.allow), args.apply)
         else:
             since = dt.date.fromisoformat(args.since).isoformat()
             roots = [Path(root).as_posix().rstrip("/") for root in args.projects_root or
                      [f"{drive}:/Projects" for drive in string.ascii_uppercase if os.path.isdir(f"{drive}:/Projects")]]
             if not roots or not all(map(os.path.isdir, roots)):
                 raise NoStore("no such projects folder: pass --projects-root")
-            code = exports(store, host, roots, since, args.depth, args.allow, args.apply)
+            code = exports(store, host, roots, since, args.depth, allowed_files(args.allow), args.apply)
     except (NoStore, OSError, ValueError, LookupError, TypeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
