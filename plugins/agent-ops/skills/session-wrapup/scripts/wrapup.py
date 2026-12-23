@@ -113,6 +113,18 @@ def start(folder: Path, only: Sequence[str], skip: Sequence[str], rows: Sequence
     return plan
 
 
+def add(folder: Path, plan: dict, row: dict) -> dict:
+    """Put one more session on the list, or ask again. Its log must be newer than this request."""
+    item = next((item for item in plan["sessions"] if item["session_id"] == row["session_id"]), None)
+    if item is None:
+        log = folder / f"{slug(row['name'])}-{str(row['session_id'])[:8]}.md"
+        item = {"name": row["name"], "session_id": row["session_id"], "cwd": row["cwd"], "log": str(log), "own": False}
+        plan["sessions"].append(item)
+    item["asked"] = time.time()
+    item.pop("stand_in", None)
+    return item
+
+
 def use_log(folder: Path, plan: dict, who: str, log: Path) -> dict:
     """Read a session's log where that session was allowed to write it. The file itself stays there, unchanged."""
     found = [item for item in plan["sessions"] if who in (item["session_id"], item["name"])]
@@ -158,7 +170,7 @@ def read_log(item: dict, started: float) -> tuple:
     missing = [heading for heading in HEADINGS if not found.get(heading)]
     if missing:
         return found, f"the log has nothing under: {', '.join(missing)}"
-    if written < started:
+    if written < item.get("asked", started):
         return found, "the log is older than the request"
     return found, None
 
@@ -170,6 +182,9 @@ def judge(item: dict, row: Optional[dict], started: float) -> dict:
     if row is None:
         return {**state, "state": "closed", "ready": True, "why": None}
     why = problem
+    if row["status"] == "waiting" and problem is None and item.get("stand_in") and item["stand_in"] == row["status_updated_at"]:
+        return {**state, "state": "log written for it", "ready": True,
+                "why": f"it waits for the user ({row['waiting_for']}); its log was written for it"}
     if row["status"] == "waiting":
         why = f"it waits for the user ({row['waiting_for']}): only they answer that"
     elif row["status"] == "shell":
