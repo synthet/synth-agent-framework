@@ -179,11 +179,13 @@ def test_a_file_that_is_not_a_plan_is_refused(tmp_path, herdr, plan):
 def test_list_leaves_out_other_pcs_and_names_the_problems(herdr, monkeypatch, capsys):
     where = {"/src/t1": ("photo-gallery", True), "/src/t2": ("photo-lab", True), "/src/t3": ("photo-engine", False)}
     monkeypatch.setattr(names, "repository", where.__getitem__)
+    herdr.named("tb2")["name"] = "lab-crop-fix"
     assert names.main(["list"]) == 0
     photo, engine = json.loads(capsys.readouterr().out)["spaces"]
     assert photo["problem"] == "holds several repositories: photo-gallery, photo-lab"
     assert engine["problem"] == "not the repository name: photo-engine"
     assert [t["problem"] is None for t in photo["tabs"]] == [False, True]
+    assert engine["tabs"][0]["problem"].startswith("start with a word for the project (photo-engine)")
     assert engine["tabs"][0]["terminals"][0]["checked"] is False
 
 
@@ -213,3 +215,14 @@ def test_only_listed_herdr_commands_can_run():
     for program, args in (("hc", ("send", "t1", "hi")), ("hc", ("keys", "t1", "enter")), ("herdr-app", ("do", "tab.close"))):
         with pytest.raises(ValueError):
             names.herdr(program, *args)
+
+
+@pytest.mark.parametrize("name, fits", [
+    ("gallery-crop-fix", True), ("photo-crop-fix", True), ("mail-peers-tab", True), ("crop-fix", False), ("wgui-timeout", False),
+])
+def test_a_tab_starts_with_a_word_for_its_project(name, fits):
+    assert (names.project_problem(name, {"photo-gallery", "agent-mailbox"}) is None) == fits
+
+
+def test_a_tab_outside_a_repository_needs_no_project_word():
+    assert names.project_problem("notes-cleanup", set()) is None

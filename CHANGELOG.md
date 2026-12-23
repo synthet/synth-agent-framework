@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-names` names a tab and its session `<project>-<topic>`, for example `gallery-crop-fix`, because lists of sessions
+  don't show the space. `names.py list` reports a tab whose first word doesn't fit its repository; a usual short name is
+  still accepted (scf-eag8g). agent-ops 0.8.15.
 - `memory-watch` tells an agent when enough RAM and Windows commit memory are free for a heavy job: one reading per tick of a
   loop, or a wait that ends after several free readings in a row. A value it can't read never counts as free, and it never
   ends a program or starts the job by itself (scf-ht10s). agent-ops 0.8.14.

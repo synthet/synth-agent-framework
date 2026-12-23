@@ -12,7 +12,7 @@
 
 Plan (JSON, paths absolute; "agent" is "claude" by default or "codex" for Herdr):
   {"name": "monday", "sessions": [
-    {"name": "export-crop-fix", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md"}]}
+    {"name": "gallery-crop-fix", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md"}]}
 
 Each tab runs its chosen agent in its folder. Sessions with the same group share one named, coloured tab
 group, or one Herdr space. The prompt is read from the file when the tab opens, so keep the file until the session has started.
