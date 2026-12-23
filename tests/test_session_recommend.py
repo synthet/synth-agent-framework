@@ -143,6 +143,15 @@ def test_same_question_needs_the_same_waiting_state():
     assert not rec.same_question(prompt(), None)
 
 
+@pytest.mark.parametrize("prompt_at, live_at", [(None, 77), (77, None), (None, None), ("", "")])
+def test_a_missing_status_timestamp_is_never_the_same_question(prompt_at, live_at):
+    p = prompt(status_updated_at=prompt_at)
+    row = live(status_updated_at=live_at)
+    assert not rec.same_question(p, row)
+    del p["status_updated_at"], row["status_updated_at"]
+    assert not rec.same_question(p, row)
+
+
 def write_session(folder, status="waiting", updated=77, waiting="input needed"):
     folder.mkdir(exist_ok=True)
     item = {"pid": 11, "sessionId": "s-1", "cwd": str(folder), "name": "gallery", "status": status,
