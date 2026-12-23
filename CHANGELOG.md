@@ -61,6 +61,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `session-names` leaves the name of a space that holds several repositories, because any one name would be wrong for the
+  other tabs. It names the repositories and offers to move tabs out. It also leaves a tab or space without a repository,
+  such as a shell in the home folder (scf-lqsln). agent-ops 0.8.19.
 - `cross-pc-update-checkouts` refuses a `fast_forward.py` that is too old, before it contacts any PC. It names the copy that it
   found, other copies, and the git plugin that brings a current one. Before, a PC without that plugin used an old copy from
   the user's skills folder: `apply` crashed, and `check` fetched in a way that can delete local-only tags (scf-64x6m).
