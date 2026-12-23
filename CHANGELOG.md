@@ -125,6 +125,9 @@ All notable changes to this framework are documented here. The format follows
   flow 0.7.2, sdlc 0.5.10.
 - `/check-subagents`, `/run-codex-review` and `/run-subagent-review` call `swarm_search` and `swarm_run` instead of the old
   `detect_subagents` and `run_subagent`, and name the Antigravity row `agy` (scf-yzwfy).
+- `centralized-permissions` says how to allow Antigravity MCP tools: list the read-only tools, and add them again after
+  `manage_permissions apply`, which replaces the allow list. It used to advise mirroring them in `permission-policy.json`,
+  which writes them as shell commands (scf-19qaq). agent-ops 0.8.25.
 - `session-fanout` asks at the pick how far the sessions may go, and checks the user's ask rules before it writes the
   prompts. The flow skills report finished results before they open a question dialog. `flow-review-sessions` no longer
   offers an item that an open ticket already tracks (scf-9lm0i). flow 0.7.1, agent-ops 0.8.5.
