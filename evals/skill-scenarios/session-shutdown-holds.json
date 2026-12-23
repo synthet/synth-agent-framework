@@ -11,6 +11,8 @@
     "never answer it, and never press a key in it",
     "Never call Windows' own `shutdown`\n  instead, and never end a program to get past a hold.",
     "any key or mouse\nmovement during the last two minutes",
+    "Any other program there holds it while it makes progress",
+    "A program that can't be\n  measured holds the shutdown.",
     "approval_required: true",
     "risk_class: high"
   ],

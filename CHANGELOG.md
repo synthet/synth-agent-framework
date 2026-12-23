@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-shutdown` checks whether another program in a Herdr terminal makes progress. New output, processor time, file or
+  network traffic, or a process that starts or ends holds the shutdown. A program with none of these for the stale time, such
+  as an idle server, no longer keeps the PC on, and the watcher names it in its log (scf-nk991). agent-ops 0.8.22.
 - `session-shutdown`: one watcher session per PC wraps up each Claude Code session once it is idle or stale, then writes and stores the
   summary and shuts Windows down (`shutdown.py arm`, `next`, `stand-in`, `finish`, `cancel`). Any input during the countdown stops it,
   no program is forced to close, and an armed shutdown works once. `session-wrapup` accepts sessions that join later (scf-3oqic).

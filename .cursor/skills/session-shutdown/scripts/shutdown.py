@@ -12,6 +12,9 @@
 Events of next: ask (send "message" to the session), question (it waits for the user: write its log for it), close (its log is
 complete), stuck (asked three times, still no log), done (all wrapped up), over (expired, cancelled or used).
 
+A program in a Herdr terminal holds the shutdown while it makes progress: new output, processor time, file or network traffic, or
+a process that starts or ends. After --stale minutes without any of these it counts as stuck, and the shutdown ends it.
+
 One watcher per PC. An armed shutdown works once, only until its expiry, and not after a restart of the PC. finish refuses while
 any session, agent or program still works, and any key or mouse movement during the countdown stops it. No program is forced to
 close. The script sends nothing, answers nothing and closes no session. Shutting down needs Windows.
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import hashlib
 import importlib.util
 import json
 import os
@@ -34,6 +38,8 @@ from typing import Optional, Sequence
 ASKS = 3  # requests for a log before the session counts as stuck
 AWAY = 600.0  # seconds without keyboard or mouse before the countdown starts
 COUNTDOWN = 120.0
+CPU_SHARE = 0.01  # of one core, and TRAFFIC in bytes per second: an idle server stays below both
+TRAFFIC = 1024.0
 
 
 def load(skill: str, script: str):
@@ -190,7 +196,7 @@ def next_events(state: dict, timeout: float, interval: float) -> list:
             save_plan(now, plan)
             return events
         if not holds(now, plan):
-            return [{"event": "done", "dir": now["dir"], "shutdown": now["shutdown"]}]
+            return [{"event": "done", "dir": now["dir"], "shutdown": now["shutdown"], "ends": stuck(now)}]
         if time.monotonic() >= deadline:
             return []
         time.sleep(interval)
@@ -230,20 +236,90 @@ def hidden_sessions(folder: Optional[Path] = None) -> list:
     return found
 
 
-def terminals(ignore: Sequence[str]) -> list:
-    """Herdr terminals in which something else than a known Claude session or an idle shell runs."""
+def usage(pid: int) -> Optional[tuple]:
+    """(processor seconds, bytes read, written and sent) of a process so far. None: that can't be told."""
+    if os.name != "nt":
+        return None
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    handle = ctypes.c_void_p(kernel.OpenProcess(0x1000, False, pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    times = [ctypes.c_ulonglong() for _ in range(4)]  # creation, exit, kernel, user
+    traffic = (ctypes.c_ulonglong * 6)()  # three counts of operations, then the bytes read, written and other
+    known = kernel.GetProcessTimes(handle, *map(ctypes.byref, times)) and kernel.GetProcessIoCounters(handle, ctypes.byref(traffic))
+    kernel.CloseHandle(handle)
+    return ((times[2].value + times[3].value) / 1e7, sum(traffic[3:])) if known else None
+
+
+def measure(address: str, table: dict) -> Optional[dict]:
+    """What the programs in this terminal have done so far. None: it isn't a plain program, or it can't be measured."""
+    item = spaces.hc("get", address)
+    if item.get("status") or spaces.busy(item, table) is None:  # an agent, or a shell with text on its line
+        return None
+    root = item["pid"]
+    users = spaces.attached(root)
+    if users is None:
+        return None
+    programs = sorted(({root} | users | {pid for pid, _ in spaces.under(root, table)}) & set(table))
+    used = [usage(pid) for pid in programs]
+    if not used or None in used:
+        return None
+    names = sorted({table[pid][1] for pid in programs} - spaces.POWERSHELL - spaces.CONSOLE - {"cmd"})
+    text = str(spaces.hc("read", address, "--lines", "200").get("text") or "")
+    return {"names": names, "programs": programs, "cpu": sum(u[0] for u in used), "traffic": sum(u[1] for u in used),  # type: ignore[index]
+            "screen": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()}
+
+
+def progressed(before: dict, now: dict, seconds: float) -> bool:
+    return (before["programs"] != now["programs"] or before["screen"] != now["screen"]
+            or now["cpu"] - before["cpu"] > CPU_SHARE * seconds or now["traffic"] - before["traffic"] > TRAFFIC * seconds)
+
+
+def progress_file(state: dict) -> Path:
+    return Path(state["dir"], "progress.json")
+
+
+def read_progress(state: dict) -> dict:
+    try:
+        return json.loads(progress_file(state).read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}  # nothing measured yet: every program starts with the full time
+
+
+def stuck(state: dict) -> list:
+    """The programs that the shutdown will end, because they made no progress."""
+    return [item["stuck"] for item in read_progress(state).values() if item.get("stuck")]
+
+
+def terminals(state: dict) -> list:
+    """What holds the shutdown in Herdr terminals: agents, typed text, and programs that make progress."""
     if watch.program_path("hc") is None:
         return []
     try:
         known = {row["terminal"] for row in watch.add_terminals(watch.rows())}
-        table, found = spaces.processes(), []
+        table, found, before, after, now = spaces.processes(), [], read_progress(state), {}, time.time()
         for item in spaces.hc("ls")["terminals"]:
             address = item["address"]
-            if "/" in address or address in ignore or address in known or item.get("state") == "finished":
+            if "/" in address or address in state["ignore"] or address in known or item.get("state") == "finished":
                 continue
             why = spaces.look(address, table)["why"]
-            if why:
-                found.append(f"terminal {address} ({item.get('where') or item.get('cwd')}): {why}")
+            if not why:
+                continue
+            where = f"terminal {address} ({item.get('where') or item.get('cwd')})"
+            sample, last = measure(address, table), before.get(address)
+            if sample is None:
+                found.append(f"{where}: {why}")
+                continue
+            moved = last is None or progressed(last, sample, max(now - last["time"], 1.0))
+            since = now if moved else last["since"]
+            after[address] = {**sample, "time": now, "since": since, "stuck": None}
+            minutes = (now - since) / 60
+            if now - since < state["stale"]:
+                found.append(f"{where}: {why}; last progress {minutes:.0f} min ago, it counts as stuck after {state['stale'] / 60:.0f}")
+            else:
+                after[address]["stuck"] = f"{where}: {', '.join(sample['names']) or 'a shell'}, no progress for {minutes:.0f} min"
+        save(progress_file(state), after)
         return found
     except (watch.HerdrError, fanout.HerdrError, LookupError) as error:
         return [f"the Herdr terminals can't be read: {error}"]
@@ -263,7 +339,7 @@ def holds(state: dict, plan: dict) -> list:
         if not judged["ready"]:
             found.append(f"session {row['name']}: {judged['why']}")
     found += hidden_sessions()
-    return found or terminals(state["ignore"])  # reading the terminals takes seconds, so only when the rest is clear
+    return found or terminals(state)  # reading the terminals takes seconds, so only when the rest is clear
 
 
 def unfinished(state: dict, plan: dict) -> list:
@@ -312,6 +388,8 @@ def finish(state: dict, apply: bool, timeout: float) -> int:
     if found:
         print("\n".join(["not now:", *found]))
         return 4
+    if stuck(state):
+        print("\n".join(["a shutdown ends these programs, which make no progress:", *stuck(state)]))
     if not state["shutdown"]:
         print("everything is wrapped up. No shutdown was asked for.")
         if apply:
@@ -353,7 +431,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     first = actions.add_parser("arm")
     first.add_argument("dir", type=Path)
     first.add_argument("--idle", type=float, default=15, help="minutes a session must be idle (default 15)")
-    first.add_argument("--stale", type=float, default=45, help="minutes for a session with a background command or an open question (default 45)")
+    first.add_argument("--stale", type=float, default=45, help="minutes for a session with a background command or an open question, and for a program without progress (default 45)")
     first.add_argument("--hours", type=float, default=14, help="hours until it expires (default 14, at most 48)")
     first.add_argument("--no-shutdown", action="store_true", help="wrap up only, leave the PC on")
     first.add_argument("--ignore-terminal", action="append", default=[], metavar="T", help="a Herdr terminal whose program may be ended, such as t4")
