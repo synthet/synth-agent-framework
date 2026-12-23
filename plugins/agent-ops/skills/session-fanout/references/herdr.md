@@ -124,3 +124,4 @@ command as a chat message and starts a turn. Do one session to the end before th
 - The key for a space is `space`: `/ r e n a m e space e x p o r t - f i x`.
 - Leave out your own session: it is busy while you work. The user types the command there.
 - For a command that ends a session or drops its conversation, such as `/exit` or `/clear`, get a yes that names the sessions.
+  To close or restart sessions, use `agent-ops:session-restart`: its script does these checks and brings the conversation back.

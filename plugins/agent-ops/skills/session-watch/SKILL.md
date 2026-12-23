@@ -102,7 +102,8 @@ the tab and confirms it from Herdr's own status. On any other error, say so and 
 Never identify a session by tab position or working folder alone. Never use `type_text`, `press_key`, `hotkey` or
 `set_value` on a Synth Term window: the user answers. For the same reason, in Herdr never use `hc send`, `hc keys`,
 `hc interrupt` or `terminal.send_key` on a session. Don't close, move, rename or regroup the user's tabs. When the user asks for that in
-Herdr, use `agent-ops:session-names` for names, and `herdr.md` of `agent-ops:session-fanout` for the rest.
+Herdr, use `agent-ops:session-names` for names, `agent-ops:session-restart` to restart or close sessions that have finished, and `herdr.md` of
+`agent-ops:session-fanout` for the rest.
 
 ## Report
 
