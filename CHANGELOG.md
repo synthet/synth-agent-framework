@@ -467,6 +467,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `session-watch` brings a tab forward in the window that is open, Synth Mux first. Before, `watch.py show` used Herdr's window only
+  (scf-ei0xp). agent-ops 0.8.31.
 - `session-recommend` says that it can't confirm a question when a status timestamp or session-watch is missing, and leaves
   it to the user, instead of saying that the session moved on or that the question doesn't escalate (scf-9pf3o).
   agent-ops 0.8.23.
