@@ -41,6 +41,9 @@ from the file it was saved to: a recap written from the first part misses tracks
 repository or words from a title. Every call reads everything again and uses GitHub's hourly limit, so ask for all the
 tracks you need in one call: `--track <key> --track <key>`.
 
+For one repository the digest also lists its epics, tickets, PRs, checkout and sessions. For several, `--details` adds that
+list for each one, such as which tickets are newer in the published tracker; it can be too long for one tool result.
+
 - **Period:** 7 days unless the user names one ("this month" is `--days 30`).
 - **Scope:** the current project, unless the user asks for more. Run it from the user's working directory: any
   subfolder or worktree finds its repository, and a workspace folder that isn't a repository covers the ones
@@ -54,11 +57,14 @@ tracks you need in one call: `--track <key> --track <key>`.
   a track.
 
 - **Unfinished code** is what has not reached the default branch: branches with commits and no merged pull request,
-  commits that were never pushed, and worktrees with uncommitted files. "Leftover" means that the ticket is closed. If it
+  commits that were never pushed or that only a detached worktree holds, and worktrees with uncommitted files. The digest
+  names all of it, on the line of its track. "Leftover" means that the ticket is closed. If it
   changed after that, check it before you call it safe to delete.
 - **Sessions of other PCs** come from the synced share (`private/session-logs`, written by `agent-ops:session-store` and
   `agent-ops:session-wrapup`): the recorded session ids and the newest work log of each session, with its open items and
-  what it says waits on the user. The digest names the PC and the date. Nothing else in the share's private folder is read.
+  what it says waits on the user. The digest names the PC and the date. Of the chats exported to the same place only the file names are
+  read, never the text. A recap of several projects lists those of projects it did not read; like all exported chats, leave the
+  names out of a recap meant for others.
 - **Sessions** are the user's interactive Claude Code and Codex sessions on this machine. Claude Code sessions count for
   each repository they worked in. Codex sessions use the rollout's starting folder, branch and modification time, plus the
   local title index. A session marked "run from" worked elsewhere but linked a PR here. Scripted and untitled sessions appear under
@@ -104,7 +110,10 @@ Then correct for what trackers get wrong:
 - **"newer in the published tracker"**: another PC changed the ticket. The digest already counts the newer state.
 - **"PR already merged"** on a ticket in `claimed`, `in_progress` or `review`: the work has landed and the
   ticket wasn't closed. Report it as landed and needing closure, never as in progress. The same goes for "close if
-  complete, its PR is merged", also on a ready ticket, unless that PR covered only a part.
+  complete, its PR is merged", also on a ready ticket, unless that PR covered only a part. "Finish what is left of" means that
+  the ticket also has an open PR or code that is not merged.
+- **"review unknown"** on a PR: its ticket is in no tracker here, so it may have been rejected on another PC. Never call that PR
+  ready to merge.
 - **"lease expired"**, or untouched in this period: nobody is known to be working on it. Call it stalled.
 - **"blocked"**: the reason dates from when the ticket was blocked. Before you list it under "Waiting on you", read its
   newest notes to the end (`agent-flow show <id> -C <folder>`; the digest's last part gives the folder where its name differs from

@@ -93,7 +93,8 @@ def read_ids(store: Path, since: datetime) -> dict[str, dict]:
             if not isinstance(row, dict) or not isinstance(row.get("session_id"), str):
                 continue
             at = stamp(row.get("at"))
-            if at and at >= since:
+            known = found.get(row["session_id"])
+            if at and at >= since and not (known and known["at"] > at.isoformat()):  # the newest record, whatever its file
                 found[row["session_id"]] = {
                     "id": row["session_id"], "title": str(row.get("name") or "")[:120], "host": path.stem.lower(),
                     "harness": str(row.get("agent") or "claude"), "cwd": str(row.get("cwd") or ""), "at": at.isoformat()}

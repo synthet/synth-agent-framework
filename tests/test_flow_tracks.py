@@ -500,10 +500,10 @@ def test_stages_and_next_steps():
     assert (waiting["stage"], waiting["now"]) == ("blocked", ["x-aaaaa: blocked until the owner decides"])
     review = one(ticket("x-aaaaa", "in_progress", lease_until=OLD), prs=[ready_pr])
     assert review["stage"] == "in review"
-    assert review["now"][0] == "app#7: checks pass, no conflicts, but x-aaaaa is in progress"
-    assert one(ticket("x-aaaaa", "done"), prs=[ready_pr])["now"] == ["app#7: ready to merge (checks pass, no conflicts)"]
+    assert review["now"][0] == "app#7 (x-aaaaa): its ticket is in progress (checks pass, no conflicts)"
+    assert one(ticket("x-aaaaa", "done"), prs=[ready_pr])["now"] == ["app#7 (x-aaaaa): ready to merge (checks pass, no conflicts)"]
     asked = one(ticket("x-aaaaa", "done"), prs=[{**ready_pr, "reviewDecision": "CHANGES_REQUESTED"}])
-    assert asked["now"] == ["app#7: make the changes its reviewer asked for"]
+    assert asked["now"] == ["app#7 (x-aaaaa): make the changes its reviewer asked for"]
     merged = one(ticket("x-aaaaa", "review"), prs=[pull(8, "feat: x", "af/x-aaaaa-x")])
     assert merged["stage"] == "landed, more to do"
     assert merged["next"] == ["close if complete, its PR is merged: x-aaaaa (#8)"]
@@ -512,7 +512,7 @@ def test_stages_and_next_steps():
     # An old draft or an expired claim doesn't make a track that landed work this week stand still.
     draft = {**ready_pr, "isDraft": True, "stale": True, "updatedAt": OLD}
     alone = one(ticket("x-aaaaa", "backlog"), prs=[draft])
-    assert (alone["stage"], alone["now"]) == ("stalled", [f"app#7: finish the draft (no change since {OLD[:10]})"])
+    assert (alone["stage"], alone["now"]) == ("stalled", [f"app#7 (x-aaaaa): finish the draft (no change since {OLD[:10]})"])
     assert one(ticket("x-aaaaa", "backlog"), ticket("x-bbbbb", "done"), prs=[draft])["stage"] == "landed, more to do"
     expired = one(ticket("x-aaaaa", "in_progress", lease_until=OLD, owner="codex:1"), ticket("x-bbbbb", "done"))
     assert (expired["stage"], expired["now"]) == (
@@ -775,9 +775,9 @@ def test_work_on_a_blocked_or_closed_ticket_does_not_move_a_track():
     del fresh["mergedAt"]
     for parts in ({"branches": [branch("af/x-aaaaa-x")]}, {"prs": [fresh]}, {"prs": [{**fresh, "isDraft": True}]}):
         assert one(held, **parts)["stage"] == "blocked", parts
-    assert one(held, prs=[fresh])["now"][0] == "app#7: checks pass, no conflicts, but x-aaaaa is blocked"
+    assert one(held, prs=[fresh])["now"][0] == "app#7 (x-aaaaa): its ticket is blocked (checks pass, no conflicts)"
     waiting = one(ticket("x-aaaaa", "review"), prs=[fresh])
-    assert waiting["now"][0] == "app#7: checks pass, no conflicts, but x-aaaaa is waiting for its review"
+    assert waiting["now"][0] == "app#7 (x-aaaaa): its ticket is waiting for its review (checks pass, no conflicts)"
     # Every ticket is done, and files in the worktree changed later: finished, but the files are still listed.
     later = one(ticket("x-aaaaa", "done", closed_at=OLD), ticket("x-bbbbb", "done"),
                 branches=[branch("af/x-aaaaa-x", uncommitted=2)])
@@ -958,3 +958,172 @@ def test_every_open_item_survives_the_shortest_digest():
     for blocks in (0, 8):  # as one line and as a block
         text = "\n".join(collect.tracks.render(data, [], (blocks, 1, 25)))
         assert [t["id"] for t in (*open_, *merged) if t["id"] not in text] == []
+
+
+def test_a_pull_request_of_an_unknown_ticket_is_not_ready_to_merge():
+    def step(branch_name: str, body: str = "", tickets: list[dict] = ()) -> str:
+        green = {**pull(7, "feat: a", branch_name, body=body, checks="passing", mergeable="MERGEABLE", stale=False)}
+        del green["mergedAt"]
+        data = grouped([raw("app", list(tickets), prs=[green])])
+        return next(s for t in data["tracks"] + data["smaller_work"] for s in t["now"] if s.startswith("app#7"))
+    unknown = "app#7 (q-w1rty): review unknown, its ticket isn't in a tracker here (checks pass, no conflicts)"
+    done = [ticket("x-aaaaa", "done")]
+    assert step("af/q-w1rty-topic") == unknown
+    assert step("topic", "Refs q-w1rty") == unknown
+    assert step("af/q-w1rty-topic", "Refs x-aaaaa", done) == unknown
+    for plain in (step("topic"), step("fix/some-thing", "Fixes a well-known problem"), step("af/x-aaaaa-topic", "", done)):
+        assert plain.endswith(": ready to merge (checks pass, no conflicts)")
+
+
+def test_an_open_pull_request_names_its_ticket_in_a_shortened_line():
+    fresh = [{k: v for k, v in pull(n, "feat: a", f"af/x-aaaa{n}-a", isDraft=True, stale=False).items() if k != "mergedAt"} for n in range(5)]
+    data = grouped([raw("app", [ticket("x-epic1", "in_progress", type="epic"),
+                                *(ticket(f"x-aaaa{n}", "backlog", parent="x-epic1") for n in range(5))], prs=fresh)])
+    for blocks in (0, 8):
+        text = "\n".join(collect.tracks.render(data, [], (blocks, 1, 25)))
+        assert all(f"app#{n} (x-aaaa{n})" in text for n in range(5))
+
+
+def test_the_digest_names_the_unfinished_code_of_every_track():
+    dirty = {"unpushed": 3, "uncommitted": 2}
+    closed = (NOW - timedelta(days=2)).isoformat()
+    repos = [raw("app", [
+        ticket("x-epic1", "in_progress", type="epic"), ticket("x-aaaaa", "ready", parent="x-epic1"),
+        ticket("x-epic2", "done", type="epic"), ticket("x-bbbbb", "done", parent="x-epic2", closed_at=closed),
+        ticket("x-ccccc", "blocked", unblock_condition="a decision")],
+        branches=[*(branch(f"af/x-aaaaa-{n}", **dirty) for n in range(5)), branch("af/x-bbbbb-old", **dirty), branch("af/x-ccccc-c", **dirty)])]
+    data = grouped(repos)
+    assert {t["key"]: t["stage"] for t in data["tracks"]} == {"x-epic1": "building", "x-epic2": "finished"}
+    for level in ((0, 1, 25), (8, 1, 25), collect.tracks.LEVELS[0]):
+        text = "\n".join(collect.tracks.render(data, [], level))
+        assert [b["name"] for b in repos[0]["branches"] if b["name"] not in text] == []
+        assert "af/x-bbbbb-old (1 commits not merged, 3 not pushed, 2 uncommitted files, leftover, but changed after" in text
+
+
+def cloned(tmp_path: Path, *names: str) -> list[Path]:
+    seed = make_repo(tmp_path / "seed")
+    for name in names:
+        git(tmp_path, "clone", "-q", str(seed), str(tmp_path / "src" / name))
+        git(tmp_path / "src" / name, "config", "user.email", "me@example.com")
+        git(tmp_path / "src" / name, "config", "user.name", "Me")
+    return [tmp_path / "src" / name for name in names]
+
+
+def test_clones_do_not_hide_each_others_unfinished_code(tmp_path, tools, capsys):
+    one, two = cloned(tmp_path, "one", "two")
+    commit(one, "feat: a")
+    commit(one, "feat: b")
+    (two / "new.py").write_text("x", encoding="utf-8")
+    rows = report(capsys, "--root", str(tmp_path / "src"), "--no-prs")["unplaced"]["branches"]
+    assert sorted((b["name"], b["unpushed"], b["uncommitted"], Path(b["clone"]).name) for b in rows) == [
+        ("main", 0, 1, "two"), ("main", 2, 0, "one")]
+    assert collect.main(["--root", str(tmp_path / "src"), "--no-prs"]) == 0
+    assert "main in one (2 commits not merged, 2 not pushed" in (out := capsys.readouterr().out) and "main in two (1 uncommitted" in out
+
+
+def test_every_detached_worktree_is_reported(tmp_path, tools):
+    repo, = cloned(tmp_path, "widget")
+    for name in ("one", "two", "three", "clean"):
+        git(repo, "worktree", "add", "-q", "--detach", str(tmp_path / name))
+    for name in ("one", "two"):
+        (tmp_path / name / "new.py").write_text("x", encoding="utf-8")
+    commit(tmp_path / "three", "feat: on no branch")
+    rows = collect.unfinished(repo, "origin/main", SINCE, [], [], lambda *a: None)
+    assert sorted((b["name"], b["ahead"], b["unpushed"], b["uncommitted"]) for b in rows) == [
+        ("detached HEAD in one", 0, 0, 1), ("detached HEAD in three", 1, 1, 0), ("detached HEAD in two", 0, 0, 1)]
+
+
+def test_a_worktree_with_only_deleted_files_is_reported(tmp_path, tools):
+    repo = make_repo(tmp_path / "widget")
+    (repo / "old.py").write_text("x", encoding="utf-8")
+    git(repo, "add", "old.py")
+    commit(repo, "feat: file")
+    (repo / "old.py").unlink()
+    assert [(b["name"], b["uncommitted"]) for b in collect.unfinished(repo, "main", SINCE, [], [], lambda *a: None)] == [("main", 1)]
+
+
+def test_a_local_branch_that_is_behind_its_remote_keeps_its_own_commits(tmp_path, tools):
+    one, two = cloned(tmp_path, "one", "two")
+    git(one, "switch", "-q", "-c", "topic")
+    commit(one, "feat: only here")
+    git(two, "switch", "-q", "-c", "topic")
+    late = {**__import__("os").environ, "GIT_COMMITTER_DATE": (NOW + timedelta(minutes=5)).isoformat()}
+    subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "feat: newer"], cwd=two, check=True, env=late)
+    git(two, "push", "-q", "origin", "topic")
+    git(one, "fetch", "-q")
+    rows = {b["name"]: b for b in collect.unfinished(one, "origin/main", SINCE, [], [], lambda *a: None)}
+    assert (rows["topic"]["unpushed"], rows["topic"]["remote"]) == (1, False)
+
+
+def test_a_repository_whose_default_branch_is_unknown_is_reported(tmp_path, tools, capsys):
+    repo = make_repo(tmp_path / "widget")
+    git(repo, "branch", "-m", "main", "trunk")
+    unread = report(capsys, "--repo", str(repo), "--no-prs")["repositories"][0]["unread"]
+    assert [u["source"] for u in unread] == ["unfinished branches"]
+
+
+def test_an_epic_with_open_work_is_not_finished():
+    def epic(*more: dict, branches: list[dict] = ()) -> dict:
+        kids = [ticket("x-epic1", "in_progress", type="epic"), ticket("x-aaaaa", "done", parent="x-epic1"), *more]
+        return next(t for t in grouped([raw("app", kids, branches=branches)])["tracks"] if t["key"] == "x-epic1")
+    finished = epic()
+    assert (finished["stage"], finished["next"]) == ("finished", ["close the epic x-epic1: every ticket is done"])
+    cases = [epic(branches=[branch("af/x-epic1-x", unpushed=1)]),
+             epic(ticket("x-bbbbb", "in_progress", parent="x-aaaaa", owner="codex:1", lease_until=OLD)),
+             epic(ticket("x-bbbbb", "ready", parent="x-aaaaa")),
+             epic(ticket("x-epic2", "ready", parent="x-epic1", type="epic"))]
+    for track in cases:
+        assert track["stage"] != "finished" and not any("close the epic" in s for s in track["next"]), track["stage"]
+        assert track["now"] or track["next"] or track["branches"]
+    assert "x-bbbbb" in cases[2]["next"][0] and "x-epic2" in cases[3]["next"][0]
+    # A leftover branch or a cancelled ticket doesn't keep an epic open.
+    old = branch("af/x-aaaaa-x", last=OLD)
+    assert epic(ticket("x-ccccc", "cancelled", parent="x-epic1"), branches=[old])["stage"] == "finished"
+
+
+def test_the_newest_session_record_wins_whatever_its_file(tmp_path):
+    ids = tmp_path / "session-ids"
+    ids.mkdir()
+    for name, days in (("alpha", 1), ("beta", 5)):
+        at = (NOW - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        (ids / f"{name}.jsonl").write_text(json.dumps({"session_id": "s-1", "name": name, "at": at}) + "\n", encoding="utf-8")
+    assert collect.shared.read_ids(tmp_path, SINCE)["s-1"]["host"] == "alpha"
+
+
+def test_every_ticket_a_merged_pull_request_names_counts_as_merged(tmp_path, tools, capsys):
+    replies, _ = tools
+    kids = [ticket("x-epic1", "in_progress", type="epic"),
+            *(ticket(f"x-{c * 5}", "ready", parent="x-epic1") for c in "abcde")]
+    replies["agent-flow list"] = kids
+    replies["repo view"] = {"nameWithOwner": "acme/widget"}
+    replies["--state open"] = []
+    replies["--state merged"] = [
+        pull(7, "feat: a", "topic", body="Refs x-aaaaa, `x-bbbbb` and x-ccccc. Follow-up: x-eeeee"), pull(8, "feat: d (x-ddddd)", "other"),
+        pull(9, "chore(tracker): publish", "tracker", body="Refs x-eeeee")]
+    repo = make_repo(tmp_path / "widget", "https://github.com/acme/widget.git")
+    (repo / ".agent-flow").mkdir()
+    data = report(capsys, "--repo", str(repo), "--everyone")
+    tracker = data["repositories"][0]["tracker"]
+    assert (tracker["ready_count"], len(tracker["ready_but_merged"])) == (1, 4)
+    assert data["tracks"][0]["next"] == [
+        "close if complete, its PR is merged: x-aaaaa (#7), x-bbbbb (#7), x-ccccc (#7), x-ddddd (#8)", "start x-eeeee (None): Title x-eeeee"]
+
+
+def test_a_ready_ticket_merged_from_another_repository_is_not_ready(tmp_path, tools, capsys):
+    replies, _ = tools
+    replies["agent-flow list"] = [ticket("x-aaaaa", "ready"), ticket("x-bbbbb", "ready")]
+    for name in ("plan", "app"):
+        replies[f"repo view acme/{name}"] = {"nameWithOwner": f"acme/{name}"}
+        make_repo(tmp_path / "src" / name, f"https://github.com/acme/{name}.git")
+    (tmp_path / "src" / "plan" / ".agent-flow").mkdir()
+    replies["-R acme/plan"] = replies["--state open"] = []
+    replies["-R acme/app --limit 100 --state merged"] = [pull(7, "feat: a", "af/x-aaaaa-a")]
+    data = report(capsys, "--root", str(tmp_path / "src"), "--everyone")
+    plan = next(r for r in data["repositories"] if r["name"] == "plan")["tracker"]
+    assert (plan["ready_count"], plan["ready_but_merged"]) == (1, ["x-aaaaa (PR app#7)"])
+
+
+def test_a_ready_ticket_with_merged_and_open_work_is_continued_not_started():
+    mine = [ticket("x-epic1", "in_progress", type="epic"), ticket("x-aaaaa", "ready", parent="x-epic1")]
+    track = grouped([raw("app", mine, prs=[pull(7, "feat: a", "af/x-aaaaa-a")], branches=[branch("af/x-aaaaa-b")])])["tracks"][0]
+    assert track["next"] == ["finish what is left of x-aaaaa: its PR #7 is merged, but there is more unfinished work"]

@@ -19,6 +19,10 @@ DEFAULTS = {"", "HEAD", "main", "master", "detached HEAD"}
 # tracks always keep their blocks: they are what a recap is about.
 LEVELS = ((10, 3, 95), (8, 3, 80), (8, 2, 70), (8, 1, 60), (8, 1, 40), (8, 1, 25))
 KINDS = ("tickets", "pull requests", "branches", "sessions")
+# What a ticket id looks like: a prefix and five characters, with a digit where only the text could tell.
+BRANCH_ID = re.compile(r"^af/([a-z][a-z0-9]*-[a-z0-9]{5})(?![a-z0-9])", re.I)
+TEXT_ID = re.compile(r"(?<![\w/-])([a-z][a-z0-9]*-(?=[a-z]*[0-9])[a-z0-9]{5})(?![\w-])", re.I)
+BETWEEN = re.compile(r"[\s,;&+`*#()\[\]]*(?:and\b)?[\s,;&+`*#()\[\]]*")  # what separates the ids of one list
 REFS = re.compile(r"\b(?:refs?|closes?|fix(?:es)?|resolves?)\b[:\s]+(.{0,200})", re.I)
 
 
@@ -41,13 +45,45 @@ class Ids:
             return []
         return list(dict.fromkeys(i for m in self.pattern.finditer(value) if (i := m[1].lower()) in self.known))
 
+    def listed(self, text: str) -> list[str]:
+        """The ids of the list a text starts with: "a, b and c. Follow-up: d" names three."""
+        found, end = [], None
+        for m in self.pattern.finditer(text) if self.pattern else ():
+            if m[1].lower() not in self.known:
+                continue
+            if end is not None and not BETWEEN.fullmatch(text[end:m.start(1)]):
+                break
+            found.append(m[1].lower())
+            end = m.end(1)
+        return found
+
+    def all_of(self, pr: dict) -> list[str]:
+        """The tickets a pull request is for: its branch says it best, then its title, then its "Refs" lines. One that
+        only publishes the ticket file names tickets it did not work on."""
+        if UPKEEP.match(pr.get("title") or ""):
+            return []
+        refs = [i for m in REFS.finditer(pr.get("body") or "") for i in self.listed(m[1])]
+        return list(dict.fromkeys(self.find(pr.get("headRefName") or "")[:1] + self.find(pr.get("title") or "") + refs))
+
     def of_pr(self, pr: dict) -> str | None:
-        """The ticket a pull request is for: its branch says it best, then its title, then a "Refs" line."""
-        refs = " ".join(m[1] for m in REFS.finditer(pr.get("body") or ""))
-        for source in (pr.get("headRefName") or "", pr.get("title") or "", refs):
-            if found := self.find(source):
-                return found[0]
-        return None
+        return next(iter(self.all_of(pr)), None)
+
+    def merged(self, prs: list[dict]) -> dict[str, int]:
+        """The tickets whose pull request is merged, whatever their status says, with its number."""
+        found: dict[str, int] = {}
+        for pr in prs:
+            for id_ in self.all_of(pr):
+                found.setdefault(id_, pr["number"])
+        return found
+
+    def unknown(self, pr: dict) -> str | None:
+        """The ticket a pull request names when no tracker here holds it: nobody here can tell whether it was reviewed."""
+        if named := BRANCH_ID.match(pr.get("headRefName") or ""):
+            return None if named[1].lower() in self.known else named[1].lower()
+        if self.of_pr(pr):
+            return None
+        text = " ".join(m[1] for m in REFS.finditer(pr.get("body") or ""))
+        return next((m[1].lower() for m in TEXT_ID.finditer(text)), None)
 
 
 def area(title: str) -> str:
@@ -102,7 +138,7 @@ class Builder:
         self.of_ticket: dict[str, tuple] = {}
         self.of_pr: dict[tuple, tuple] = {}
         self.of_branch: dict[tuple, tuple] = {}
-        self.merged_pr: dict[str, int] = {}
+        self.merged_pr: dict[str, str] = {}
 
     # -------------------------------------------------------------- placing
 
@@ -157,13 +193,15 @@ class Builder:
         for repo in self.repos:
             for pr in repo["prs"]:
                 pr = {**pr, "repo": repo["name"]}
-                # A pull request that only publishes the ticket file names tickets it did not work on.
-                id_ = None if UPKEEP.match(pr["title"]) else (
-                    self.ids.of_pr(pr) or named_branch.get((repo["name"], pr.get("headRefName"))))
-                if id_ and pr.get("mergedAt"):
-                    self.merged_pr.setdefault(id_, pr["number"])
+                named = self.ids.all_of(pr)
+                if not named and not UPKEEP.match(pr["title"]):
+                    named = [i for i in [named_branch.get((repo["name"], pr.get("headRefName")))] if i]
+                id_ = next(iter(named), None)
+                for i in named if pr.get("mergedAt") else ():
+                    elsewhere = repo["name"] if repo["name"] != self.tickets[i]["repo"] else ""
+                    self.merged_pr.setdefault(i, f"{elsewhere}#{pr['number']}")
+                pr["ticket"], pr["unknown_ticket"] = id_, self.ids.unknown(pr)
                 pr.pop("body", None)
-                pr["ticket"] = id_
                 home = for_ticket(id_) if id_ else unit(repo["name"])
                 home["prs"].append(pr)
                 if not id_:
@@ -298,13 +336,27 @@ class Builder:
 
     # -------------------------------------------------------------- describing
 
-    def merged(self, ticket: dict) -> int | None:
-        return self.merged_pr.get(ticket["id"].lower()) or ticket.get("merged_pr")
+    def merged(self, ticket: dict) -> str:
+        return self.merged_pr.get(ticket["id"].lower()) or (f"#{ticket['merged_pr']}" if ticket.get("merged_pr") else "")
+
+    def below(self, epic: dict) -> tuple[list[dict], list[dict]]:
+        """An epic's tickets at any depth, and the open epics in it. The tickets of those are tracks of their own."""
+        kids, open_epics, seen, todo = [], [], {epic["id"].lower()}, [epic["id"].lower()]
+        while todo:
+            for k in self.children.get(todo.pop(), []):
+                if k["id"].lower() in seen:
+                    continue
+                seen.add(k["id"].lower())
+                if k.get("type") == "epic":
+                    open_epics += [k] * (k["status"] not in ("done", "cancelled"))
+                    continue
+                kids += [k] * (k["status"] != "cancelled")
+                todo.append(k["id"].lower())
+        return kids, open_epics
 
     def describe(self, key: tuple, track: dict) -> dict:
         epic = track["epic"]
-        kids = [k for k in self.children.get(epic["id"].lower(), []) if k["status"] != "cancelled"
-                and k.get("type") != "epic"] if epic else track["tickets"]
+        kids, open_epics = self.below(epic) if epic else (track["tickets"], [])
         landed_prs = [pr for pr in track["prs"] if pr.get("mergedAt")]
         open_prs = [pr for pr in track["prs"] if not pr.get("mergedAt")]
         # One merged pull request doesn't finish a ticket that has more open work.
@@ -315,9 +367,11 @@ class Builder:
             if t["status"] in OPEN:
                 number = self.merged(t)
                 (to_close if number and t["status"] != "blocked" and t["id"].lower() not in more else flight).append({**t, "merged_pr": number})
-        ready_merged = [k for k in kids if k["status"] == "ready" and self.merged(k) and k["id"].lower() not in more]
-        to_close += [{**k, "merged_pr": self.merged(k)} for k in ready_merged]
-        waiting = [k for k in kids if k["status"] in ("ready", "backlog") and k not in ready_merged]
+        ready_merged = [{**k, "merged_pr": self.merged(k)} for k in kids if k["status"] == "ready" and self.merged(k)]
+        to_close += [k for k in ready_merged if k["id"].lower() not in more]
+        partly = [k for k in ready_merged if k["id"].lower() in more]
+        merged_ids = {k["id"] for k in ready_merged}
+        waiting = [k for k in kids if k["status"] in ("ready", "backlog") and k["id"] not in merged_ids]
         done_now = [t for t in track["tickets"] if t["status"] == "done"]
         live = [t for t in flight if t["status"] in ("claimed", "in_progress") and (t.get("lease_until") or "") > self.now]
         idle = [t for t in flight if t["status"] in ("claimed", "in_progress") and t not in live]
@@ -329,8 +383,9 @@ class Builder:
         fresh_prs = [pr for pr in open_prs if not pr.get("stale") and not held(pr)]
         code = [b for b in track["branches"] if not b.get("note", "").startswith("leftover") and not held(b)]
         moved = bool(done_now or landed_prs or track["commits"])
+        complete = bool(epic and kids and not (open_prs or code or flight or open_epics) and all(k["status"] == "done" for k in kids))
         # An old draft or an expired claim is a next step of a track that landed work, not a sign that the track stands still.
-        if epic and kids and not open_prs and all(k["status"] == "done" for k in kids):
+        if complete:
             stage = "finished"
         elif review or any(not pr.get("isDraft") for pr in fresh_prs):
             stage = "in review"
@@ -340,13 +395,13 @@ class Builder:
             stage = "blocked"
         elif (idle or open_prs) and not moved:
             stage = "stalled"
-        elif waiting or to_close or flight or open_prs:
+        elif waiting or ready_merged or to_close or flight or open_prs or open_epics:
             stage = "landed, more to do" if moved else "planned"
         elif any((s.get("log") or {}).get("open") for s in track["sessions"]) and not (done_now or landed_prs):
             stage = "open in a session"
         else:
             stage = "finished"
-        counts = {"planned": len(waiting), "building": len(live) + len(idle), "in review": len(review), "blocked": len(blocked),
+        counts = {"planned": len(waiting), "building": len(live) + len(idle) + len(partly), "in review": len(review), "blocked": len(blocked),
                   "merged, to close": len(to_close), "done": sum(k["status"] == "done" for k in kids)}
         dates = [t.get("updated_at") or "" for t in track["tickets"]] + [s["at"] for s in track["sessions"]]
         dates += [pr.get("mergedAt") or pr.get("updatedAt") or "" for pr in track["prs"]]
@@ -358,7 +413,7 @@ class Builder:
             "landed_tickets": [{"id": t["id"], "title": t["title"]} for t in done_now], "landed_prs": landed_prs,
             "open_prs": open_prs, "branches": track["branches"], "direct_commits": track["commits"],
             "now": self.now_steps(open_prs, blocked, idle, live, review),
-            "next": self.next_steps(to_close, waiting, epic, kids),
+            "next": self.next_steps(to_close, partly, waiting, open_epics, epic if complete else None),
             "planned": [{"id": t["id"], "title": t["title"], "status": t["status"], "waits_for": t.get("blocked_by") or []}
                         for t in waiting],
             "ticket_ids": sorted({t["id"].lower() for t in [*kids, *track["tickets"]]}),
@@ -371,7 +426,9 @@ class Builder:
     def now_steps(self, open_prs, blocked, idle, live, review) -> list[str]:
         steps = []
         for pr in open_prs:
-            name = f"{pr['repo']}#{pr['number']}"
+            missing = pr.get("unknown_ticket")
+            named = missing or pr.get("ticket")
+            name = f"{pr['repo']}#{pr['number']}" + (f" ({named})" if named else "")
             if pr.get("mergeable") == "CONFLICTING":
                 steps.append(f"{name}: resolve its conflicts")
             elif pr.get("checks") == "failing":
@@ -382,8 +439,12 @@ class Builder:
                 steps.append(f"{name}: make the changes its reviewer asked for")
             elif pr.get("checks") == "passing" and pr.get("mergeable") == "MERGEABLE":
                 t = self.tickets.get(pr.get("ticket") or "", {})
-                steps.append(f"{name}: checks pass, no conflicts, but {t['id']} is {STATUS.get(t['status'], t['status'])}"
-                             if t.get("status") in OPEN else f"{name}: ready to merge (checks pass, no conflicts)")
+                if t.get("status") in OPEN:
+                    steps.append(f"{name}: its ticket is {STATUS.get(t['status'], t['status'])} (checks pass, no conflicts)")
+                elif missing:
+                    steps.append(f"{name}: review unknown, its ticket isn't in a tracker here (checks pass, no conflicts)")
+                else:
+                    steps.append(f"{name}: ready to merge (checks pass, no conflicts)")
             else:
                 steps.append(f"{name}: open, checks {pr.get('checks', 'unknown')}")
             if pr.get("stale"):
@@ -398,10 +459,11 @@ class Builder:
         return steps
 
     @staticmethod
-    def next_steps(to_close, waiting, epic, kids) -> list[str]:
+    def next_steps(to_close, partly, waiting, open_epics, complete) -> list[str]:
         steps = []
         if to_close:
-            steps.append("close if complete, its PR is merged: " + ", ".join(f"{t['id']} (#{t['merged_pr']})" for t in to_close))
+            steps.append("close if complete, its PR is merged: " + ", ".join(f"{t['id']} ({t['merged_pr']})" for t in to_close))
+        steps += [f"finish what is left of {t['id']}: its PR {t['merged_pr']} is merged, but there is more unfinished work" for t in partly]
         ready = sorted((k for k in waiting if k["status"] == "ready" and not k.get("blocked_by")),
                        key=lambda k: (k.get("priority") or "p9", k["id"]))
         if ready:
@@ -410,8 +472,9 @@ class Builder:
         elif waiting:
             steps.append(f"{len(waiting)} planned, none ready to start: {waiting[0]['id']} {clip(waiting[0]['title'], 80)}"
                          + (f"; +{len(waiting) - 1} more" if len(waiting) > 1 else ""))
-        if epic and kids and epic["status"] != "done" and all(k["status"] == "done" for k in kids):
-            steps.append(f"close the epic {epic['id']}: every ticket is done")
+        steps += [f"epic {e['id']} in it is still open: {clip(e['title'], 80)}" for e in open_epics]
+        if complete and complete["status"] != "done":
+            steps.append(f"close the epic {complete['id']}: every ticket is done")
         return steps
 
     def build(self) -> dict:
@@ -471,7 +534,19 @@ def branch_line(b: dict) -> str:
     facts += [f"{b['unpushed']} not pushed"] * bool(b.get("unpushed"))
     facts += [f"{b['uncommitted']} uncommitted files"] * bool(b.get("uncommitted"))
     facts += ["only on the remote"] * bool(b.get("remote")) + [b.get("note")] * bool(b.get("note"))
-    return f"{b['repo']} {b['name']} ({', '.join(facts)}; {b['last'][:10]})"
+    return f"{branch_name(b)} ({', '.join(facts)}; {b['last'][:10]})"
+
+
+def branch_name(b: dict) -> str:
+    clone = re.split(r"[\\/]", b.get("clone") or "")[-1]
+    return f"{b['repo']} {b['name']}" + (f" in {clone}" if clone else "")
+
+
+def code_line(t: dict, few: int | None) -> str:
+    """Every branch and working tree with unfinished code: the first ones with their facts, the rest by name."""
+    rows = sorted(t["branches"], key=lambda b: b.get("note", "").startswith("leftover"))
+    shown = rows if few is None else rows[:few]
+    return "unfinished code: " + "; ".join([branch_line(b) for b in shown] + [branch_name(b) for b in rows[len(shown):]]) if rows else ""
 
 
 def steps(items: list[str], shown: int | None, chars: int) -> str:
@@ -479,7 +554,7 @@ def steps(items: list[str], shown: int | None, chars: int) -> str:
     if shown is None:
         return "; ".join(items)
     text = [x if x.startswith("close if") else clip(x, chars + 25) for x in items[:shown]]
-    text += [x if x.startswith("close if") else x.partition(": ")[0].partition(" (")[0] for x in items[shown:]]
+    text += [x if x.startswith("close if") else x.partition(": ")[0] for x in items[shown:]]
     return "; ".join(text)
 
 
@@ -509,8 +584,7 @@ def track_lines(t: dict, full: bool = False, few: int | None = 3, chars: int = 9
     if t["now"]:
         out.append(f"now: {steps(t['now'], few and few + 1, chars)}")
     if t["branches"]:
-        code = sorted(t["branches"], key=lambda b: b.get("note", "").startswith("leftover"))
-        out.append(f"unfinished code: {some([branch_line(b) for b in code], few)}")
+        out.append(code_line(t, few))
     if t["next"]:
         out.append(f"next: {steps(t['next'], few and few + 1, chars)}")
     if full and t["planned"]:
@@ -554,8 +628,8 @@ def one_line(t: dict, few: int, chars: int) -> str:
         head += f": {steps(open_, few, chars)}"
     elif t["stage"] != "finished":
         pending = [item for s in t["sessions"] for item in (s.get("log") or {}).get("open", [])]
-        code = [branch_line(b) for b in t["branches"]]
-        head += f": {some([clip(x, chars + 25) for x in code + pending], few)}" if code or pending else ""
+        head += f": {some([clip(x, chars + 25) for x in pending], few)}" if pending else ""
+    head += f" | {code_line(t, few)}" if t["branches"] else ""
     landed = len(t["landed_prs"]) or len(t["landed_tickets"]) or t["direct_commits"]
     return f"{head} | {some(t['repositories'], few, ', ')}" + (f" | {landed} landed" if landed else "")
 
@@ -581,13 +655,13 @@ def render(data: dict, elsewhere: list[dict], level: tuple[int, int, int] = LEVE
         for t in logged:
             s = next(s for s in t["sessions"] if s.get("log"))
             out.append(f"- {clip(t['title'], chars)} [{t['key']}] {', '.join(t['repositories'])}: {clip(goal_of(t), 2 * chars)}")
-            out += ["  " + line for line in log_lines(s, few, chars)]
+            out += ["  " + line for line in (*log_lines(s, few, chars), code_line(t, few)) if line]
     if done:
-        large = [t for t in done if t["size"] >= 8 or t["now"] or t["next"]]
+        large = [t for t in done if t["size"] >= 8 or t["now"] or t["next"] or t["branches"]]
         out += ["", "## Finished"]
         for t in large:
             steps_ = f" | {steps(t['now'] + t['next'], few, chars)}" if t["now"] or t["next"] else ""
-            out.append(f"- {clip(t['title'], chars)} {t['key']}{steps_} | {landed_line(t, few, chars)}")
+            out.append(" | ".join(filter(None, (f"- {clip(t['title'], chars)} {t['key']}{steps_}", code_line(t, few), landed_line(t, few, chars)))))
         if len(done) > len(large):
             out.append("- smaller: " + "; ".join(f"{clip(t['title'], min(chars, 50))} ({some(t['repositories'], 1, ', ')})"
                                                  for t in done if t not in large))
