@@ -11,6 +11,9 @@
     "**Scope:** the current project, unless the user asks for more.",
     "Never widen the scope on your own",
     "never as in progress",
+    "It never joins two tracks because one session worked on both.",
+    "Keep every track with open work",
+    "so it can still be missing",
     "Don't write \"nothing\n  happened\" for a repository you couldn't read.",
     "A recap is not a go-ahead"
   ],

@@ -15,6 +15,7 @@ spec = importlib.util.spec_from_file_location("flow_tracks_collect", PATH)
 collect = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = collect
 spec.loader.exec_module(collect)
+tracks, shared_logs = collect.tracks, collect.shared_logs
 
 NOW = datetime.now(timezone.utc)
 SINCE = NOW - timedelta(days=7)
@@ -63,6 +64,9 @@ def tools(monkeypatch, tmp_path):
     (tmp_path / "claude" / "projects").mkdir(parents=True)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))  # never the real sessions
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    (tmp_path / "share" / "private" / "session-logs").mkdir(parents=True)
+    monkeypatch.setenv("CROSS_PC_SHARE", str(tmp_path / "share"))
+    monkeypatch.setenv("CROSS_PC_HOST", "desk")
     return replies, calls
 
 
@@ -152,7 +156,7 @@ def test_sessions_are_listed_by_title_without_their_words(tmp_path, tools, capsy
     assert rows["Release train"]["prs"] == [7]
     assert rows["Release train"]["from"] == str(away)
     assert "from" not in rows["Topic work"]
-    assert collect.main(["--repo", str(repo)]) == 0
+    assert collect.main(["--repo", str(repo), "--repos"]) == 0
     out = capsys.readouterr().out
     assert "Release train" in out and "#7" in out
     assert "private words" not in out
@@ -273,7 +277,7 @@ def test_exported_chats_in_the_checkout_root_are_listed(tmp_path, tools, capsys)
         (f"{day}-141500-review.md", "codex"), (f"{day}-131500-antigravity-session.md", "antigravity"),
         (f"{day}-111500-plan.md", "codex"), (f"{day}-101500-fix-the-widget.txt", "claude"),
         (f"{day}-091500-old-cursor.md", "cursor"), (f"{day}-081500-old-antigravity.md", "antigravity")]
-    assert collect.main(["--repo", str(repo), "--no-prs"]) == 0
+    assert collect.main(["--repo", str(repo), "--no-prs", "--repos"]) == 0
     out = capsys.readouterr().out
     assert "fix-the-widget.txt (claude)" in out and "antigravity-session.md (antigravity)" in out
     assert "private words" not in out and "review it" not in out
@@ -453,13 +457,278 @@ def test_collector_runs_only_reading_commands(tmp_path, tools, capsys):
     replies["workspaces list"] = {"workspaces": [{"root": str(repo), "available": True}]}
     replies["api user"] = {"login": "me"}
     replies["pr list"] = []
-    assert collect.main(["--all", "--repo", str(repo)]) == 0
+    assert collect.main(["--all", "--repo", str(repo), "--repos"]) == 0
     assert "x-aaaaa in_progress" in capsys.readouterr().out
     seen = {tuple(c[:3]) if c[0] != "git" else tuple(c[:2]) for c in calls}
     assert seen <= {("git", "rev-parse"), ("git", "config"), ("git", "log"), ("git", "for-each-ref"), ("git", "worktree"),
-                    ("git", "--no-optional-locks"), ("git", "show"),
+                    ("git", "--no-optional-locks"), ("git", "show"), ("git", "rev-parse"),
                     ("agent-flow", "workspaces", "list"), ("agent-flow", "list", "--all"),
                     ("gh", "repo", "view"), ("gh", "api", "user"), ("gh", "pr", "list")}
     assert all("--get" in c for c in calls if c[:2] == ["git", "config"])
     assert all(c[2] == "list" for c in calls if c[:2] == ["git", "worktree"])
     assert all(c[2] == "status" for c in calls if c[1] == "--no-optional-locks")
+
+
+# ------------------------------------------------------------------ more sources
+
+def test_a_name_the_user_gave_wins_over_a_generated_title(tmp_path, tools, capsys):
+    repo = make_repo(tmp_path / "widget")
+    session(tmp_path, "named-only", repo, None)
+    append(tmp_path, "named-only", '{"type":"custom-title","customTitle":"widget-crop"}', '{"type":"agent-name","agentName":"other"}')
+    session(tmp_path, "both", repo, "Generated")
+    append(tmp_path, "both", '{"type":"custom-title","customTitle":"First"}', '{"type":"custom-title","customTitle":"widget-export"}',
+           '{"type":"ai-title","aiTitle":"Generated later"}')
+    entry = report(capsys, "--repo", str(repo), "--no-prs")["repositories"][0]
+    assert {s["title"] for s in entry["sessions"]} == {"widget-crop", "widget-export"}
+    assert entry["sessions_left_out"] == {"scripted": 0, "untitled": 0}
+
+
+def test_a_session_counts_where_it_edited_files(tmp_path, tools, capsys):
+    repo, away = make_repo(tmp_path / "widget"), tmp_path / "away"
+    away.mkdir()
+    for name, file in (("edits", "../widget/src/a.py"), ("elsewhere", "notes.md")):
+        session(tmp_path, name, away, name)
+        append(tmp_path, name, json.dumps({"type": "file-history-delta", "trackingPath": file}, separators=(",", ":")))
+    entry = report(capsys, "--repo", str(repo), "--no-prs")["repositories"][0]
+    assert [(s["title"], s["edits"]) for s in entry["sessions"]] == [("edits", 1)]
+
+
+def test_more_pull_requests_are_asked_for_while_the_period_reaches_further(tools):
+    replies, calls = tools
+    pr = {"title": "t", "url": "u", "author": {"login": "me"}, "createdAt": RECENT, "headRefName": "b", "mergedAt": RECENT,
+          "body": "Long text\n\nRefs x-aaaaa"}
+    replies["--state open"] = []
+    replies["--limit 100 --state merged"] = [{**pr, "number": n} for n in range(100)]
+    replies["--limit 400 --state merged"] = [{**pr, "number": n} for n in range(150)]
+    result, _ = collect.pull_requests({"key": "github.com/acme/widget"}, SINCE, "me")
+    assert (result["merged_count"], result["partial"]) == (150, False)
+    assert (result["merged"][0]["refs"], "body" in result["merged"][0]) == ("Refs x-aaaaa", False)
+    del replies["--limit 400 --state merged"]  # the longer list fails: keep the shorter one and say so
+    result, _ = collect.pull_requests({"key": "github.com/acme/widget"}, SINCE, "me")
+    assert (result["merged_count"], result["partial"]) == (100, True)
+    calls.clear()  # a fork whose upstream is busy: no page is the user's
+    result, _ = collect.pull_requests({"key": "github.com/acme/widget"}, SINCE, "someone")
+    assert (result["merged_count"], result["partial"]) == (0, True)
+    assert not any("400" in c for c in calls)
+
+
+LOG = """# Work log
+
+## Goal
+
+Make the crop
+tool faster.
+
+## Done
+
+- x-aaaaa: merged.
+
+## Open
+
+1. Measure again
+   on a large file.
+2. Update the docs.
+
+## Waiting on the user
+
+- None.
+
+## Files and branches
+
+- not an open point
+"""
+
+
+def store(tmp_path: Path) -> Path:
+    return tmp_path / "share" / "private" / "session-logs"
+
+
+def share_session(tmp_path: Path, id_: str, name: str, cwd: str, host: str = "laptop", at: str = RECENT, log: str = "") -> None:
+    ids = store(tmp_path) / "session-ids" / f"{host}.jsonl"
+    ids.parent.mkdir(exist_ok=True)
+    with ids.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"at": at, "agent": "claude", "name": name, "session_id": id_, "cwd": cwd}) + "\n")
+    if log:
+        folder = store(tmp_path) / "wrapups" / f"2026-01-02-0304-{host}"
+        folder.mkdir(parents=True)
+        (folder / f"{name}.md").write_text(log, encoding="utf-8")
+        (folder / "wrapup.json").write_text(json.dumps({
+            "started": datetime.fromisoformat(at).timestamp(),
+            "sessions": [{"session_id": id_, "name": name, "cwd": cwd, "log": f"C:\\old\\{name}.md"}]}), encoding="utf-8")
+
+
+def test_sessions_and_work_logs_of_other_pcs(tmp_path, tools, capsys):
+    repo = make_repo(tmp_path / "widget")
+    session(tmp_path, "local-one", repo, "Local")
+    share_session(tmp_path, "local-one", "Local", str(repo), host="desk")
+    share_session(tmp_path, "far-one", "widget-crop", "E:\\src\\widget.worktrees\\topic", log=LOG)
+    share_session(tmp_path, "far-old", "Long ago", "E:\\src\\widget", at=OLD)
+    share_session(tmp_path, "far-other", "Other", "E:\\src\\widget-two")
+    with (store(tmp_path) / "session-ids" / "laptop.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write('{"at": 5}\nnot json\n')
+    data = report(capsys, "--root", str(tmp_path), "--no-prs")
+    rows = {s["title"]: s for s in data["repositories"][0]["sessions"]}
+    assert set(rows) == {"Local", "widget-crop"}
+    assert rows["widget-crop"]["host"] == "laptop" and "host" not in rows["Local"]
+    log = next(s["log"] for s in data["loose_sessions"] if s["title"] == "widget-crop")
+    assert log["goal"] == "Make the crop tool faster."
+    assert (log["open"], log["waiting"]) == (["Measure again on a large file.", "Update the docs."], [])
+    assert list(data["other_hosts"]) == ["laptop"]
+    reasons = {u["source"]: u["reason"] for u in data["unread"]}
+    assert reasons["session logs of all PCs"] == "2 records could not be read"
+    assert "Other in E:\\src\\widget-two" in reasons["sessions of other PCs"]
+
+
+def test_exported_chats_of_all_pcs_are_listed_by_name(tmp_path, tools, capsys):
+    make_repo(tmp_path / "src" / "widget")
+    day = (NOW - timedelta(days=1)).strftime("%Y-%m-%d")
+    for project, name in (("widget", f"{day}-101010-fix-the-crop.txt"), ("widget", f"{day}-111111-fix-the-crop.txt"),
+                          ("widget", "2020-01-01-101010-old.txt"), ("gadget", f"{day}-101010-not-in-scope.md")):
+        (store(tmp_path) / project).mkdir(exist_ok=True)
+        (store(tmp_path) / project / name).write_text("private words", encoding="utf-8")
+    receipts = store(tmp_path) / "project-session-archives-2026-01-01" / "_receipts"
+    receipts.mkdir(parents=True)
+    (receipts / "batch.json").write_text(json.dumps({"host": "Laptop", "files": [
+        {"disposition": "copied", "new": f"C:/share/widget/{day}-111111-fix-the-crop.txt"}]}), encoding="utf-8")
+    data = report(capsys, "--root", str(tmp_path / "src"), "--no-prs")
+    assert [(e["project"], e["name"], e["files"], e["host"]) for e in data["exports"]] == [("widget", "fix-the-crop", 2, "laptop")]
+    assert "private words" not in json.dumps(data)
+
+
+def test_a_missing_shared_folder_is_reported(tmp_path, tools, capsys, monkeypatch):
+    make_repo(tmp_path / "widget")
+    monkeypatch.setenv("CROSS_PC_SHARE", str(tmp_path / "nowhere"))
+    assert "other PCs can be missing" in report(capsys, "--repo", str(tmp_path / "widget"), "--no-prs")["unread"][0]["reason"]
+    monkeypatch.delenv("CROSS_PC_SHARE")
+    monkeypatch.setattr(shared_logs, "CONFIG", tmp_path / "no-config.json")
+    assert "no shared folder is set" in report(capsys, "--repo", str(tmp_path / "widget"), "--no-prs")["unread"][0]["reason"]
+
+
+# ------------------------------------------------------------------ tracks
+
+def pull(number: int, title: str, branch: str = "topic", **extra) -> dict:
+    return {"number": number, "title": title, "headRefName": branch, "refs": "", "mergedAt": RECENT, **extra}
+
+
+def work(name: str, tickets=(), merged=(), open_=(), sessions=(), commits=(), branches=()) -> dict:
+    return {"name": name, "_work": {
+        "key": f"github.com/acme/{name}", "tickets": {t["id"]: t for t in tickets}, "sessions": list(sessions), "all_merged": list(merged),
+        "merged": list(merged), "open": list(open_), "branches": list(branches), "uncommitted": [], "commits": list(commits)}}
+
+
+def worked(id_: str, title: str, prs=(), **extra) -> dict:
+    return {"id": id_, "title": title, "last_active": RECENT, "prs": list(prs), "harness": "claude-code", "branch": "", **extra}
+
+
+def build(*repos: dict, logs: dict | None = None) -> dict:
+    return tracks.build(repos, {"sessions": [], "logs": logs or {}, "exports": [], "host": "desk"}, SINCE, NOW)
+
+
+def by_title(data: dict) -> dict[str, dict]:
+    return {t["title"]: t for t in data["tracks"]}
+
+
+def test_an_epic_collects_work_from_other_repositories():
+    epic = ticket("x-epic1", "in_progress", type="epic", title="Faster crops")
+    data = build(
+        work("widget", [epic, ticket("x-aaaaa", "done", parent="x-epic1"), ticket("x-bbbbb", "ready", parent="x-epic1"),
+                        ticket("x-ccccc", "review", parent="x-epic1")], [pull(1, "feat(crop): faster", "af/x-aaaaa-faster")]),
+        work("gadget", merged=[pull(7, "feat: use the faster crop", refs="Refs x-ccccc")]))
+    track = by_title(data)["Faster crops"]
+    assert track["repos"] == ["widget", "gadget"]
+    assert track["epic"] == {"done": 1, "total": 3, "not_started": 1}
+    assert [r["id"] for r in track["to_close"]] == ["x-ccccc"]
+    assert track["state"] == "landed so far, 1 tickets not started"
+
+
+def test_equal_titles_in_three_repositories_are_one_track():
+    data = build(*(work(name, merged=[pull(3, "chore(icons): new icons")]) for name in ("a", "b", "c")),
+                 work("d", merged=[pull(3, "chore(icons): another change")]))
+    assert by_title(data)["chore(icons): new icons"]["merged_prs"] == 3
+    assert by_title(data)["d: other work"]["merged_prs"] == 1
+
+
+def test_loose_work_is_grouped_by_the_area_its_titles_name():
+    data = build(work("widget", [ticket("x-aaaaa", "done", title="Slow start")], [
+        pull(1, "fix(export): keep the date", "af/x-aaaaa-slow"), pull(2, "feat(export): add a format"),
+        pull(3, "docs(skills): export notes"), pull(4, "fix: a typo")]))
+    found = by_title(data)
+    assert {t: len(v["units"]) for t, v in found.items()} == {"widget: export": 2, "widget: other work": 2}
+    assert data["tracks"][-1]["kind"] == "repo"  # leftovers come last
+
+
+def test_one_session_never_joins_two_tracks():
+    prs = [pull(1, "fix(export): a"), pull(2, "fix(export): b"), pull(3, "fix(crop): a"), pull(4, "fix(crop): b")]
+    data = build(work("widget", merged=prs, sessions=[worked("s1", "widget-all", [1, 3]), worked("s2", "Only looked")]))
+    found = by_title(data)
+    assert set(found) == {"widget: export", "widget: crop"}
+    assert all([s["title"] for s in t["sessions"]] == ["widget-all"] for t in found.values())
+    assert [s["title"] for s in data["loose_sessions"]] == ["Only looked"]
+
+
+def test_sessions_are_matched_by_ticket_owner_and_by_their_work_log():
+    done = ticket("x-aaaaa", "done", owner="claude:1a2b3c4d", title="export: a")
+    log = {"at": RECENT, "goal": "", "open": ["Measure it"], "waiting": ["Which format?"], "refs": "x-bbbbb is merged"}
+    data = build(work("widget", [done, ticket("x-bbbbb", "done", title="export: b")],
+                      sessions=[worked("1a2b3c4d-9999", "widget-export"), worked("far", "widget-far", host="laptop")]), logs={"far": log})
+    track = by_title(data)["widget: export"]
+    assert {s["title"] for s in track["sessions"]} == {"widget-export", "widget-far"}
+    text = "\n".join(tracks.digest(data, "export"))
+    assert "waits for the user: Which format?" in text and "(laptop, " in text
+
+
+def test_editing_the_backlog_makes_no_track():
+    data = build(work("widget", [ticket("x-epic1", "in_progress", type="epic"), ticket("x-aaaaa", "ready", parent="x-epic1"),
+                                 ticket("x-bbbbb", "backlog", parent="x-epic1")]))
+    assert data["tracks"] == []
+
+
+@pytest.mark.parametrize("status, extra, state", [
+    ("claimed", {"lease_until": (NOW + timedelta(hours=1)).isoformat()}, "in progress"), ("claimed", {"lease_until": OLD}, "stalled"),
+    ("review", {}, "in review"), ("blocked", {}, "blocked"), ("blocked", {"labels": ["needs-human"]}, "waiting on you"),
+    ("done", {}, "only tickets closed"),
+])
+def test_the_state_of_a_track(status, extra, state):
+    assert build(work("widget", [ticket("x-aaaaa", status, **extra)]))["tracks"][0]["state"] == state
+
+
+def test_words_that_look_like_a_ticket_are_not_one():
+    known = ticket("session-a1b2c", "done")
+    data = build(work("widget", [known], [pull(1, "feat: add session-store", refs="Refs session-a1b2c"),
+                                          pull(2, "feat: add session-store again", "session-store"),
+                                          pull(3, "feat: third", "af/session-qwert-new")]))
+    assert {r["id"] for t in data["tracks"] for r in t["units"]} == {"session-a1b2c", None, "session-qwert"}
+    assert "its ticket is not in a tracker here" in str(data["tracks"])
+
+
+def test_the_totals_add_up_and_open_work_is_never_cut():
+    many = [pull(n, f"fix(area{n // 2}): change {n}") for n in range(1000)]
+    late = pull(900, "feat: the last open one", checks="failing", updatedAt=RECENT)
+    data = build(work("widget", merged=[*many, pull(901, "chore(tracker): publish")], open_=[late]))
+    found = data["found"]
+    assert found["merged_prs"] + found["open_prs"] == found["prs_in_tracks"] + found["prs_tracker_upkeep"] == 1002
+    text = "\n".join(tracks.digest(data))
+    assert "PR #900 open, checks failing" in text
+    assert len(text) < 30_000 and "more; --track" in text
+
+
+def test_unfinished_branches_direct_commits_and_changed_files(tmp_path, tools, capsys):
+    replies, _ = tools
+    repo = make_repo(tmp_path / "widget", "https://github.com/acme/widget.git")
+    commit(repo, "fix: squashed (#5)")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    for branch in ("started", "merged-one", "theirs"):
+        git(repo, "switch", "-q", "-c", branch, "main")
+        commit(repo, f"feat: {branch}", "other@example.com" if branch == "theirs" else "me@example.com")
+        if branch == "theirs":
+            git(repo, "commit", "-q", "--amend", "--allow-empty", "--no-edit", "--author=O <other@example.com>")
+    git(repo, "switch", "-q", "main")
+    (repo / "new.txt").write_text("x", encoding="utf-8")
+    replies["--state open"] = []
+    replies["--state merged"] = [{**pull(5, "fix: squashed"), "headRefName": "merged-one", "author": {"login": "me"}, "createdAt": RECENT,
+                                  "mergedAt": (NOW + timedelta(minutes=5)).isoformat()}]
+    data = report(capsys, "--repo", str(repo))
+    facts = [f for t in data["tracks"] for r in t["units"] for f in r["facts"]]
+    assert facts == ["branch started without a pull request, only on this PC"]
+    assert [r["title"] for t in data["tracks"] for r in t["units"] if r["commits"]] == ["feat: mine"]  # not the squashed one
+    assert [(u["branch"], u["files"]) for u in data["uncommitted"]] == [("main", 1)]

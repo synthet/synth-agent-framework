@@ -8,6 +8,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `flow-tracks` prints development tracks instead of one list per repository. They are built from epics, tickets and equal PR titles
+  that reach several repositories, and the area that titles name. Each shows its state, open and landed work, sessions and the open
+  points of work logs. It also reads sessions the user named (they were left out as untitled), sessions, work logs and exported chats of
+  other PCs from the shared `session-logs` folder, unfinished branches, uncommitted files and more than 100 merged PRs, and
+  reports what it couldn't place. `--track` prints one track in full; `--repos` prints the former lists (scf-sa8tj). flow 0.8.0.
 - `session-shutdown`: one watcher session per PC wraps up each Claude Code session once it is idle or stale, then writes and stores the
   summary and shuts Windows down (`shutdown.py arm`, `next`, `stand-in`, `finish`, `cancel`). Any input during the countdown stops it,
   no program is forced to close, and an armed shutdown works once. `session-wrapup` accepts sessions that join later (scf-3oqic).
