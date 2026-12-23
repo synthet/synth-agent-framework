@@ -1114,6 +1114,14 @@
       "family": "agent-ops"
     },
     {
+      "id": "session-shutdown",
+      "source": ".claude/skills/session-shutdown",
+      "pack": "global",
+      "global": false,
+      "projects": [],
+      "family": "agent-ops"
+    },
+    {
       "id": "session-store",
       "source": ".claude/skills/session-store",
       "pack": "global",
