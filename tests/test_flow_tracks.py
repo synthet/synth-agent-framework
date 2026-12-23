@@ -504,6 +504,20 @@ def test_stages_and_next_steps():
     merged = one(ticket("x-aaaaa", "review"), prs=[pull(8, "feat: x", "af/x-aaaaa-x")])
     assert merged["stage"] == "landed, more to do"
     assert merged["next"] == ["close if complete, its PR is merged: x-aaaaa (#8)"]
+    # A ticket waits for its reviewer, however long ago it was submitted.
+    assert one(ticket("x-aaaaa", "review", updated_at=OLD))["stage"] == "in review"
+    # An old draft or an expired claim doesn't make a track that landed work this week stand still.
+    draft = {**ready_pr, "isDraft": True, "stale": True, "updatedAt": OLD}
+    alone = one(ticket("x-aaaaa", "backlog"), prs=[draft])
+    assert (alone["stage"], alone["next"]) == ("stalled", [f"app#7: finish the draft (no change since {OLD[:10]})"])
+    assert one(ticket("x-aaaaa", "backlog"), ticket("x-bbbbb", "done"), prs=[draft])["stage"] == "landed, more to do"
+    expired = one(ticket("x-aaaaa", "in_progress", lease_until=OLD, owner="codex:1"), ticket("x-bbbbb", "done"))
+    assert (expired["stage"], expired["next"]) == ("landed, more to do", ["x-aaaaa: claimed by codex:1, lease expired"])
+    # Blocked means that nothing can be started.
+    held = ticket("x-aaaaa", "blocked", unblock_condition="the owner decides")
+    assert one(held, ticket("x-bbbbb", "backlog"))["stage"] == "blocked"
+    assert one(held, ticket("x-bbbbb", "ready", blocked_by=["x-aaaaa"]))["stage"] == "blocked"
+    assert one(held, ticket("x-bbbbb", "ready"))["stage"] == "planned"
     done = one(ticket("x-aaaaa", "done"), branches=[branch("af/x-aaaaa-x", last=OLD)])
     assert (done["stage"], done["branches"][0]["note"]) == ("finished", "leftover, its ticket is done")
     assert done["next"] == ["close the epic x-epic1: every ticket is done"]
@@ -733,3 +747,14 @@ def test_one_track_can_be_printed_in_full(tmp_path, tools, capsys):
     out = capsys.readouterr().out
     assert all(f"step {n}" in out for n in range(8)) and "more" not in out
     assert collect.main(["--repo", str(repo), "--no-prs", "--track", "nothing-like-it"]) == 1
+
+
+def test_a_branch_cut_from_a_leftover_one_is_no_unfinished_code():
+    epic = ticket("x-epic1", "in_progress", type="epic")
+    tickets = [epic, ticket("x-aaaaa", "done", parent="x-epic1"), ticket("x-bbbbb", "ready", parent="x-epic1")]
+    leftover, twin = branch("af/x-aaaaa-x", last=OLD, tip="abc"), branch("af/x-bbbbb-y", last=OLD, tip="abc")
+    track = grouped([raw("app", tickets, branches=[leftover, twin])])["tracks"][0]
+    assert track["stage"] == "landed, more to do"
+    assert [b["note"] for b in track["branches"]] == ["leftover, its ticket is done", "leftover, same commits as af/x-aaaaa-x"]
+    track = grouped([raw("app", tickets, branches=[leftover, {**twin, "tip": "def"}])])["tracks"][0]
+    assert track["stage"] == "building"

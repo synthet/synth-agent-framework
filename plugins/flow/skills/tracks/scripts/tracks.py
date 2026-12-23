@@ -170,6 +170,12 @@ class Builder:
                     home["branches"].append(branch)
                 else:
                     self.unplaced["branches"].append(branch)
+            # A branch that was only cut from a leftover one holds nothing of its own.
+            here = [b for u in (*by_ticket.values(), *rest) for b in u["branches"] if b["repo"] == repo["name"]]
+            old = {b["tip"]: b["name"] for b in here if b.get("tip") and b.get("note", "").startswith("leftover")}
+            for b in here + [b for b in self.unplaced["branches"] if b["repo"] == repo["name"]]:
+                if b.get("tip") in old and not b.get("note") and not b["uncommitted"]:
+                    b["note"] = f"leftover, same commits as {old[b['tip']]}"
             for subject in repo["direct"]:
                 found = self.ids.find(subject)
                 if found:
@@ -288,18 +294,19 @@ class Builder:
         idle = [t for t in flight if t["status"] in ("claimed", "in_progress") and t not in live]
         review = [t for t in flight if t["status"] == "review"]
         blocked = [t for t in flight if t["status"] == "blocked"]
-        fresh_review = [t for t in review if (t.get("updated_at") or "") >= self.since[:19]]
         fresh_prs = [pr for pr in open_prs if not pr.get("stale")]
-        if any(not pr.get("isDraft") for pr in fresh_prs) or fresh_review:
+        moved = bool(done_now or landed_prs or track["commits"])
+        # An old draft or an expired claim is a next step of a track that landed work, not a sign that the track stands still.
+        if review or any(not pr.get("isDraft") for pr in fresh_prs):
             stage = "in review"
         elif live or fresh_prs or any(not b.get("note", "").startswith("leftover") for b in track["branches"]):
             stage = "building"
-        elif blocked and not idle and not review:
+        elif blocked and not idle and not any(k["status"] == "ready" and not k.get("blocked_by") for k in waiting):
             stage = "blocked"
-        elif flight or open_prs:
+        elif (idle or open_prs) and not moved:
             stage = "stalled"
-        elif waiting or to_close:
-            stage = "landed, more to do" if done_now or landed_prs or track["commits"] else "planned"
+        elif waiting or to_close or flight or open_prs:
+            stage = "landed, more to do" if moved else "planned"
         elif any((s.get("log") or {}).get("open") for s in track["sessions"]) and not (done_now or landed_prs):
             stage = "open in a session"
         else:
@@ -337,6 +344,8 @@ class Builder:
                 steps.append(f"{name}: ready to merge (checks pass, no conflicts)")
             else:
                 steps.append(f"{name}: open, checks {pr.get('checks', 'unknown')}")
+            if pr.get("stale"):
+                steps[-1] += f" (no change since {(pr.get('updatedAt') or 'before the period')[:10]})"
         with_pr = " ".join(pr.get("headRefName") or "" for pr in open_prs)
         steps += [f"{t['id']}: in review{', needs a person' if 'needs-human' in (t.get('labels') or []) else ''}"
                   for t in review if t["id"] not in with_pr]

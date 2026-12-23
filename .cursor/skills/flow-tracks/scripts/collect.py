@@ -627,9 +627,9 @@ def unfinished(clone: Path, base: str, since: datetime, authors: list[str], merg
     merged_at = {pr["headRefName"]: (pr["number"], when(pr.get("mergedAt"))) for pr in reversed(merged)}
     rows: dict[str, dict] = {}
     refs, _ = run(["git", "for-each-ref", f"--no-merged={base}", "--sort=-committerdate",
-                   "--format=%(refname)%09%(committerdate:iso-strict)%09%(authoremail)", "refs/heads", "refs/remotes/origin"],
+                   "--format=%(refname)%09%(committerdate:iso-strict)%09%(authoremail)%09%(objectname)", "refs/heads", "refs/remotes/origin"],
                   clone) if base else ("", "")
-    for ref, at, email in (line.split("\t") for line in (refs or "").splitlines()):
+    for ref, at, email, tip in (line.split("\t") for line in (refs or "").splitlines()):
         remote = ref.startswith("refs/remotes/origin/")
         name = ref.removeprefix("refs/remotes/origin/" if remote else "refs/heads/")
         moment = when(at)
@@ -643,7 +643,7 @@ def unfinished(clone: Path, base: str, since: datetime, authors: list[str], merg
         ahead, _ = run(["git", "rev-list", "--count", f"{base}..{ref}"], clone)
         pushed, _ = run(["git", "rev-list", "--count", ref, "--not", "--remotes"], clone)
         rows[name] = {"name": name, "last": moment.astimezone(UTC).isoformat(), "ahead": int(ahead or 0),
-                      "unpushed": 0 if remote else int(pushed or 0), "uncommitted": 0, "remote": remote}
+                      "unpushed": 0 if remote else int(pushed or 0), "uncommitted": 0, "remote": remote, "tip": tip}
         if closed:
             rows[name]["note"] = f"committed after PR #{number} was merged"
     trees, _ = run(["git", "worktree", "list", "--porcelain"], clone)

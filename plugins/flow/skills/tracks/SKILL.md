@@ -77,10 +77,10 @@ and next steps, and the `coverage` line says how much of the evidence is in a tr
 
 | Stage | Means |
 |---|---|
-| in review | A PR is open for review, or a ticket waits for its reviewer |
+| in review | A PR that changed in the period is open for review, or a ticket waits for its reviewer |
 | building | Someone holds a live claim, a draft PR is open, or code is not merged yet |
-| blocked, stalled | Every open ticket is blocked; or claims expired and nobody is known to work on it |
-| landed, more to do | Something was finished in the period and planned tickets remain |
+| blocked, stalled | Tickets are blocked and none is ready to start; or nothing landed, and all there is are expired claims or old PRs |
+| landed, more to do | Something was finished in the period and tickets or old PRs remain; the next steps name what stands still |
 | planned, finished | Nothing started yet; nothing left open |
 | open in a session | Only a session's work log describes it, often on another PC |
 
