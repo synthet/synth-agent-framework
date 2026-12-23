@@ -12,7 +12,10 @@ All notable changes to this framework are documented here. The format follows
   new plugins, MCP servers and Claude Code versions. Its script types `/exit` and Claude's own resume command into the same
   terminal and checks that the same conversation is back in a new process. It is a dry run without `--apply`, keeps drafts,
   leaves questions to the user, stops background work only when it is named, and never kills a process. `session-fanout` and
-  `session-watch` point to it (scf-v6u6n). agent-ops 0.8.14.
+  `session-watch` point to it (scf-v6u6n). agent-ops 0.8.15.
+- `memory-watch` tells an agent when enough RAM and Windows commit memory are free for a heavy job: one reading per tick of a
+  loop, or a wait that ends after several free readings in a row. A value it can't read never counts as free, and it never
+  ends a program or starts the job by itself (scf-ht10s). agent-ops 0.8.14.
 - `cross-pc-update-checkouts` says to pass `--only` for each approved row whenever a row is left out, also when a session's
   answer took it out, because `apply` alone updates every row. It also tells a crash from exit code 1, and says how long
   to wait after an `apply` that was cut off (scf-t1pru). cross-pc 0.9.3.
