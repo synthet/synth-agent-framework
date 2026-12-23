@@ -513,6 +513,26 @@ def test_a_helper_that_also_reads_or_saves_files_holds(program, worker):
         assert after(program, 1 / 3, io={10: (0, 0), 11: (660 * n, 260 * n), 12: (read * n, wrote * n)})
 
 
+def test_results_saved_beside_many_messages_hold(program):
+    """The more two programs send each other, the less a small file shows. It still counts in full."""
+    after(program, 0, names={10: "pwsh", 11: "node", 12: "esbuild"}, io={10: (0, 0), 11: (0, 0), 12: (0, 0)})
+    for n in range(1, 140):  # 2 KB a sample to the helper, and 20 bytes to a file
+        assert after(program, 1 / 3, io={10: (0, 0), 11: (6000 * n, 2020 * n), 12: (2000 * n, 6000 * n)})
+
+
+def test_a_file_that_another_program_holds_for_a_moment_is_still_replaced(tmp_path, monkeypatch):
+    real, tries = down.os.replace, []
+
+    def replace(source, target):
+        tries.append(source)
+        if len(tries) < 3:
+            raise PermissionError(5, "Access is denied")
+        real(source, target)
+    monkeypatch.setattr(down.os, "replace", replace)
+    down.save(tmp_path / "progress.json", {"t1": 1})
+    assert json.loads((tmp_path / "progress.json").read_text(encoding="utf-8")) == {"t1": 1} and len(tries) == 3
+
+
 @pytest.mark.parametrize("change", [
     {"agent": {"app": "codex", "state": "idle"}}, {"cpu": None}, {"attached": False}, {"text": ""},
     *({"names": {10: "pwsh", 11: name}} for name in ("wsl", "ssh", "docker", "codex", "vim")),

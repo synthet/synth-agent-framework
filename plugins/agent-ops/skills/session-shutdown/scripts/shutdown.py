@@ -98,6 +98,11 @@ def save(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     draft = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     draft.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    for wait in (0.05, 0.1, 0.2, 0.4, 0.8):  # on Windows, a virus scanner or indexer can hold the old file for a moment
+        try:
+            return os.replace(draft, path)
+        except PermissionError:
+            time.sleep(wait)
     os.replace(draft, path)
 
 
@@ -401,15 +406,17 @@ def saved(first: dict, now: dict) -> int:
     """Bytes written since then, without what two programs only sent each other.
 
     A dev server and its helper can ping each other all night: each reads exactly what the other writes, and nothing else.
+    What one of the two wrote and the other didn't read went elsewhere, such as to a file, so that counts.
     """
     moved = {pid: [new - old for old, new in zip(first[pid], now[pid])] for pid in now}
-    alone = dict(moved)
+    alone, elsewhere = dict(moved), 0
     for one, other in itertools.combinations(moved, 2):
         (read, wrote), (read_back, wrote_back) = moved[one], moved[other]
         if one in alone and other in alone and wrote and wrote_back:
             if abs(wrote - read_back) <= 64 + wrote // 50 and abs(wrote_back - read) <= 64 + wrote_back // 50:  # read a moment apart
                 del alone[one], alone[other]
-    return sum(wrote for _, wrote in alone.values())
+                elsewhere += max(wrote - read_back, 0) + max(wrote_back - read, 0)
+    return elsewhere + sum(wrote for _, wrote in alone.values())
 
 
 def progressed(before: dict, now: dict, seconds: float) -> bool:
