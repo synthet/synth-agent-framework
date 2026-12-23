@@ -57,11 +57,12 @@ SHELLS = {"pwsh", "powershell", "cmd", "bash", "sh", "dash", "zsh", "fish", "ksh
 # Their work or its state can't be seen from here: clients of another system, agents, and editors with unsaved text.
 CANT_TELL = {"wsl", "ssh", "plink", "mosh-client", "docker", "docker-compose", "docker-buildx", "podman", "nerdctl", "kubectl",
              "vagrant", "multipass", "adb", "tmux", "hc", "psql", "mysql", "sqlcmd", "aws", "az", "gcloud",
-             "claude", "codex", "cursor-agent", "agy", "gemini", "grok", "opencode", "aider",
+             "claude", "codex", "cursor-agent", "agy", "gemini", "grok", "opencode", "aider", "copilot",
              "vim", "nvim", "vi", "nano", "micro", "emacs", "hx", "edit"}
-EMPTY_PROMPT = re.compile(r"(PS )?[A-Za-z]:[^<>|&]*>|[^\s$#%>]*([$#]|(?<!\d)%)")  # the whole line
-# A prompt of a shell or interpreter with text behind it. A program in the background can run beside it.
-DRAFT = re.compile(r"(PS )?[A-Za-z]:[^<>|]*> ?\S|[^$#]{0,120}[$#\u276f\u279c\u03bb] \S|[^\s%]*(?<!\d)% \S|[\w.-]*>{1,3} \S|\.\.\. \S|In \[\d+\]: \S")
+EMPTY_PROMPT = re.compile(r"(PS )?[A-Za-z]:[^<>|&]*>|[^\s$#%>]*([$#]|(?<!\d)%)|>>>")  # the whole line
+# Agents that run as "node" or "bun", told by the path of their script.
+AGENT = re.compile(r"[\\/](@google[\\/]gemini-cli|cursor-agent[\\/]versions|@openai[\\/]codex|@anthropic-ai[\\/]claude-code|@github[\\/]copilot"
+                   r"|opencode-ai|@qwen-code[\\/]qwen-code)[\\/]", re.IGNORECASE)
 QUIET = 120.0  # seconds in which nothing may have been written to the conversation of a finished session
 
 
@@ -343,6 +344,32 @@ def usage(pid: int) -> Optional[tuple]:
     return ((times[2].value + times[3].value) / 1e7, traffic[3] + traffic[4], traffic[3], traffic[4]) if known else None
 
 
+def command_line(pid: int) -> Optional[str]:
+    """How a process was started. None: that can't be told."""
+    if not WINDOWS:
+        return None
+    kernel, system = ctypes.WinDLL("kernel32"), ctypes.WinDLL("ntdll")
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    handle = ctypes.c_void_p(kernel.OpenProcess(0x1000, False, pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    answer = ctypes.create_string_buffer(70000)  # UNICODE_STRING: its length in bytes, then a pointer to the text behind it
+    failed = system.NtQueryInformationProcess(handle, 60, answer, len(answer), None)  # ProcessCommandLineInformation
+    kernel.CloseHandle(handle)
+    if failed:
+        return None
+    text = ctypes.c_void_p.from_buffer(answer, ctypes.sizeof(ctypes.c_void_p)).value
+    return ctypes.wstring_at(text, ctypes.c_ushort.from_buffer(answer).value // 2) if text else ""
+
+
+def hidden_agent(pid: int, name: str) -> bool:
+    """Whether this is an agent behind the name of the program that runs its script, or that can't be told."""
+    if name not in {"node", "bun"}:
+        return False
+    line = command_line(pid)
+    return line is None or bool(AGENT.search(line))
+
+
 # A process can use one console at a time, so this runs in a helper, as in spaces.attached.
 COLUMN = """
 import ctypes, sys
@@ -375,8 +402,9 @@ def unclear(root: int, names: set, lines: list) -> bool:
     """Whether nobody can tell from this PC if the terminal is needed: work elsewhere, typed text, or output that repeats."""
     if names & CANT_TELL or not lines:
         return True
-    typed = not EMPTY_PROMPT.fullmatch(lines[-1]) if names <= SHELLS else DRAFT.match(lines[-1])
-    if typed and cursor_column(root) != 0:
+    # Behind typed text the cursor isn't at the start of a line. A server started in the background can print its first line
+    # behind the prompt, so the text may have none. An unanswered question looks the same.
+    if not EMPTY_PROMPT.fullmatch(lines[-1]) and cursor_column(root) != 0:
         return True
     return len(lines) >= HISTORY // 2 and len(set(lines)) <= 10  # full of the same lines: new ones wouldn't show
 
@@ -392,6 +420,8 @@ def measure(address: str, table: dict) -> Optional[dict]:
         return None
     programs = sorted(({root} | users | {pid for pid, _ in spaces.under(root, table)}) & set(table))
     names = {table[pid][1] for pid in programs} - spaces.CONSOLE
+    if any(hidden_agent(pid, table[pid][1]) for pid in programs):
+        return None
     text = str(spaces.hc("read", address, "--lines", str(HISTORY)).get("text") or "")
     if unclear(root, names, [line.rstrip() for line in text.splitlines() if line.strip()]):
         return None

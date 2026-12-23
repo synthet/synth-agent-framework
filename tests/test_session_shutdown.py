@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -429,7 +430,7 @@ def test_scripted_sessions_and_unreadable_files_are_seen(tmp_path):
 def program(tmp_path, monkeypatch):
     """One Herdr terminal with a program in it, and a clock that the test moves. "busy" of session-wrapup is the real one."""
     now = {"time": 1_000_000.0, "text": "listening", "cpu": 5.0, "bytes": 1000, "written": 0, "io": None, "names": {10: "pwsh", 11: "node"}, "agent": None,
-           "attached": True, "column": 7, "parents": {}}
+           "attached": True, "column": 0, "parents": {}, "command": "node server.js"}
     monkeypatch.setattr(down.time, "time", lambda: now["time"])
     monkeypatch.setattr(down.watch, "program_path", lambda name: "hc")
     monkeypatch.setattr(down.watch, "rows", lambda *a: [])
@@ -437,6 +438,7 @@ def program(tmp_path, monkeypatch):
     monkeypatch.setattr(down.spaces, "processes", lambda: {pid: (now["parents"].get(pid, 10 if pid > 10 else 1), name) for pid, name in now["names"].items()})
     monkeypatch.setattr(down.spaces, "attached", lambda shell: set(now["names"]) if now["attached"] else None)
     monkeypatch.setattr(down, "cursor_column", lambda root: now["column"])
+    monkeypatch.setattr(down, "command_line", lambda pid: now["command"], raising=False)
     monkeypatch.setattr(down, "usage", lambda pid: now["cpu"] and (now["cpu"] / len(now["names"]), now["bytes"] / len(now["names"]),
                                                                 *(now["io"][pid] if now["io"] else (0, now["written"] / len(now["names"])))))
 
@@ -546,7 +548,10 @@ def test_a_file_that_another_program_holds_for_a_moment_is_still_replaced(tmp_pa
 
 @pytest.mark.parametrize("change", [
     {"agent": {"app": "codex", "state": "idle"}}, {"cpu": None}, {"attached": False}, {"text": ""},
-    *({"names": {10: "pwsh", 11: name}} for name in ("wsl", "ssh", "docker", "codex", "vim")),
+    *({"names": {10: "pwsh", 11: name}} for name in ("wsl", "ssh", "docker", "codex", "copilot", "vim")),
+    {"command": None},
+    {"command": r'"C:\node\node.exe"  "C:\node\node_modules\@google\gemini-cli\bundle\gemini.js"'},
+    {"command": r'"C:\x\cursor-agent\versions\2026.12.01-abc\node.exe" "C:\x\cursor-agent\versions\2026.12.01-abc\index.js"'},
     {"text": "ok\n" * 3000}, {"text": "wait\nok\n" * 1500}])
 def test_what_cannot_be_measured_always_holds(program, change):
     after(program, 0, **change)
@@ -561,20 +566,22 @@ def test_what_cannot_be_measured_always_holds(program, change):
     ({10: "pwsh", 11: "python"}, ">>>", ">>> half = "),
 ])
 def test_typed_text_always_holds_and_an_empty_prompt_does_not(program, names, prompt, draft):
-    after(program, 0, names=names, text=draft)
+    after(program, 0, names=names, text=draft, column=30)
     assert after(program, 500) and not down.stuck(program["state"])
     if prompt:
         assert after(program, 0, text=prompt) and after(program, 46) == []
 
 
-@pytest.mark.parametrize("line, holds", [
-    ("$ git commit -m 'half", True), ("me@pc:~/x$ git comm", True), ("~/x main \u276f git comm", True), ("pc% git comm", True),
-    ("PS D:\\gallery> git comm", True), ("D:\\gallery>del half", True), ("sqlite> select half", True), ("In [3]: half", True),
-    ("$", False), ("PS D:\\gallery>", False), ("Serving HTTP on 127.0.0.1 port 8000", False), ("[12:01] GET /a 200", False), ("50% done", False),
+@pytest.mark.parametrize("line, column, holds", [
+    ("$ git commit -m 'half", 21, True), ("~/x main \u276f git comm", 19, True), ("PS D:\\gallery> git comm", 23, True),
+    ("git comm", 8, True),  # the server printed its first line behind the prompt, so the draft stands alone
+    ("Title of the pull request: half", 31, True), ("Title of the pull request:", 27, True), ("In [3]: half", 12, True),
+    ("$", 2, False), ("PS D:\\gallery>", 15, False), ("me@pc:~/x$", 11, False),
+    ("$ Serving HTTP on 127.0.0.1 port 8000", 0, False), ("[12:01] GET /a 200", 0, False), ("50% done", 0, False),
 ])
-def test_typed_text_beside_a_background_program_holds(program, line, holds):
-    names = {10: "pwsh" if line.startswith(("PS", "D:")) else "bash", 11: "node"}
-    after(program, 0, names=names, text="server started\n" + line)
+def test_typed_text_beside_a_background_program_holds(program, line, column, holds):
+    names = {10: "pwsh" if line.startswith("PS") else "bash", 11: "node"}
+    after(program, 0, names=names, text="server started\n" + line, column=column)
     assert bool(after(program, 500)) is holds
 
 
@@ -586,7 +593,7 @@ def test_a_silent_program_is_told_from_a_draft_by_the_cursor(program, names, col
 
 
 def test_a_script_that_stopped_at_100_percent_is_not_at_a_prompt(program):
-    after(program, 0, names={10: "bash"}, text="100%")
+    after(program, 0, names={10: "bash"}, text="100%", column=4)
     assert after(program, 500)
 
 
@@ -616,6 +623,16 @@ def test_usage_of_a_real_process_grows():
         pass
     now = down.usage(os.getpid())
     assert now[0] - before[0] > 0.1 and now[1] >= before[1] > 0
+
+
+@pytest.mark.skipif(os.name != "nt", reason="asks Windows")
+def test_the_command_line_of_a_real_process_is_read():
+    child = subprocess.Popen([sys.executable, "-c", "input()", "@google/gemini-cli/"], stdin=subprocess.PIPE)
+    try:
+        assert down.command_line(child.pid).endswith("@google/gemini-cli/")
+    finally:
+        child.communicate(b"\n")
+    assert down.command_line(0) is None
 
 
 @pytest.mark.skipif(os.name != "nt", reason="reads Windows process counters")
