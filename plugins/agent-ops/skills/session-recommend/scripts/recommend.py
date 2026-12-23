@@ -189,11 +189,13 @@ def live_row(session_id: str, sessions: Optional[Path]) -> Optional[dict]:
 
 
 def same_question(prompt: dict, live: Optional[dict]) -> bool:
-    return bool(
-        live
-        and live["candidate"]
-        and str(live["status_updated_at"]) == str(prompt.get("status_updated_at"))
-    )
+    """Still the same open question. A missing status timestamp on either side never matches."""
+    if not live or not live.get("candidate"):
+        return False
+    then, now = prompt.get("status_updated_at"), live.get("status_updated_at")
+    if then in (None, "") or now in (None, ""):
+        return False
+    return str(now) == str(then)
 
 
 def packet(prompt: dict, live: dict, projects: Optional[Path] = None, git=git_status) -> dict:
