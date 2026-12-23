@@ -5,7 +5,8 @@
   close WHO ... | --all close these empty spaces (id, or a name that only one space has), or all empty ones
 
 A space is empty when every tab in it is a terminal without an agent, without any process under its shell, and with an empty
-PowerShell or cmd prompt that names the shell's folder. Any other prompt stays open, because it can't be told from program
+PowerShell or cmd prompt that names the shell's folder. No other process may use its console either: that shows a program that
+outlived the command that started it. This check needs Windows; elsewhere every space stays open. Any other prompt stays open, because it can't be told from program
 output. A job inside the PowerShell process itself (Start-ThreadJob) can't be seen. Each space is checked again right before it is closed. Closing ends its shells, and the text on
 their screens is gone, so the layout and the session ids found there are saved first: the ids in
 ~/.claude/session-orchestrator/sessions.jsonl (see "fanout.py saved"), the layout beside it.
@@ -81,6 +82,34 @@ def processes() -> dict:
     return table
 
 
+# A process can use one console at a time, so this runs in a helper. Its own id is printed first.
+ATTACHED = """
+import ctypes, os, sys
+kernel = ctypes.WinDLL("kernel32")
+kernel.FreeConsole()
+if not kernel.AttachConsole(ctypes.c_ulong(int(sys.argv[1]))):
+    sys.exit(1)
+ids = (ctypes.c_ulong * 4096)()
+count = kernel.GetConsoleProcessList(ids, len(ids))
+if not 0 < count <= len(ids):
+    sys.exit(1)
+print(os.getpid(), *ids[:count])
+"""
+
+
+def attached(shell: int) -> Optional[set]:
+    """Every process that uses this shell's console. None: that can't be told, so treat the terminal as in use."""
+    if os.name != "nt":
+        return None
+    try:
+        done = subprocess.run([sys.executable, "-I", "-c", ATTACHED, str(shell)], capture_output=True, text=True, timeout=30,
+                              creationflags=0x08000000)  # CREATE_NO_WINDOW
+        helper, *ids = map(int, done.stdout.split())
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return set(ids) - {helper} if done.returncode == 0 and shell in ids else None
+
+
 def under(root: int, table: dict) -> list:
     """(id, name) of every process below this one, without Windows' console helpers."""
     found, todo, seen = [], [root], {root}
@@ -105,10 +134,17 @@ def busy(item: dict, table: dict) -> Optional[str]:
     if table.get(root, (0, ""))[1] not in POWERSHELL | {"cmd"}:
         return "its first process isn't a shell this script knows"
     found, front = under(root, table), item.get("foreground") or {}
+    own = {root}
     if len(found) == 1 and found[0][0] == front.get("pid") and found[0][1] in POWERSHELL:
         if "-noexit" in [str(part).lower() for part in front.get("argv") or []]:
-            return None
-    return f"{', '.join(sorted({name for _, name in found}))} runs in it" if found else None
+            own.add(found.pop()[0])
+    if found:
+        return f"{', '.join(sorted({name for _, name in found}))} runs in it"
+    users = attached(root)
+    if users is None:
+        return "can't tell which programs use its console"
+    others = {table.get(pid, (0, "a new process"))[1] for pid in users - own} - CONSOLE
+    return f"{', '.join(sorted(others))} still uses its console" if others else None
 
 
 def at_prompt(line: str, folder: object) -> bool:

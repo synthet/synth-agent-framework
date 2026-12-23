@@ -79,8 +79,8 @@ python <skill-dir>/scripts/spaces.py close <id> <id>      # only these; --all fo
 
 - Close the spaces in which this wrap-up closed the sessions. For other empty spaces, show the list and ask, unless the user
   asked for all empty ones.
-- An empty space has only idle PowerShell or cmd shells: no agent, no process below the shell, and an empty prompt that names
-  the folder. Other shells and custom prompts stay open, because they can't be told from program output. A `Start-ThreadJob`
+- An empty space has only idle PowerShell or cmd shells: no agent, no process below the shell or on its console, and an
+  empty prompt that names the folder. Other shells and custom prompts stay open, because they can't be told from program output. A `Start-ThreadJob`
   can't be seen, so read the tab when one is likely. The script checks again right before it closes. `LEFT` gives the reason: accept it, and don't close that space with `herdr-app do` instead.
 - The text on the screens is gone afterwards, so the script saves the layout and the session ids first. If `list` shows no id for
   a tab that held a session, find it (`flow:resume`) before you close the space.

@@ -189,30 +189,37 @@ def place(path: str) -> str:
     return os.path.normcase(os.path.realpath(path))
 
 
+def toplevel(folder: str) -> str:
+    return (git(folder, "rev-parse", "--show-toplevel") or "").strip()
+
+
 def checkouts(sessions: Sequence[dict]) -> list:
     """The checkout of every session, also a clean one, and each other checkout there with uncommitted or unpushed work."""
-    seen, found, used = set(), [], {}
+    seen, found, used, paths = set(), [], {}, []
     for item in sessions:
-        top = (git(item["cwd"], "rev-parse", "--show-toplevel") or "").strip()
+        top = toplevel(item["cwd"])
         if top:
             used.setdefault(place(top), []).append(item["name"])
+            paths.append(top)
         else:
             found.append({"path": item["cwd"], "sessions": [item["name"]], "branch": "no git checkout, or git can't read it",
                           "changed": None, "unpushed": None})
-    for folder in (item["cwd"] for item in sessions):
-        listing = git(folder, "worktree", "list", "--porcelain") or ""
+    for item in sessions:
+        listing = git(item["cwd"], "worktree", "list", "--porcelain") or ""
         for path in (line[9:] for line in listing.splitlines() if line.startswith("worktree ")):
-            key = place(path)
-            if key in seen:
-                continue
-            seen.add(key)
-            changed = git(path, "status", "--porcelain")
-            unpushed = git(path, "log", "--format=%h", "HEAD", "--not", "--remotes")
-            branch = (git(path, "branch", "--show-current") or "").strip() or "no branch"
-            if key in used or changed is None or unpushed is None or changed.strip() or unpushed.strip():
-                found.append({"path": path, "sessions": used.get(key, []), "branch": branch,
-                              "changed": None if changed is None else len(changed.splitlines()),
-                              "unpushed": None if unpushed is None else len(unpushed.splitlines())})
+            paths.append(toplevel(path) or path)  # for a submodule, git lists its folder under .git/modules
+    for path in paths:
+        key = place(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        changed = git(path, "status", "--porcelain")
+        unpushed = git(path, "log", "--format=%h", "HEAD", "--not", "--remotes")
+        branch = (git(path, "branch", "--show-current") or "").strip() or "no branch"
+        if key in used or changed is None or unpushed is None or changed.strip() or unpushed.strip():
+            found.append({"path": path, "sessions": used.get(key, []), "branch": branch,
+                          "changed": None if changed is None else len(changed.splitlines()),
+                          "unpushed": None if unpushed is None else len(unpushed.splitlines())})
     return sorted(found, key=lambda work: not work["sessions"])
 
 

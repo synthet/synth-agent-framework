@@ -62,6 +62,7 @@ def herdr(monkeypatch, tmp_path):
     monkeypatch.setattr(spaces.fanout, "herdr_app", fake.app)
     monkeypatch.setattr(spaces.fanout, "herdr_json", fake.core)
     monkeypatch.setattr(spaces, "processes", lambda: fake.table)
+    monkeypatch.setattr(spaces, "attached", lambda shell: {pid for pid in fake.table if shell <= pid < shell + 100})
     monkeypatch.setattr(spaces.watch, "idle_seconds", lambda: 0.0)
     monkeypatch.setattr(spaces.time, "sleep", lambda seconds: None)
     return fake
@@ -101,6 +102,39 @@ def test_the_shell_that_herdrs_launcher_nests_is_the_tabs_own_shell(herdr):
     herdr.add("gallery", children=["pwsh", "conhost"], front={"pid": 101, "argv": ["pwsh.exe", "-NoExit", "-Command", "claude"]})
     herdr.add("engine", text="C:\\src>", shell="cmd")
     assert spaces.main(["close", "--all"]) == 0 and herdr.closed() == ["sp1", "sp2"]
+
+
+def test_a_program_that_outlived_its_launcher_keeps_the_space_open(herdr, monkeypatch, capsys):
+    herdr.add("gallery")
+    herdr.table[7] = (99999, "ping")  # its parent has ended, so only the console shows it
+    monkeypatch.setattr(spaces, "attached", lambda shell: {shell, 7, 8})
+    assert spaces.main(["close", "gallery"]) == 4 and not herdr.closed()
+    assert "a new process, ping still uses its console" in capsys.readouterr().out
+
+
+def test_an_unreadable_console_keeps_the_space_open(herdr, monkeypatch, capsys):
+    herdr.add("gallery")
+    monkeypatch.setattr(spaces, "attached", lambda shell: None)
+    assert spaces.main(["close", "--all"]) == 0 and not herdr.closed()
+    assert spaces.main(["close", "gallery"]) == 4 and "can't tell" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="consoles are a Windows matter")
+def test_the_real_console_shows_an_orphan_and_a_missing_one_is_unknown():
+    import subprocess
+    import time
+    code = "import subprocess, sys, time; subprocess.run('cmd /c start /b ping -n 30 127.0.0.1', stdout=subprocess.DEVNULL); print('up', flush=True); time.sleep(30)"
+    shell = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, creationflags=0x08000000)
+    assert shell.stdout.readline().strip() == "up"
+    time.sleep(0.5)
+    names = {spaces.processes().get(pid, (0, ""))[1]: pid for pid in spaces.attached(shell.pid) or ()}
+    try:
+        assert "ping" in names
+    finally:
+        subprocess.run(["taskkill", "/f", "/pid", str(names.get("ping", 0))], capture_output=True)
+        shell.kill()
+        shell.wait()
+    assert spaces.attached(shell.pid) is None
 
 
 def test_a_tab_without_an_id_is_named(herdr, capsys):

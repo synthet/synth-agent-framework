@@ -144,6 +144,16 @@ def test_unsaved_work_comes_from_git(repo):
     assert [(w["sessions"], w["branch"], w["changed"], w["unpushed"]) for w in found] == [(["a", "b"], "main", 1, 1)]
 
 
+def test_a_session_in_a_submodule_is_listed(repo, tmp_path_factory):
+    outer = tmp_path_factory.mktemp("outer")
+    subprocess.run(["git", "init", "-q", str(outer)], check=True)
+    subprocess.run(["git", "-C", str(outer), "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(repo), "inner"],
+                   check=True, capture_output=True)
+    (outer / "inner" / "new.txt").write_text("x", encoding="utf-8")
+    (work,) = wrapup.checkouts([{"name": "a", "cwd": str(outer / "inner")}])
+    assert (Path(work["path"]).name, work["sessions"], work["changed"], work["unpushed"]) == ("inner", ["a"], 1, 0)
+
+
 def test_a_clean_checkout_and_an_unreadable_folder_are_listed_too(repo, item):
     git = ["git", "-C", str(repo)]
     subprocess.run([*git, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
