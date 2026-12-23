@@ -1,12 +1,13 @@
 {
   "id": "session-names-one-rule-and-safe-rename",
-  "description": "Protect session-names: a space is the repository, a tab and its session share a name for the work, renames happen on request on this PC only with an undo file, and /rename is typed only in an idle session nobody addresses by name.",
+  "description": "Protect session-names: a space is the repository, a tab and its session share a name made of project and topic, renames happen on request on this PC only with an undo file, and /rename is typed only in an idle session nobody addresses by name.",
   "target_asset": ".claude/skills/session-names/SKILL.md",
   "linked_docs": [
     ".claude/skills/session-fanout/references/herdr.md"
   ],
   "must_contain": [
     "The repository's current name on GitHub. One space per repository",
+    "`<project>-<topic>`: two to four lowercase words",
     "The same name as its tab, from the start",
     "Only when the user asks, and only on this PC.",
     "apply plan.json --backup undo.json",

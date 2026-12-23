@@ -36,8 +36,8 @@ others you find later. Ask separately about:
 ## 3. Dry run, then do it
 
 ```bash
-python <skill-dir>/scripts/restart.py --restart export-crop-fix --close old-review            # presses nothing
-python <skill-dir>/scripts/restart.py --restart export-crop-fix --close old-review --apply --timeout 7200
+python <skill-dir>/scripts/restart.py --restart gallery-crop-fix --close old-review            # presses nothing
+python <skill-dir>/scripts/restart.py --restart gallery-crop-fix --close old-review --apply --timeout 7200
 python <skill-dir>/scripts/restart.py --restart recap --stop-task "recap=watch_next.py" --apply
 ```
 
@@ -85,7 +85,7 @@ The script refuses the session it runs in, because it would end halfway. Do it l
 ## 5. Report
 
 ```text
-export-crop-fix | restarted | Claude Code 2.1.355 -> 2.1.356, same conversation
+gallery-crop-fix | restarted | Claude Code 2.1.355 -> 2.1.356, same conversation
 old-review      | closed    | reopen with: claude --resume <id>
 recap           | left open | background work: npm run dev
 ```

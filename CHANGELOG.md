@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-names` names a tab and its session `<project>-<topic>`, for example `gallery-crop-fix`, because lists of sessions
+  don't show the space. `names.py list` reports a tab whose first word doesn't fit its repository; a usual short name is
+  still accepted (scf-eag8g). agent-ops 0.8.16.
 - `session-restart` restarts or closes open Claude Code sessions in Herdr, each one after its turn has ended, so they pick up
   new plugins, MCP servers and Claude Code versions. Its script types `/exit` and Claude's own resume command into the same
   terminal and checks that the same conversation is back in a new process. It is a dry run without `--apply`, keeps drafts,

@@ -94,6 +94,18 @@ def tab_problem(name: str) -> Optional[str]:
     return None
 
 
+def project_problem(name: str, repositories: set) -> Optional[str]:
+    """Whether the first word can stand for the repository: a word of its name, or a longer or shorter form of one."""
+    first = name.split("-")[0]
+    parts = [re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", item).lower() for item in repositories]  # PhotoGallery is two words
+    words = [word for part in parts for word in re.split(r"[^a-z0-9]+", part) if word]
+    if not words or first in words:
+        return None
+    if any(min(len(word), len(first)) > 2 and (word.startswith(first) or first.startswith(word)) for word in words):
+        return None
+    return f"start with a word for the project ({', '.join(sorted(repositories))}), unless this is its usual short name"
+
+
 def listing() -> dict:
     folders = {}
     for item in herdr("hc", "ls", "--json")["terminals"]:
@@ -114,7 +126,9 @@ def listing() -> dict:
                 names.add(name)
                 terminals.append({"terminal": pane["terminal"], "app": pane.get("app"), "status": pane.get("status"),
                                   "title": title, "folder": folder, "repository": name, "checked": checked})
-            tabs.append({"id": tab["id"], "old": tab["name"], "problem": tab_problem(tab["name"]), "terminals": terminals})
+            own = {item["repository"] for item in terminals if item["repository"]}
+            wrong = tab_problem(tab["name"]) or project_problem(tab["name"], own)
+            tabs.append({"id": tab["id"], "old": tab["name"], "problem": wrong, "terminals": terminals})
         names.discard(None)
         problem = None
         if len(names) > 1:
