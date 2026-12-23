@@ -75,9 +75,12 @@ renaming them at the same time.
 python <skill-dir>/scripts/names.py colors
 ```
 
-- `apply` does this itself when it renamed a space. Run it after a new space was made, or when the user asks for the colors.
-- It needs an open window. It colors every space that window shows, also those of connected PCs, because each PC keeps
+- `apply` does this itself for the spaces it renamed, and `session-fanout` for the spaces it makes. Run it when the user asks for the
+  colors, or after another way of making spaces. `colors <id> ...` colors only those spaces.
+- It needs an open window. Without ids it colors every space that window shows, also those of connected PCs, because each PC keeps
   its own list of colors. So it has to run once on every PC, after that PC has this version of the skill.
+- Synth Mux builds since PR #7 of synthet/herdr-app give new and renamed spaces this color themselves, and keep a color picked by
+  hand. With an older build or Herdr, only this command does it.
 - There is no command for a color, so the script copies a small mod to `mods/space-colors` in the app's settings folder and opens it.
   The mod closes itself. Never write `shared.json` yourself: the open app overwrites it.
 - It replaces colors that were picked by hand, and prints each old one. Tell the user before the first run.

@@ -416,9 +416,9 @@ def space(name, *tabs, machine=None):
 def herdr(monkeypatch):
     def install(*spaces):
         fake = FakeHerdr(*spaces)
-        fake.colored = 0
+        fake.colored = []
         monkeypatch.setattr(fanout, "herdr_app", fake)
-        monkeypatch.setattr(fanout, "color_spaces", lambda: setattr(fake, "colored", fake.colored + 1))
+        monkeypatch.setattr(fanout, "color_spaces", fake.colored.extend)
         return fake
 
     return install
@@ -426,11 +426,11 @@ def herdr(monkeypatch):
 
 def test_new_spaces_get_the_color_of_their_name(plan, tmp_path, herdr):
     fake = herdr()
-    assert fanout.main(["herdr", save(tmp_path, plan)]) == 0 and fake.colored == 1
+    assert fanout.main(["herdr", save(tmp_path, plan)]) == 0 and fake.colored == ["sp1", "sp2"]
     fake = herdr(space("Photo"))
     for item in plan["sessions"]:
         item["group"] = "Photo"
-    assert fanout.main(["herdr", save(tmp_path, plan)]) == 0 and fake.colored == 0  # only new tabs
+    assert fanout.main(["herdr", save(tmp_path, plan)]) == 0 and fake.colored == []  # only new tabs
 
 
 def test_a_color_problem_is_only_reported(monkeypatch, capsys):
@@ -441,9 +441,13 @@ def test_a_color_problem_is_only_reported(monkeypatch, capsys):
         return SimpleNamespace(returncode=1, stdout="", stderr="error: no window\n")
 
     monkeypatch.setattr(fanout.subprocess, "run", run)
-    fanout.color_spaces()
-    assert Path(ran[0][1]).is_file() and ran[0][2:] == ["colors"]  # the script of session-names that ships beside this skill
+    fanout.color_spaces(["sp1", "sp2"])
+    assert Path(ran[0][1]).is_file() and ran[0][2:] == ["colors", "sp1", "sp2"]  # the script of session-names that ships beside this skill
     assert "the sessions run" in (said := capsys.readouterr().out) and "no window" in said
+    done = SimpleNamespace(returncode=0, stdout="colored: photo-lab: ansi6 -> #c14d68\ncolors: done\n", stderr="")
+    monkeypatch.setattr(fanout.subprocess, "run", lambda *a, **k: done)
+    fanout.color_spaces(["sp1"])
+    assert capsys.readouterr().out == "colored: photo-lab: ansi6 -> #c14d68\n"  # the color it replaced
 
 
 def test_herdr_opens_one_space_per_group_without_taking_focus(plan, tmp_path, herdr, capsys):
@@ -523,8 +527,9 @@ def test_herdr_checks_the_plan_first_and_stops_at_the_first_error(plan, tmp_path
     fake = herdr()
     fake.fail_at = 1
     assert fanout.main(["herdr", save(tmp_path, plan)]) == 1 and len(fake.made) == 1
+    assert fake.colored == ["sp1"]  # the space that was made before the error
     captured = capsys.readouterr()
-    assert "gallery | t1" in captured.out and "engine" in captured.err and "herdr-app ls" in captured.err
+    assert "gallery | t1" in captured.out and "engine" in captured.err and "synth-mux ls" in captured.err
     Path(plan["sessions"][0]["prompt_file"]).unlink()
     fake = herdr()
     assert fanout.main(["herdr", save(tmp_path, plan)]) == 1 and not fake.made

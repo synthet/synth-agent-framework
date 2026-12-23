@@ -3,7 +3,8 @@
 
   list                       JSON: every space and tab here, with folder, repository, state and what breaks the naming rules
   apply PLAN --backup FILE   rename by id, one at a time, then read everything back; sets the colors when a space was renamed
-  colors                     give every space in the window, also those of connected PCs, the color that belongs to its name
+  colors [ID ...]            give every space in the window, also those of connected PCs, the color that belongs to its name;
+                             with ids, only those spaces
 
 PLAN is JSON: {"spaces": [{"id": "...", "old": "...", "new": "..."}], "tabs": [the same]}. "old" is the name you saw:
 when it is different now, nothing is renamed. FILE must not exist yet. It becomes a plan that undoes the change, so
@@ -19,6 +20,7 @@ Exit 0: done. Exit 1: refused, stopped, or not confirmed. Exit 2: wrong usage. S
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import math
@@ -59,9 +61,16 @@ def find(program: str) -> Optional[str]:
     return path
 
 
+@functools.lru_cache(maxsize=None)
 def window() -> str:
-    """The app with the window: Synth Mux where it is installed, also while it is closed, and Herdr only where it isn't."""
-    return "synth-mux" if find("synth-mux") else "herdr-app"
+    """The app whose window is open: Synth Mux, or Herdr when only that one is. Same rule as herdr_app() of session-fanout."""
+    for program in filter(find, ("synth-mux", "herdr-app")):
+        try:
+            herdr(program, "ls")
+            return program
+        except HerdrError:
+            continue
+    return "synth-mux" if find("synth-mux") else "herdr-app"  # none is open: the next command says so
 
 
 def herdr(program: str, *args: str) -> dict:
@@ -164,7 +173,7 @@ def listing() -> dict:
 
 def color(name: str) -> str:
     """The color of a space, from its name alone. Changing this changes the color of every space on every PC."""
-    digest = hashlib.sha256(f"{SEED} {name.casefold()}".encode("utf-8")).digest()
+    digest = hashlib.sha256(f"{SEED} {name.lower()}".encode("utf-8")).digest()
     hue = math.radians(int.from_bytes(digest[:4], "big") % 360)
     light = (0.58, 0.70)[digest[4] % 2]  # both can be told from a white and from a dark background
     chroma = (0.08, 0.15)[digest[5] % 2]
@@ -193,20 +202,28 @@ def colors_now() -> dict:
     return found if isinstance(found, dict) else {}
 
 
-def set_colors() -> int:
-    """Color every space in the window by its name. Connected PCs' spaces too: each PC keeps its own list of colors."""
+def set_colors(only: Optional[Sequence[str]] = None) -> int:
+    """Color the spaces in the window by their name. Connected PCs' spaces too: each PC keeps its own list of colors."""
     spaces = [s for s in herdr(window(), "ls")["spaces"] if s["name"] not in ("", "~")]  # the app gives "~" no color
+    if only is not None:
+        unknown = set(only) - {s["id"] for s in spaces}
+        if unknown:
+            raise HerdrError(f"no space with a name has the id {', '.join(sorted(unknown))}")
+        spaces = [s for s in spaces if s["id"] in only]
     wanted = {s["id"]: color(s["name"]) for s in spaces}
     before = colors_now()
     if all(before.get(ident) == value for ident, value in wanted.items()):
         print(f"colors: all {len(wanted)} spaces have the color of their name")
         return 0
     target = app_home() / "mods" / MOD.name
-    target.mkdir(parents=True, exist_ok=True)
-    for source in (MOD / "mod.json", MOD / "main.js"):
-        if not (target / source.name).is_file() or (target / source.name).read_bytes() != source.read_bytes():
-            (target / source.name).write_bytes(source.read_bytes())
-    (target / "plan.json").write_text(json.dumps(wanted, indent=1), encoding="utf-8")
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        for source in (MOD / "mod.json", MOD / "main.js"):
+            if not (target / source.name).is_file() or (target / source.name).read_bytes() != source.read_bytes():
+                (target / source.name).write_bytes(source.read_bytes())
+        (target / "plan.json").write_text(json.dumps(wanted, indent=1), encoding="utf-8")
+    except OSError as error:
+        raise HerdrError(f"can't write the mod that sets the colors: {error}") from error
     end, opened, refused = time.monotonic() + COLOR_WAIT, False, ""
     while time.monotonic() < end:
         if not opened:  # a mod that was just copied can take a moment to be known
@@ -215,6 +232,7 @@ def set_colors() -> int:
                 opened = True
             except HerdrError as error:
                 refused = str(error)
+                opened = isinstance(error.__cause__, subprocess.TimeoutExpired)  # it may be open, and a second call would close it
         now = colors_now()
         if all(now.get(ident) == value for ident, value in wanted.items()):
             break
@@ -228,7 +246,7 @@ def set_colors() -> int:
         elif old != wanted[ident]:
             where = f" (on {space['machine']})" if space.get("machine") else ""
             print(f"colored: {space['name']}{where}: {old or 'none'} -> {wanted[ident]}")
-    if failed and refused and not opened:
+    if failed and refused:
         print(f"the window refused the mod: {refused}")
     return 1 if failed else 0
 
@@ -336,9 +354,10 @@ def apply(plan: dict, backup: Path) -> int:
         print(f"not confirmed: {line}")
     print(f"undo with: apply {backup}")
     uncolored = 0
-    if plan["spaces"]:
+    renamed = [e["id"] for e in plan["spaces"] if now["spaces"].get(e["id"]) not in (None, "", "~")]
+    if renamed:
         try:
-            uncolored = set_colors()
+            uncolored = set_colors(renamed)
         except (HerdrError, OSError) as error:
             print(f"the names are done, the colors are not: {error}. Try again with: colors")
             uncolored = 1
@@ -349,7 +368,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("list")
-    sub.add_parser("colors")
+    sub.add_parser("colors").add_argument("spaces", nargs="*", metavar="ID")
     change = sub.add_parser("apply")
     change.add_argument("plan", type=Path)
     change.add_argument("--backup", type=Path, required=True)
@@ -363,7 +382,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(json.dumps(listing(), ensure_ascii=False, indent=1))
             return 0
         if args.action == "colors":
-            return set_colors()
+            return set_colors(args.spaces or None)
         return apply(read_plan(args.plan), args.backup)
     except HerdrError as error:
         print(f"error: {error}", file=sys.stderr)
