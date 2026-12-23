@@ -444,7 +444,7 @@ def test_only_an_empty_prompt_counts(line, prompt):
 
 
 def test_a_session_that_still_runs_is_never_called_closed(fake, monkeypatch, capsys):
-    monkeypatch.setattr(fake, "end", lambda: None)  # /exit is entered, and Claude stays
+    monkeypatch.setattr(fake, "end", lambda: monkeypatch.setattr(fake, "text", lambda: "  A dialog\n  ❯ 1. Yes"))
     assert go(fake) == 1
     captured = capsys.readouterr()
     assert "worker still runs: look at its tab, t1" in captured.err and "reopen" not in captured.err
@@ -507,3 +507,98 @@ def test_the_own_terminal_is_refused_without_a_parent_chain(fake, monkeypatch, c
     monkeypatch.setenv("HC_TERMINAL_ID", "t1")
     assert go(fake) == 4 and fake.keys == []
     assert "runs inside it" in capsys.readouterr().err
+
+
+# --- The user acts in the tab while the script waits ------------------------------------------------------------------
+
+
+def busy_keyboard(fake, monkeypatch, when, act):
+    """From one moment on the keyboard is in use, and the user does something in the tab; the pause comes much later."""
+    since = []
+    monkeypatch.setattr(watch, "idle_seconds", lambda: 60.0 if not since or fake.now > since[0] + 600 else 0.0)
+
+    def sleep(seconds):
+        fake.now += seconds
+        if not since and when(fake):
+            since.append(fake.now)
+            act(fake)
+            fake.write()
+    monkeypatch.setattr(restart.time, "sleep", sleep)
+    return since
+
+
+def user_reopens(fake):
+    fake.output, fake.line, fake.running, fake.pid = [], "", True, fake.pid + 1
+    fake.state, fake.changed = "idle", fake.now
+
+
+@pytest.mark.parametrize("when", [lambda f: not f.running, lambda f: f.line == f"claude --resume {ID}"])
+def test_a_session_the_user_reopened_counts_and_the_run_goes_on(fake, monkeypatch, capsys, when):
+    since = busy_keyboard(fake, monkeypatch, when, user_reopens)
+    monkeypatch.setattr(fake, "press", (lambda original: lambda t, *k: original(t, *k) or restart.time.sleep(0))(fake.press))
+    assert go(fake) == 0
+    assert fake.now - since[0] < 60 and fake.keys.count("enter") == 1
+    assert "restarted: pid 100 -> 101" in capsys.readouterr().out
+
+
+def user_exits(fake):
+    fake.end()
+
+
+def user_stays(fake):
+    fake.dialog = False
+
+
+def one_task_ends(fake):
+    fake.tasks = fake.tasks[:1]
+
+
+@pytest.mark.parametrize("act, code, text", [
+    (user_exits, 0, "closed"), (user_stays, 4, "the exit was probably cancelled in the tab"), (one_task_ends, 0, "closed"),
+])
+def test_the_user_answers_the_exit_dialog(fake, monkeypatch, capsys, act, code, text):
+    fake.tasks = ["shell · python watch_next.py", "shell · python watch_next.py --again"]
+    fake.set_state("shell")
+    fake.now += 60
+    since = busy_keyboard(fake, monkeypatch, lambda f: f.dialog, act)
+    monkeypatch.setattr(fake, "press", (lambda original: lambda t, *k: original(t, *k) or restart.time.sleep(0))(fake.press))
+    assert go(fake, "--close", "worker", "--stop-task", "worker=watch_next.py") == code
+    assert text in capsys.readouterr().out
+    assert fake.now - since[0] < (700 if act is one_task_ends else 60)
+
+
+@pytest.mark.parametrize("command, option", [
+    ("claude --mcp-config x.json", "--mcp-config"), ("claude --add-dir ../lib", "--add-dir"),
+    ("claude --agent my_agent", "--agent my_"), ("claude -n worker --model opus 'read --help'", None),
+    ("claude -n worker (Get-Content -Raw -LiteralPath 'C:/x.md')", None), ("& 'claude'", None),
+])
+def test_start_options_that_cannot_be_repeated(command, option):
+    assert restart.not_repeatable(["pwsh", "-NoExit", "-Command", command]) == option
+
+
+def test_a_herdr_error_after_exit_was_typed_says_so(fake, monkeypatch, capsys):
+    original = fake.herdr
+
+    def herdr(program, *args):
+        if args[0] == "read" and fake.draft == "/exit":
+            raise watch.HerdrError("hc read: timed out")
+        return original(program, *args)
+    monkeypatch.setattr(fake, "herdr", herdr)
+    assert go(fake) == 1
+    assert "/exit may be in its input line" in capsys.readouterr().err
+
+
+def test_enter_gives_up_soon_when_the_user_changed_the_screen(fake, monkeypatch):
+    monkeypatch.setattr(watch, "idle_seconds", lambda: 0.0)
+    fake.now, start = 5000.0, 5000.0
+    assert restart.enter("t1", lambda lines: fake.now < start + 100, restart.PATIENCE) is False
+    assert 100 <= fake.now - start <= 110 and fake.keys == []
+
+
+def test_waiting_for_a_pause_ends_when_the_session_is_back(fake, monkeypatch):
+    fake.end()
+    monkeypatch.setattr(watch, "idle_seconds", lambda: 0.0)
+    start = fake.now
+    with pytest.raises(restart.Broken, match="reopened in the tab"):
+        restart.reopen({"terminal": "t1", "session_id": ID, "name": "worker"}, lambda: fake.now > start + 60)
+    assert fake.now - start < 70 and fake.keys == []

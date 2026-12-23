@@ -42,7 +42,8 @@ OPTIONS = {"--model", "--effort", "--permission-mode", "--agent", "--resume"}
 VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]*")  # "hc keys" can't press "_", ":" or "#"
 SKIPS_PERMISSIONS = "bypassPermissions"
 # In the command that started Claude, these mean that its resume command would be refused, after the session has ended.
-ONLY_THE_USER = re.compile(r"dangerously-skip-permissions|bypassPermissions|--model[ =]\S*[\[_:]")
+ONLY_THE_USER = re.compile(r"dangerously-skip-permissions|bypassPermissions|--(?:model|agent|effort)[ =]\S*[\[_:]")
+HARMLESS = {"-n", "--name", "-c", "--continue", "-r"}  # Claude keeps the name itself
 PROMPT = re.compile(r"[^>$%#❯]*[>$%#❯]")  # one prompt sign, at the end: text after a prompt never matches
 MODE = re.compile(r"^\s*[⏵⏸]+\s*(.+?) on\b")
 DIALOG = "Background work is running"
@@ -116,14 +117,21 @@ def until(check: Callable, seconds: float, interval: float = 0.5):
 
 
 def enter(terminal: str, holds: Callable, patience: float) -> bool:
-    """Press Enter only while the screen holds what the script expects and nobody types. False: not pressed."""
-    def ready():
-        return holds(screen(terminal)) and (watch.idle_seconds() or 0) >= QUIET
+    """Press Enter only while the screen holds what the script expects and nobody types. False: not pressed.
 
-    if not until(ready, patience):
-        return False
-    press(terminal, "enter")
-    return True
+    It waits that long for the user to pause, but only 5 seconds for the screen: after that the user has changed it.
+    """
+    start = seen = time.monotonic()
+    while True:
+        now = time.monotonic()
+        if holds(screen(terminal)):
+            seen = now
+            if (watch.idle_seconds() or 0) >= QUIET:
+                press(terminal, "enter")
+                return True
+        if now - seen >= 5 or now - start >= patience:
+            return False
+        time.sleep(0.5)
 
 
 # --- What the screen says ------------------------------------------------------------------------------------------
@@ -225,6 +233,17 @@ def transcript(session_id: str, cwd: str, projects: Optional[Path] = None) -> Pa
     return (projects or Path.home() / ".claude" / "projects") / slug / f"{session_id}.jsonl"
 
 
+def not_repeatable(argv: Sequence[object]) -> Optional[str]:
+    """An option in the command that started Claude which this script won't type again. Quoted text isn't searched."""
+    text = " ".join(str(word) for word in argv)
+    hit = ONLY_THE_USER.search(text)
+    if hit:
+        return hit.group(0)
+    start = re.search(r"\bclaude(?:\.exe)?\b([^'\"(;|&]*)", text)
+    options = re.findall(r"(?<!\S)--?[A-Za-z][\w-]*", start.group(1)) if start else []
+    return next((name for name in options if name not in OPTIONS | HARMLESS), None)
+
+
 def shell_stays(process: dict) -> bool:
     """Whether the shell that started Claude still takes commands after Claude has ended."""
     argv = process.get("argv") or []
@@ -244,8 +263,9 @@ def inspect(session_id: str, action: str, folder: Optional[Path]) -> dict:
         raise Left("Claude was not started by the shell of this terminal")
     if not shell_stays(shell):
         raise Left("the terminal ends with Claude, so nothing could be typed there afterwards")
-    if action == "restart" and ONLY_THE_USER.search(" ".join(str(word) for word in shell.get("argv") or [])):
-        raise Left("it was started with options that only the user may repeat, so the user has to restart it")
+    option = not_repeatable(shell.get("argv") or []) if action == "restart" else None
+    if option:
+        raise Left(f"it was started with {option}, which only the user may repeat, so the user has to restart it")
     if action == "restart" and not PROMPT.fullmatch(f"{shell.get('cwd')}>"):
         raise Left(f"its folder has a prompt sign in the name ({shell.get('cwd')}), so an empty prompt can't be told")
     if action == "restart" and not transcript(session_id, str(shell.get("cwd") or "")).is_file():
@@ -286,7 +306,7 @@ def leave(item: dict, started: Optional[object], patterns: Sequence[str]) -> Non
     if before is None:
         raise Left("no input line on the screen")
     # Claude shows a suggestion in an empty input line, and as text it looks like a draft. A key replaces a suggestion.
-    item["touched"] = True
+    item["touched"] = item["exit_typed"] = True
     press(terminal, "/")
     if not until(lambda: input_line(screen(terminal)) == "/", 3):
         press(terminal, "backspace")
@@ -308,31 +328,38 @@ def leave(item: dict, started: Optional[object], patterns: Sequence[str]) -> Non
             raise Left(f"it was used or began to work again{trace}")
         raise Busy
 
+    item["exit_typed"] = False
+
     def ended():
         return not watch.alive(item["pid"], started)
 
     until(lambda: ended() or tasks_in_dialog(screen(terminal)) is not None, 20)
-    tasks = None if ended() else tasks_in_dialog(screen(terminal))
-    if tasks is not None:
+    while not ended() and (tasks := tasks_in_dialog(screen(terminal))) is not None:
         records = watch.herdr("hc", "get", terminal, "--json").get("records") or {}
         if not tasks or not named(tasks, records, patterns):
             press(terminal, "esc")
             if until(lambda: input_line(screen(terminal)) is not None, 5) is None:
                 raise Broken("background work runs, and the exit dialog didn't close with Esc")
             raise Left("background work that no --stop-task names: " + "; ".join(tasks or ["(empty list)"]))
-        if not enter(terminal, lambda lines: tasks_in_dialog(lines) == tasks, PATIENCE):
+        if enter(terminal, lambda lines: tasks_in_dialog(lines) == tasks, PATIENCE):
+            item["stopped_tasks"] = tasks
+            until(ended, 30)
+            break
+        if tasks_in_dialog(screen(terminal)) == tasks:
             raise Broken("its exit dialog is open, and the keyboard was in use: answer it in the tab")
-        item["stopped_tasks"] = tasks
-        until(ended, 30)
     if not ended():
+        if input_line(screen(terminal)) not in (None, "/exit"):
+            raise Left("it didn't end, and shows its normal input line: the exit was probably cancelled in the tab")
         raise Broken("it didn't end after /exit: look at its tab")
 
 
-def come_back(item: dict) -> dict:
-    """Type the resume command that Claude printed, and wait for the same conversation in a new process."""
-    terminal, session_id = item["terminal"], item["session_id"]
+def reopen(item: dict, back: Callable) -> None:
+    """Type the resume command that Claude printed into the shell where the session ran."""
+    terminal = item["terminal"]
 
     def settled():  # Claude's last lines can still be drawn, and a shell then shows typed text in the wrong place
+        if back():
+            raise Broken("it was reopened in the tab")
         first = screen(terminal)
         time.sleep(2)
         quiet = (watch.idle_seconds() or 0) >= QUIET
@@ -340,10 +367,13 @@ def come_back(item: dict) -> dict:
 
     if until(lambda: prompt_line(screen(terminal)), 15) is None:
         raise Broken("its terminal shows no empty shell prompt that the script knows")
-    prompt = until(settled, PATIENCE)
+    prompt = until(settled, 8)
+    if prompt is None:
+        print(f"{item['name']} | has ended; waiting for a pause at the keyboard to reopen it", flush=True)
+        prompt = until(settled, PATIENCE)
     if prompt is None:
         raise Broken("its terminal didn't settle at an empty shell prompt, or was in use")
-    command = resume_command(screen(terminal), session_id)
+    command = resume_command(screen(terminal), item["session_id"])
     if command is None:
         raise Broken("Claude printed no resume command for it")
     item["resume"] = command
@@ -355,17 +385,28 @@ def come_back(item: dict) -> dict:
     if not enter(terminal, lambda lines: typed(lines, prompt, command), PATIENCE):
         raise Broken("the resume command is typed but not entered, because the line changed or the keyboard was in use")
 
+
+def come_back(item: dict) -> dict:
+    """Reopen the session and wait for the same conversation in a new process, also when the user was faster."""
     def back():
-        row = next((r for r in watch.rows(item["folder"]) if r["session_id"] == session_id), None)
+        row = next((r for r in watch.rows(item["folder"]) if r["session_id"] == item["session_id"]), None)
         return row if row and row["pid"] != item["pid"] and row["status"] != "unknown" else None
 
+    try:
+        reopen(item, back)
+    except Broken:
+        if until(back, 5) is None:
+            raise
     if until(back, 90, 1.0) is None:
         raise Broken("the resume command was entered, but the session isn't running")
     time.sleep(5)  # a question at the start opens a moment after the process
     now = watch.add_terminals(watch.rows(item["folder"]))
-    row = next((r for r in now if r["session_id"] == session_id), None)
-    if row is None or row["terminal"] != terminal:
-        raise Broken("it came back, but not in the same terminal, or it ended again")
+    row = next((r for r in now if r["session_id"] == item["session_id"]), None)
+    if row is None:
+        raise Broken("it came back, but ended again")
+    if row["terminal"] != item["terminal"]:
+        item["terminal"] = row["terminal"]
+        raise Broken("it came back, but not in the same terminal")
     return row
 
 
@@ -403,7 +444,8 @@ def save(path: Path, items: Sequence[dict]) -> None:
 def advice(job: dict, folder: Optional[Path]) -> str:
     """What the user has to do about a session at which the run stopped."""
     if raw(job["session_id"], folder):  # reopening a session that runs would open the conversation twice
-        return f"{job['name']} still runs: look at its tab, {job.get('terminal')}"
+        text = "; /exit may be in its input line: delete it" if job.get("exit_typed") else ""
+        return f"{job['name']} still runs: look at its tab, {job.get('terminal') or 'which is not in Herdr'}{text}"
     return f"{job['name']} is closed. To reopen it, in {job.get('shell_cwd') or job['cwd']}: {job['resume']}"
 
 

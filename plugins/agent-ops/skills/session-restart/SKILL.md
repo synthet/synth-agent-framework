@@ -55,7 +55,8 @@ per session:
 - Claude Code's own state is `idle` for 30 seconds (`--settle`). `busy` and `waiting` are never finished, and `shell` (a
   background command runs) only with `--stop-task`. Herdr can say `done` while a background command still runs.
 - Nobody has used the keyboard or mouse for 10 seconds, and for 4 seconds before every Enter. While someone works on this PC,
-  it waits. A session that has ended waits up to 15 minutes for that pause, then the run stops.
+  it waits. A session that has ended waits up to 15 minutes for that pause, then the run stops. If the user reopens the
+  session or answers its exit dialog in the meantime, the script accepts that and goes on.
 
 What it leaves open, while the others go on:
 
