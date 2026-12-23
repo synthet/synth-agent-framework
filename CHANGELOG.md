@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-shutdown` checks whether another program in a Herdr terminal makes progress. New output, processor time, file
+  traffic, or a process that starts or ends holds the shutdown. A program with none of these for the stale time, such
+  as an idle server, no longer keeps the PC on, and the watcher names it in its log (scf-nk991). agent-ops 0.8.29.
 - `session-names` computes a Herdr space's color from its name, so a repository has the same color on every PC: `names.py colors`, and
   `apply` after it renamed a space. A small mod sets the colors in the open window. `session-fanout` colors its new spaces, and
   Synth Term groups, by their name too. Both skills use Synth Mux before Herdr (scf-ac1lt). agent-ops 0.8.28.
