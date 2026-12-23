@@ -13,8 +13,9 @@ Events of next: ask (send "message" to the session), question (it waits for the 
 complete), no-log (it ended without one: write its log for it), stuck (asked three times, still no log), holds (nothing to do before the
 timeout: this holds the shutdown), done (all wrapped up), over (expired, cancelled or used).
 
-A program in a Herdr terminal holds the shutdown while it makes progress: new output, processor time, file or network traffic, or
-a process that starts or ends. After --stale minutes without any of these it counts as stuck, and the shutdown ends it.
+A program in a Herdr terminal holds the shutdown while it makes progress: new output, processor time, file traffic, or a process
+that starts or ends. After --stale minutes without any of these it counts as stuck, and the shutdown ends it. Typed text, agents,
+editors, clients of another system (WSL, SSH, Docker) and anything that can't be measured always hold.
 
 One watcher per PC. An armed shutdown works once, only until its expiry, and only in the Claude Code process that armed it, so not
 after a restart of the PC or of the watcher. finish refuses while
@@ -31,6 +32,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -44,6 +46,18 @@ AWAY = 600.0  # seconds without keyboard or mouse before the countdown starts
 COUNTDOWN = 120.0
 CPU_SHARE = 0.01  # of one core, and TRAFFIC in bytes per second: an idle server stays below both
 TRAFFIC = 1024.0
+GAP = 120.0  # seconds between two samples for which those limits grow
+USUAL = 600.0  # seconds without progress after which a program's own idle use is known
+SAMPLE = 20.0  # seconds between two samples while finish waits
+HISTORY = 3000  # lines of a terminal to compare
+SHELLS = {"pwsh", "powershell", "cmd", "bash", "sh", "dash", "zsh", "fish", "ksh", "nu"}
+# Their work or its state can't be seen from here: clients of another system, agents, and editors with unsaved text.
+CANT_TELL = {"wsl", "ssh", "plink", "mosh-client", "docker", "docker-compose", "docker-buildx", "podman", "nerdctl", "kubectl",
+             "vagrant", "multipass", "adb", "tmux", "hc", "psql", "mysql", "sqlcmd", "aws", "az", "gcloud",
+             "claude", "codex", "cursor-agent", "agy", "gemini", "grok", "opencode", "aider",
+             "vim", "nvim", "vi", "nano", "micro", "emacs", "hx", "edit"}
+EMPTY_PROMPT = re.compile(r"(PS )?[A-Za-z]:[^<>|&]*>|[^\s$#%>]*[$#%]")  # the whole line
+DRAFT = re.compile(r"(>>>|\.\.\.|In \[\d+\]:|>) \S")  # text behind the prompt of an interpreter
 QUIET = 120.0  # seconds in which nothing may have been written to the conversation of a finished session
 
 
@@ -284,6 +298,15 @@ def usage(pid: int) -> Optional[tuple]:
     return ((times[2].value + times[3].value) / 1e7, sum(traffic[3:])) if known else None
 
 
+def unclear(names: set, lines: list) -> bool:
+    """Whether nobody can tell from this PC if the terminal is needed: work elsewhere, typed text, or output that repeats."""
+    if names & CANT_TELL or not lines or DRAFT.match(lines[-1]):
+        return True
+    if names <= SHELLS and not EMPTY_PROMPT.fullmatch(lines[-1]):  # only shells, so the last line can hold a draft
+        return True
+    return len(lines) >= HISTORY // 2 and len(set(lines)) <= 10  # full of the same lines: new ones wouldn't show
+
+
 def measure(address: str, table: dict) -> Optional[dict]:
     """What the programs in this terminal have done so far. None: it isn't a plain program, or it can't be measured."""
     item = spaces.hc("get", address)
@@ -294,18 +317,33 @@ def measure(address: str, table: dict) -> Optional[dict]:
     if users is None:
         return None
     programs = sorted(({root} | users | {pid for pid, _ in spaces.under(root, table)}) & set(table))
+    names = {table[pid][1] for pid in programs} - spaces.CONSOLE
+    text = str(spaces.hc("read", address, "--lines", str(HISTORY)).get("text") or "")
+    if unclear(names, [line.rstrip() for line in text.splitlines() if line.strip()]):
+        return None
     used = [usage(pid) for pid in programs]
     if not used or None in used:
         return None
-    names = sorted({table[pid][1] for pid in programs} - spaces.POWERSHELL - spaces.CONSOLE - {"cmd"})
-    text = str(spaces.hc("read", address, "--lines", "200").get("text") or "")
-    return {"names": names, "programs": programs, "cpu": sum(u[0] for u in used), "traffic": sum(u[1] for u in used),  # type: ignore[index]
+    return {"names": sorted(names - SHELLS), "cwd": (item.get("foreground") or {}).get("cwd") or item.get("cwd"), "programs": programs,
+            "cpu": sum(u[0] for u in used), "traffic": sum(u[1] for u in used),  # type: ignore[index]
             "screen": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()}
 
 
 def progressed(before: dict, now: dict, seconds: float) -> bool:
-    return (before["programs"] != now["programs"] or before["screen"] != now["screen"]
-            or now["cpu"] - before["cpu"] > CPU_SHARE * seconds or now["traffic"] - before["traffic"] > TRAFFIC * seconds)
+    """Whether the programs did something since the last sample.
+
+    Work in a long gap between samples must not be averaged away, so the limit stops growing after GAP. Only what the
+    program always uses while it does nothing, measured since its last progress, is allowed for the whole gap.
+    """
+    if before["programs"] != now["programs"] or before["screen"] != now["screen"]:
+        return True
+    first = before["first"]
+    known = before["time"] - first["time"]
+    for key, rate in (("cpu", CPU_SHARE), ("traffic", TRAFFIC)):
+        usual = (before[key] - first[key]) / known if known >= USUAL else 0.0
+        if now[key] - before[key] > max(rate * min(seconds, GAP), 1.5 * usual * seconds):
+            return True
+    return False
 
 
 def progress_file(state: dict) -> Path:
@@ -345,12 +383,13 @@ def terminals(state: dict) -> list:
                 continue
             moved = last is None or progressed(last, sample, max(now - last["time"], 1.0))
             since = now if moved else last["since"]
-            after[address] = {**sample, "time": now, "since": since, "stuck": None}
+            first = {key: sample[key] for key in ("cpu", "traffic")} | {"time": now} if moved else last["first"]
+            after[address] = {**sample, "time": now, "since": since, "first": first, "stuck": None}
             minutes = (now - since) / 60
             if now - since < state["stale"]:
                 found.append(f"{where}: {why}; last progress {minutes:.0f} min ago, it counts as stuck after {state['stale'] / 60:.0f}")
             else:
-                after[address]["stuck"] = f"{where}: {', '.join(sample['names']) or 'a shell'}, no progress for {minutes:.0f} min"
+                after[address]["stuck"] = f"{where}: {', '.join(sample['names']) or 'a shell'} in {sample['cwd']}, no progress for {minutes:.0f} min"
         save(progress_file(state), after)
         return found
     except (watch.HerdrError, fanout.HerdrError, LookupError) as error:
@@ -378,7 +417,8 @@ def holds(state: dict, plan: dict) -> list:
         if problem:
             found.append(f"session {item['name']} has ended, but {problem}")
     found += hidden_sessions({row["pid"] for row in rows})
-    return found or terminals(state)  # reading the terminals takes seconds, so only when the rest is clear
+    programs = terminals(state)  # also while something else holds, so that no work of a program goes unseen
+    return found or programs
 
 
 def unfinished(state: dict, plan: dict) -> list:
@@ -406,11 +446,14 @@ def power_off() -> int:
     return subprocess.run([str(program), "/s", "/t", "0"]).returncode
 
 
-def user_away(seconds: float, timeout: float, interval: float = 5.0) -> bool:
-    deadline = time.monotonic() + timeout
+def user_away(state: dict, seconds: float, timeout: float, interval: float = 5.0) -> bool:
+    deadline, sampled = time.monotonic() + timeout, time.monotonic()
     while (watch.idle_seconds() or 0) < seconds:
         if time.monotonic() >= deadline:
             return False
+        if time.monotonic() - sampled >= SAMPLE:
+            terminals(state)  # keeps the progress of the programs up to date for the last check
+            sampled = time.monotonic()
         time.sleep(interval)
     return True
 
@@ -441,7 +484,7 @@ def finish(state: dict, apply: bool, timeout: float) -> int:
         print("dry run: nothing holds the shutdown. Add --apply to do it.")
         return 0
     print(f"waiting until nobody has used the keyboard or mouse for {AWAY / 60:.0f} minutes", flush=True)
-    if not user_away(AWAY, timeout):
+    if not user_away(state, AWAY, timeout):
         print("the user is active: not shut down")
         return 5
     print(f"shutting down in {COUNTDOWN:.0f} seconds; any key or mouse movement stops it", flush=True)

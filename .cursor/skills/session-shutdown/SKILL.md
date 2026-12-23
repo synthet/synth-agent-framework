@@ -67,13 +67,13 @@ Only after `done`, in this order:
 - Exit 4: something works again, or a log is missing. It says what. Go back to step 2. Never call Windows' own `shutdown`
   instead, and never end a program to get past a hold.
 - Exit 5: the user is back. Run it again; it waits. Stop when they say so.
-- Another agent, or text on a shell's line, in a Herdr terminal also holds it. Only the user can say that it may be ended
-  (`--ignore-terminal` when arming).
-- Any other program there holds it while it makes progress: new output, processor time, file or network traffic, or a process
-  that starts or ends. After `--stale` minutes without any of these, it counts as stuck, such as an idle server, and the
-  shutdown ends it. The time starts when all sessions are wrapped up. `done` lists these programs under `ends`: name them in
-  your log under "Open", with the folder and the command, so that the user can start them again. A program that can't be
-  measured holds the shutdown.
+- Another agent, typed text, an editor, or a client of another system (WSL, SSH, Docker) in a Herdr terminal also holds it,
+  because its work can't be seen from here. Only the user can say that it may be ended (`--ignore-terminal` when arming).
+- Any other program there holds it while it makes progress: new output, processor time, file traffic, or a process that starts or
+  ends. After `--stale` minutes without any of these, it counts as stuck, such as an idle server, and the shutdown ends it.
+  A program that can't be measured holds the shutdown. One that silently waits for another computer counts as stuck.
+- `done` lists the stuck programs under `ends`: name them in your log under "Open", with the program and its folder, so that the
+  user can start them again.
 
 ## Several PCs
 

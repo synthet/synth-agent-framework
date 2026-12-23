@@ -368,22 +368,21 @@ def test_scripted_sessions_and_unreadable_files_are_seen(tmp_path):
 
 @pytest.fixture
 def program(tmp_path, monkeypatch):
-    """One Herdr terminal with a program in it, and a clock that the test moves."""
-    now = {"time": 1_000_000.0, "text": "listening", "cpu": 5.0, "bytes": 1000, "pids": {10, 11}, "agent": None, "attached": True}
+    """One Herdr terminal with a program in it, and a clock that the test moves. "busy" of session-wrapup is the real one."""
+    now = {"time": 1_000_000.0, "text": "listening", "cpu": 5.0, "bytes": 1000, "names": {10: "pwsh", 11: "node"}, "agent": None,
+           "attached": True}
     monkeypatch.setattr(down.time, "time", lambda: now["time"])
     monkeypatch.setattr(down.watch, "program_path", lambda name: "hc")
     monkeypatch.setattr(down.watch, "rows", lambda *a: [])
     monkeypatch.setattr(down.watch, "add_terminals", lambda rows: rows)
-    monkeypatch.setattr(down.spaces, "processes", lambda: {10: (1, "pwsh"), 11: (10, "node"), 12: (10, "python")})
-    monkeypatch.setattr(down.spaces, "attached", lambda shell: set(now["pids"]) if now["attached"] else None)
-    monkeypatch.setattr(down.spaces, "under", lambda root, table: [(pid, "node") for pid in now["pids"] - {root}])
-    monkeypatch.setattr(down.spaces, "look", lambda address, table: {"why": "node runs in it"})
-    monkeypatch.setattr(down, "usage", lambda pid: now["cpu"] and (now["cpu"], now["bytes"]))
+    monkeypatch.setattr(down.spaces, "processes", lambda: {pid: (10 if pid > 10 else 1, name) for pid, name in now["names"].items()})
+    monkeypatch.setattr(down.spaces, "attached", lambda shell: set(now["names"]) if now["attached"] else None)
+    monkeypatch.setattr(down, "usage", lambda pid: now["cpu"] and (now["cpu"] / len(now["names"]), now["bytes"] / len(now["names"])))
 
     def hc(action, *args):
         if action == "ls":
             return {"terminals": [{"address": "t4", "where": "gallery / server"}, {"address": "zephyr/t1"}]}
-        return {"text": now["text"]} if action == "read" else {"pid": 10, "status": now["agent"]}
+        return {"text": now["text"]} if action == "read" else {"pid": 10, "status": now["agent"], "cwd": "D:/gallery"}
 
     monkeypatch.setattr(down.spaces, "hc", hc)
     now["state"] = {"dir": str(tmp_path), "ignore": [], "stale": 2700}
@@ -400,10 +399,10 @@ def test_a_program_without_progress_stops_holding_after_the_stale_time(program):
     assert after(program, 30) and not down.stuck(program["state"])
     assert after(program, 20, cpu=5.5) == []  # 0.5 s of processor time in 20 minutes is an idle server
     (line,) = down.stuck(program["state"])
-    assert "gallery / server" in line and "node" in line and "50 min" in line
+    assert "gallery / server" in line and "node in D:/gallery" in line and "50 min" in line
 
 
-@pytest.mark.parametrize("change", [{"text": "epoch 2"}, {"cpu": 60.0}, {"bytes": 10**8}, {"pids": {10, 12}}])
+@pytest.mark.parametrize("change", [{"text": "epoch 2"}, {"cpu": 60.0}, {"bytes": 10**8}, {"names": {10: "pwsh", 12: "python"}}])
 def test_progress_starts_the_time_again(program, change):
     after(program, 0)
     assert after(program, 40, **change)
@@ -413,16 +412,56 @@ def test_progress_starts_the_time_again(program, change):
     assert not down.stuck(program["state"])
 
 
-@pytest.mark.parametrize("change", [{"agent": {"app": "codex", "state": "idle"}}, {"cpu": None}, {"attached": False}])
-def test_agents_and_programs_that_cannot_be_measured_always_hold(program, change):
+def test_work_in_a_long_gap_between_samples_counts(program):
+    after(program, 0)
+    assert after(program, 180, cpu=105.0) and after(program, 180, bytes=10_001_000)
+    assert after(program, 46) == []
+    assert after(program, 15, cpu=113.0)  # it was stuck, and worked for 8 seconds before the last check
+
+
+def test_a_server_with_a_steady_idle_use_stays_stuck_over_a_gap(program):
+    after(program, 0)
+    for _ in range(138):  # 0.8% of a core, in samples of 20 seconds
+        held = after(program, 1 / 3, cpu=program["cpu"] + 0.16)
+    assert held == []
+    assert after(program, 15, cpu=program["cpu"] + 7.2) == []
+    assert after(program, 15, cpu=program["cpu"] + 20)
+
+
+@pytest.mark.parametrize("change", [
+    {"agent": {"app": "codex", "state": "idle"}}, {"cpu": None}, {"attached": False}, {"text": ""},
+    *({"names": {10: "pwsh", 11: name}} for name in ("wsl", "ssh", "docker", "codex", "vim")),
+    {"text": "ok\n" * 3000}, {"text": "wait\nok\n" * 1500}])
+def test_what_cannot_be_measured_always_holds(program, change):
     after(program, 0, **change)
     assert after(program, 500) and after(program, 500) and not down.stuck(program["state"])
 
 
-def test_typed_text_always_holds(program, monkeypatch):
-    monkeypatch.setattr(down.spaces, "busy", lambda item, table: None)
-    after(program, 0)
+@pytest.mark.parametrize("names, prompt, draft", [
+    ({10: "pwsh"}, None, "PS D:\\gallery> git comm"),
+    ({10: "bash"}, "me@pc MINGW64 /d/gallery (main)\n$", "me@pc MINGW64 /d/gallery (main)\n$ git commit -m 'half"),
+    ({10: "pwsh", 11: "cmd"}, "D:\\gallery>", "D:\\gallery>del half"),
+    ({10: "cmd", 11: "pwsh"}, "PS D:\\gallery>", "PS D:\\gallery> echo a >"),
+    ({10: "pwsh", 11: "python"}, ">>>", ">>> half = "),
+])
+def test_typed_text_always_holds_and_an_empty_prompt_does_not(program, names, prompt, draft):
+    after(program, 0, names=names, text=draft)
     assert after(program, 500) and not down.stuck(program["state"])
+    if prompt:
+        assert after(program, 0, text=prompt) and after(program, 46) == []
+
+
+def test_programs_are_sampled_while_a_session_holds_and_while_finish_waits(pc, monkeypatch):
+    ready(pc)
+    seen = []
+    monkeypatch.setattr(down, "terminals", lambda state: seen.append(1) or [])
+    monkeypatch.setattr(down, "SAMPLE", 0.0)
+    monkeypatch.setattr(down.time, "sleep", lambda s: setattr(pc, "away", 9999.0))
+    pc.away = 0.0
+    assert down.user_away({}, 600, 10) and len(seen) == 1
+    pc.rows.append(row(status="busy", minutes=0))
+    state = down.armed()
+    assert down.holds(state, down.read_plan(state)) and len(seen) == 2
 
 
 def test_a_terminal_that_the_user_gave_up_does_not_hold(program):

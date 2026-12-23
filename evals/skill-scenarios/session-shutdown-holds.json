@@ -12,7 +12,7 @@
     "Never call Windows' own `shutdown`\n  instead, and never end a program to get past a hold.",
     "any key or mouse\nmovement during the last two minutes",
     "Any other program there holds it while it makes progress",
-    "A program that can't be\n  measured holds the shutdown.",
+    "A program that can't be measured holds the shutdown.",
     "approval_required: true",
     "risk_class: high"
   ],
