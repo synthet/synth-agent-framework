@@ -74,8 +74,9 @@ class Fake:
                 else:
                     self.end()
             elif key == "enter" and not self.running:
-                self.output, self.line = [], ""
-                if self.resumes:
+                resumed, self.line = self.line.startswith("claude ") and self.resumes, ""
+                if resumed:
+                    self.output = []
                     self.running, self.pid = True, self.pid + 1
                     self.state, self.changed = self.after_resume, self.now
             elif self.running:
@@ -137,7 +138,7 @@ def typed(fake):
 
 def test_restart_brings_the_same_session_back_in_a_new_process(fake, capsys):
     assert go(fake) == 0
-    assert typed(fake) == f"/exit<enter>claude --resume {ID}<enter>"
+    assert typed(fake) == f"/exit<enter><enter>claude --resume {ID}<enter>"
     out = capsys.readouterr().out
     assert "restarted: pid 100 -> 101, Claude Code 1.0 -> 2.0" in out and "permission mode" not in out
     assert record(fake)["outcome"].startswith("restarted") and record(fake)["resume"] == f"claude --resume {ID}"
@@ -210,7 +211,7 @@ def test_a_session_that_starts_to_work_before_enter_is_waited_for_again(fake, ca
             fake.set_state("idle")
     fake.on_key = on_key
     assert go(fake) == 0
-    assert typed(fake).startswith("/exit" + "<backspace>" * 5 + "/exit<enter>claude")
+    assert typed(fake).startswith("/exit" + "<backspace>" * 5 + "/exit<enter><enter>claude")
     assert "works again, waiting" in capsys.readouterr().out
 
 
@@ -228,7 +229,7 @@ def test_named_background_work_is_stopped(fake, capsys):
     fake.set_state("shell")
     fake.now += 60
     assert go(fake, "--restart", "worker", "--stop-task", "worker=watch_next.py") == 0
-    assert typed(fake).startswith("/exit<enter><enter>claude")
+    assert typed(fake).startswith("/exit<enter><enter><enter>claude")
     assert "stopped: shell · python watch_next.py" in capsys.readouterr().out
 
 
@@ -256,7 +257,7 @@ def test_a_shortened_task_is_matched_by_its_full_command(fake, titles, code):
 def test_an_unexpected_resume_command_is_not_typed(fake, capsys, command):
     fake.command = command
     assert go(fake) == 1
-    assert typed(fake) == "/exit<enter>" and not fake.running
+    assert typed(fake) == "/exit<enter><enter>" and not fake.running
     captured = capsys.readouterr()
     assert "STOPPED" in captured.out and "To reopen it, in C:\\src\\app: claude " in captured.err
 
@@ -271,6 +272,24 @@ def test_a_session_that_does_not_come_back_stops_the_run(fake, capsys):
     fake.resumes = False
     assert go(fake) == 1
     assert "isn't running" in capsys.readouterr().out and record(fake)["resume"] == f"claude --resume {ID}"
+
+
+def test_nothing_is_typed_while_the_last_lines_are_still_drawn(fake, monkeypatch):
+    drawing = iter(range(6))
+    original = fake.herdr
+
+    def herdr(program, *args):
+        answer = original(program, *args)
+        if args[0] == "read" and not fake.running and not fake.line:
+            left = next(drawing, None)
+            if left is not None:
+                answer["text"] = f"still drawing {left}\n" + answer["text"]
+        return answer
+    monkeypatch.setattr(watch, "herdr", herdr)
+    fake.on_key = lambda key: key != "c" or fake.running or drawn.append(next(drawing, None))
+    drawn = []
+    assert go(fake) == 0
+    assert drawn[0] is None  # every changing screen had been read before the first letter
 
 
 def test_a_question_after_the_restart_is_reported(fake, capsys):

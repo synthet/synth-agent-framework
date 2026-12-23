@@ -301,6 +301,18 @@ def come_back(item: dict) -> dict:
     prompt = until(lambda: prompt_line(screen(terminal)), 15)
     if prompt is None:
         raise Broken("the session has ended, but its terminal shows no shell prompt")
+    # Claude's last lines may still be drawn, and a shell can then show typed text in the wrong place. An empty Enter
+    # gives a fresh prompt; the text goes in once the screen stays the same.
+    press(terminal, "enter")
+
+    def settled():
+        first = screen(terminal)
+        time.sleep(1)
+        return prompt_line(first) if first == screen(terminal) else None
+
+    prompt = until(settled, 15)
+    if prompt is None:
+        raise Broken("the session has ended, but its terminal doesn't settle at a shell prompt")
     command = resume_command(screen(terminal), session_id)
     if command is None:
         raise Broken("the session has ended, but Claude printed no resume command for it")
