@@ -862,6 +862,11 @@ def test_a_long_digest_is_shortened_but_names_every_track(tmp_path, tools, capsy
     out = capsys.readouterr().out
     assert len(out) <= 30_000
     assert all(f"Goal number {n} " in out for n in range(110))
+    # The largest unfinished tracks keep their blocks, and nothing that is open gets lost.
+    blocks = [b.split("\n\n")[0] for b in out.split("\n### ")[1:]]
+    assert len(blocks) == 8
+    assert all(f"\n{part}" in b for b in blocks for part in ("landed (", "now: ", "next: "))
+    assert [t["id"] for t in work if t["status"] in ("review", "blocked", "ready") and t["id"] not in out] == []
 
 
 def test_a_ticket_with_two_published_rows_keeps_the_newest():
@@ -941,3 +946,15 @@ def test_local_sessions_outside_every_repository_count_in_a_wide_recap(tmp_path,
     assert [(s["title"], s["repo"]) for s in wide["unplaced"]["sessions"]] == [("Plan the gateway", "notes")]
     assert wide["coverage"]["sessions"]["total"] == 1
     assert report(capsys, "--repo", str(repo), "--no-prs")["coverage"]["sessions"]["total"] == 0
+
+
+def test_every_open_item_survives_the_shortest_digest():
+    epic = ticket("x-epic1", "in_progress", type="epic", title="Many steps " + "and words " * 20)
+    open_ = [ticket(f"x-{status[:2]}{n}aa", status, parent="x-epic1", title="A step " + "with words " * 20)
+             for status in ("review", "blocked", "in_progress") for n in range(4)]
+    shipped = [ticket(f"x-dn{n}aa", "done", parent="x-epic1") for n in range(9)]
+    merged = [ticket(f"x-cl{n}aa", "ready", parent="x-epic1") for n in range(9)]
+    data = grouped([raw("app", [epic, *open_, *shipped, *merged], prs=[pull(n, "feat: x", f"af/x-cl{n}aa-x") for n in range(9)])])
+    for blocks in (0, 8):  # as one line and as a block
+        text = "\n".join(collect.tracks.render(data, [], (blocks, 1, 25)))
+        assert [t["id"] for t in (*open_, *merged) if t["id"] not in text] == []

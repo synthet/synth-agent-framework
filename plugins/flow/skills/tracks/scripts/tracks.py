@@ -15,8 +15,9 @@ USER_LABELS = ("needs-human", "needs-owner-decision", "needs-user")
 TYPES = {"feat", "fix", "docs", "doc", "chore", "test", "tests", "refactor", "ci", "build", "perf", "style", "revert"}
 UPKEEP = re.compile(r"chore\((?:tracker|agent-flow|backlog|tickets?)\)!?:", re.I)
 DEFAULTS = {"", "HEAD", "main", "master", "detached HEAD"}
-# How much one digest shows, from most to least: blocks, items per list, characters per item, characters per line.
-LEVELS = ((8, 3, 95, 200), (8, 2, 80, 180), (5, 2, 80, 160), (3, 2, 70, 140), (0, 1, 60, 120))
+# How much one digest shows, from most to least: blocks, items per list, characters per item. The largest unfinished
+# tracks always keep their blocks: they are what a recap is about.
+LEVELS = ((10, 3, 95), (8, 3, 80), (8, 2, 70), (8, 1, 60), (8, 1, 40), (8, 1, 25))
 KINDS = ("tickets", "pull requests", "branches", "sessions")
 REFS = re.compile(r"\b(?:refs?|closes?|fix(?:es)?|resolves?)\b[:\s]+(.{0,200})", re.I)
 
@@ -473,40 +474,59 @@ def branch_line(b: dict) -> str:
     return f"{b['repo']} {b['name']} ({', '.join(facts)}; {b['last'][:10]})"
 
 
+def steps(items: list[str], shown: int | None, chars: int) -> str:
+    """The first steps in words and the rest by id, so that nothing open gets lost when a list is shortened."""
+    if shown is None:
+        return "; ".join(items)
+    text = [x if x.startswith("close if") else clip(x, chars + 25) for x in items[:shown]]
+    text += [x if x.startswith("close if") else x.partition(": ")[0].partition(" (")[0] for x in items[shown:]]
+    return "; ".join(text)
+
+
+def landed_line(t: dict, few: int | None, chars: int) -> str:
+    # What was built says more than its docs and chores.
+    order = sorted(t["landed_prs"], key=lambda pr: not re.match(r"(feat|fix|perf|refactor)\b", pr["title"]))
+    merged = [f"{pr['repo']}#{pr['number']} {clip(pr['title'], chars)}" for pr in order]
+    numbers = f"{len(t['landed_tickets'])} tickets, {len(merged)} PRs" + (
+        f", {t['direct_commits']} direct commits" if t["direct_commits"] else "")
+    listed = merged or [f"{x['id']} {clip(x['title'], chars)}" for x in t["landed_tickets"]]
+    return f"landed ({numbers}): {some(listed, few)}" if listed or t["direct_commits"] else ""
+
+
 def track_lines(t: dict, full: bool = False, few: int | None = 3, chars: int = 95) -> list[str]:
     if full:
         few, chars = None, 600
     counts = ", ".join(f"{n} {k}" for k, n in t["tickets_by_stage"].items())
     facts = f"{t['tickets_total']} tickets: {counts}" if t["tickets_total"] else "no tickets"
-    out = [f"### {t['title']} [{t['stage']}]", f"{t['key']} | {some(t['repositories'], few and 6, ', ')} | {facts} | last {t['last_activity'][:10]}"]
-    # What was built says more than its docs and chores.
-    order = sorted(t["landed_prs"], key=lambda pr: not re.match(r"(feat|fix|perf|refactor)\b", pr["title"]))
-    merged = [f"{pr['repo']}#{pr['number']} {clip(pr['title'], 90)}" for pr in order]
-    if merged or t["landed_tickets"] or t["direct_commits"]:
-        numbers = f"{len(t['landed_tickets'])} tickets, {len(merged)} PRs" + (
-            f", {t['direct_commits']} direct commits" if t["direct_commits"] else "")
-        listed = merged or [f"{x['id']} {clip(x['title'], 90)}" for x in t["landed_tickets"]]
-        out.append(f"landed ({numbers}): {some(listed, few)}")
-        if full and merged and t["landed_tickets"]:
-            out.append("tickets done: " + "; ".join(f"{x['id']} {x['title']}" for x in t["landed_tickets"]))
-    if t["branches"]:
-        out.append(f"unfinished code: {some([branch_line(b) for b in t['branches']], few)}")
+    out = [f"### {clip(t['title'], None if full else 110)} [{t['stage']}]",
+           f"{t['key']} | {some(t['repositories'], few and few + 3, ', ')} | {facts} | last {t['last_activity'][:10]}"]
+    if t["kind"] == "session" and (goal := goal_of(t)):
+        out.append(f"goal: {clip(goal, None if full else 2 * chars)}")
+    if line := landed_line(t, few, chars):
+        out.append(line)
+    if full and t["landed_prs"] and t["landed_tickets"]:
+        out.append("tickets done: " + "; ".join(f"{x['id']} {x['title']}" for x in t["landed_tickets"]))
     if t["now"]:
-        out.append(f"now: {some(t['now'], few and few + 2)}")
+        out.append(f"now: {steps(t['now'], few and few + 1, chars)}")
+    if t["branches"]:
+        code = sorted(t["branches"], key=lambda b: b.get("note", "").startswith("leftover"))
+        out.append(f"unfinished code: {some([branch_line(b) for b in code], few)}")
     if t["next"]:
-        out.append(f"next: {some(t['next'], few and few + 2)}")
+        out.append(f"next: {steps(t['next'], few and few + 1, chars)}")
     if full and t["planned"]:
         out.append("planned: " + "; ".join(
             f"{x['id']} [{x['status']}{', waits for ' + ', '.join(x['waits_for']) if x['waits_for'] else ''}] {x['title']}"
             for x in t["planned"]))
     if t["sessions"]:
-        goal = next((g for s in t["sessions"] if t["kind"] == "session" and (g := " ".join((s.get("log") or {}).get("goal", [])))), "")
-        if goal:
-            out.insert(2, f"goal: {clip(goal, None if full else 240)}")
         out.append("sessions: " + some([f"{clip(s['title'], 60)} ({s['host']}, {s['at'][:10]})" for s in t["sessions"]], few))
-    for s in t["sessions"]:
+    logged = [s for s in t["sessions"] if s.get("log")]
+    for s in logged if full else logged[:few]:
         out += log_lines(s, few, chars)
     return out
+
+
+def goal_of(t: dict) -> str:
+    return next((g for s in t["sessions"] if (g := " ".join((s.get("log") or {}).get("goal", [])))), "")
 
 
 def matching(data: dict, text: str) -> list[dict]:
@@ -522,52 +542,73 @@ def log_lines(s: dict, few: int | None, chars: int) -> list[str]:
     for part, label in (("open", "open"), ("waiting", "waiting on the user")):
         if log.get(part):
             out.append(f"{label}, by {clip(s['title'], 40)} on {s['host']} at {log['at'][:10]}: "
-                       + some([clip(x, chars) for x in log[part]], few and 2))
+                       + some([clip(x, chars + 25 * bool(few)) for x in log[part]], few and min(few, 2)))
     return out
 
 
-def one_line(t: dict) -> str:
+def one_line(t: dict, few: int, chars: int) -> str:
+    """What is open comes first: a line is shortened in its title, repositories and finished work."""
+    head = f"{clip(t['title'], chars)} [{t['stage']}] {t['key']}"
+    open_ = t["now"] + t["next"]
+    if open_:
+        head += f": {steps(open_, few, chars)}"
+    elif t["stage"] != "finished":
+        pending = [item for s in t["sessions"] for item in (s.get("log") or {}).get("open", [])]
+        code = [branch_line(b) for b in t["branches"]]
+        head += f": {some([clip(x, chars + 25) for x in code + pending], few)}" if code or pending else ""
     landed = len(t["landed_prs"]) or len(t["landed_tickets"]) or t["direct_commits"]
-    pending = [item for s in t["sessions"] for item in (s.get("log") or {}).get("open", [])]
-    return (f"{clip(t['title'], 90)} [{t['stage']}] {t['key']} | {some(t['repositories'], 4, ', ')} | {landed} landed"
-            + (f" | next: {some([clip(x, 100) for x in t['now'] + t['next']], 2)}" if t["now"] or t["next"] else
-               f" | open: {some([clip(x, 100) for x in pending], 1)}" if pending else ""))
+    return f"{head} | {some(t['repositories'], few, ', ')}" + (f" | {landed} landed" if landed else "")
 
 
-def render(data: dict, elsewhere: list[dict], level: tuple[int, int, int, int] = LEVELS[0]) -> list[str]:
-    """Every track appears: the largest ones as blocks, the rest on one line each."""
-    blocks, few, chars, width = level
+def render(data: dict, elsewhere: list[dict], level: tuple[int, int, int] = LEVELS[0]) -> list[str]:
+    """Every track appears: the largest unfinished ones as blocks, the rest on one line each."""
+    blocks, few, chars = level
     out = ["", "coverage: " + "; ".join(
         f"{c['total']} {kind}: {c['in_tracks']} in tracks, {c['smaller_work']} smaller work, {c['unplaced']} unplaced"
         for kind, c in data["coverage"].items())]
     if data["other_pcs"]:
         out.append("last session record of other PCs: " + ", ".join(f"{host} {at[:10]}" for host, at in data["other_pcs"].items()))
     out += ["", f"# Tracks ({len(data['tracks'])})"]
-    big = [t for t in data["tracks"] if t["stage"] != "finished" or t["size"] >= 8][:blocks]
-    # Work that only a session's log describes has nothing to count, so it would always end up below the line.
-    big += [t for t in data["tracks"] if t not in big and t["stage"] == "open in a session"]
-    for t in big:
+    logged = [t for t in data["tracks"] if t["stage"] == "open in a session"]
+    done = [t for t in data["tracks"] if t["stage"] == "finished"]
+    active = [t for t in data["tracks"] if t not in logged and t not in done]
+    for t in active[:blocks]:
         out += ["", *track_lines(t, few=few, chars=chars)]
-    rest = [t for t in data["tracks"] if t not in big]
-    if rest:
-        done = [t for t in rest if t["stage"] == "finished" and t["kind"] != "epic"]
-        out += ["", "## Other tracks", *(f"- {clip(one_line(t), width)}" for t in rest if t not in done)]
-        if done:
-            out.append("- finished: " + "; ".join(
-                f"{clip(t['title'], 50)} ({', '.join(t['repositories'])}, {len(t['landed_prs']) or len(t['landed_tickets']) or t['direct_commits']} landed)"
-                for t in done))
-    if data["smaller_work"]:
+    if active[blocks:]:
+        out += ["", "## Other active tracks", *(f"- {one_line(t, few, chars)}" for t in active[blocks:])]
+    if logged:
+        out += ["", "## Open in a session, without a ticket"]
+        for t in logged:
+            s = next(s for s in t["sessions"] if s.get("log"))
+            out.append(f"- {clip(t['title'], chars)} [{t['key']}] {', '.join(t['repositories'])}: {clip(goal_of(t), 2 * chars)}")
+            out += ["  " + line for line in log_lines(s, few, chars)]
+    if done:
+        large = [t for t in done if t["size"] >= 8 or t["now"] or t["next"]]
+        out += ["", "## Finished"]
+        for t in large:
+            steps_ = f" | {steps(t['now'] + t['next'], few, chars)}" if t["now"] or t["next"] else ""
+            out.append(f"- {clip(t['title'], chars)} {t['key']}{steps_} | {landed_line(t, few, chars)}")
+        if len(done) > len(large):
+            out.append("- smaller: " + "; ".join(f"{clip(t['title'], min(chars, 50))} ({some(t['repositories'], 1, ', ')})"
+                                                 for t in done if t not in large))
+    small = [t for t in data["smaller_work"] if t["kind"] == "small"]
+    if small:
         out += ["", "## Smaller work"]
-        for t in data["smaller_work"]:
+        for t in small:
             what = [f"#{pr['number']} {clip(pr['title'], 50)}" for pr in t["landed_prs"]] or \
-                [f"{x['id']} {clip(x['title'], 60)}" for x in t["landed_tickets"]]
-            line = f"- {', '.join(t['repositories'])}, {t['title']}: {len(t['landed_prs'])} PRs, {len(t['landed_tickets'])} tickets"
+                [f"{x['id']} {clip(x['title'], 50)}" for x in t["landed_tickets"]]
+            line = f"- {', '.join(t['repositories'])}"
+            line += f": {steps(t['now'] + t['next'], few, chars)}" if t["now"] or t["next"] else ""
+            line += f" | {len(t['landed_prs'])} PRs, {len(t['landed_tickets'])} tickets landed"
             line += f", {t['direct_commits']} direct commits" if t["direct_commits"] else ""
-            line += f" ({some(what, 3)})" if what and t["kind"] == "small" else ""
-            line += f" | next: {some([clip(x, 110) for x in t['now'] + t['next']], 3)}" if t["now"] or t["next"] else ""
-            out.append(clip(line, width + 100))
-            for b in t["branches"]:
-                out.append(f"  - unfinished code: {branch_line(b)}")
+            out.append(line + (f": {some(what, few - 1)}" if what and few > 1 else ""))
+            out += [f"  - unfinished code: {branch_line(b)}" for b in t["branches"]]
+    upkeep = [t for t in data["smaller_work"] if t["kind"] == "upkeep"]
+    if upkeep:
+        out += ["", "ticket file upkeep: " + ", ".join(
+            f"{t['repositories'][0]} {len(t['landed_prs'])} PRs" + (f" ({steps(t['now'] + t['next'], few, chars)})" if t["now"] or t["next"] else "")
+            for t in upkeep)]
+        out += [f"  - unfinished code: {branch_line(b)}" for t in upkeep for b in t["branches"]]
     if data["for_user"]:
         out += ["", "## Tickets labelled for the user"]
         out += [f"- {t['id']} [{t['status']}, {t['label']}] {clip(t['title'], chars)}" for t in data["for_user"][:3 * few]]

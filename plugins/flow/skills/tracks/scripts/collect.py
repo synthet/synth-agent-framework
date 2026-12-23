@@ -833,10 +833,10 @@ def digest(data: dict, details: bool) -> str:
     return text
 
 
-def written(data: dict, details: bool, level: tuple[int, int, int, int]) -> str:
+def written(data: dict, details: bool, level: tuple[int, int, int]) -> str:
     out = [f"Recent work {data['since']} to {data['until']}; commits and PRs by {data['counted']}", *unread_lines(data)]
     out += tracks.render(data, data["elsewhere"], level)
-    out += ["", "# Repositories"]
+    out += ["", "# Repositories" + ("" if details else " (--details lists what each one holds)")]
 
     def rows(title: str, items: list[str], total: int | None = None) -> None:
         if items:
@@ -844,6 +844,9 @@ def written(data: dict, details: bool, level: tuple[int, int, int, int]) -> str:
             out.append(f"{title}{more}:")
             out.extend(f"  - {item}" for item in items)
 
+    short: list[str] = []
+    notes: list[str] = []
+    newer: list[str] = []
     for r in data["repositories"]:
         t, p = r.get("tracker"), r.get("prs")
         facts = [f"{r['commits']} commits"]
@@ -853,11 +856,11 @@ def written(data: dict, details: bool, level: tuple[int, int, int, int]) -> str:
             facts += [f"{p['merged_count']} PRs merged"]
         if not details:
             folder = f" in {r['path']}" if Path(r["path"]).name.lower() != r["name"].lower() else ""
-            out.append(f"- {r['name']}{folder}: {', '.join(facts)}")
+            short.append(f"{r['name']}{folder} {r['commits']} commits" + (f", {t['ready_count']} ready" if t and t["ready_count"] else ""))
             if t and t["ready_but_merged"]:
-                out.append(f"  - ready but already merged: {tracks.some(t['ready_but_merged'], 6)}")
+                notes.append(f"- {r['name']}, ready but already merged: {', '.join(t['ready_but_merged'])}")
             if t and t["newer_elsewhere"]:
-                out.append(f"  - {len(t['newer_elsewhere'])} newer in the published tracker: {tracks.some(t['newer_elsewhere'], 2)}")
+                newer.append(f"{r['name']} {len(t['newer_elsewhere'])}")
             continue
         out += ["", f"## {r['name']} - {', '.join(facts)}", r["path"]]
         if r.get("clones"):
@@ -903,7 +906,12 @@ def written(data: dict, details: bool, level: tuple[int, int, int, int]) -> str:
         if any((r.get("sessions_left_out") or {}).values()):
             out.append("sessions left out: " + ", ".join(f"{n} {kind}" for kind, n in r["sessions_left_out"].items() if n))
         rows("exported chats", [f"{x['file']} ({x['harness']})" for x in r.get("exports", [])])
-    out += [f"- {r['name']} (no checkout here): {r['merged']} PRs merged, {r['open']} open" for r in data["not_cloned"]]
+    out += ["; ".join(short)] * bool(short) + notes
+    if newer:
+        out.append("tickets newer in the published tracker than here: " + ", ".join(newer))
+    if data["not_cloned"]:
+        out.append("no checkout here: " + ", ".join(
+            f"{r['name']} {r['merged']} PRs merged" + (f", {r['open']} open" if r["open"] else "") for r in data["not_cloned"]))
     if data["quiet"]:
         out += ["", "quiet: " + ", ".join(data["quiet"])]
     return "\n".join(out)
