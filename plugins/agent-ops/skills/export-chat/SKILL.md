@@ -76,6 +76,11 @@ Other flags:
   path yet), say so in the reply.
 - Report the output path and counts from the JSON result in one sentence.
 
+## Keep it for all PCs
+
+The default puts the file in the project folder. To keep it with the other exports in the user's synced share, run
+`agent-ops:session-store` afterwards: `store.py exports` copies today's exports from all projects.
+
 ## Limits
 
 - Tool *results* are not exported, only tool inputs. Antigravity `GENERIC` steps (tool output) and
