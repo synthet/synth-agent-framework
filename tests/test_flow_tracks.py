@@ -497,10 +497,13 @@ def test_stages_and_next_steps():
     assert one(ticket("x-aaaaa", "in_progress", lease_until=later, owner="codex:1"))["stage"] == "building"
     assert one(ticket("x-aaaaa", "in_progress", lease_until=OLD))["stage"] == "stalled"
     waiting = one(ticket("x-aaaaa", "blocked", unblock_condition="the owner decides"))
-    assert (waiting["stage"], waiting["next"]) == ("blocked", ["x-aaaaa: blocked until the owner decides"])
+    assert (waiting["stage"], waiting["now"]) == ("blocked", ["x-aaaaa: blocked until the owner decides"])
     review = one(ticket("x-aaaaa", "in_progress", lease_until=OLD), prs=[ready_pr])
     assert review["stage"] == "in review"
-    assert review["next"][0] == "app#7: ready to merge (checks pass, no conflicts)"
+    assert review["now"][0] == "app#7: checks pass, no conflicts, but x-aaaaa is in progress"
+    assert one(ticket("x-aaaaa", "done"), prs=[ready_pr])["now"] == ["app#7: ready to merge (checks pass, no conflicts)"]
+    asked = one(ticket("x-aaaaa", "done"), prs=[{**ready_pr, "reviewDecision": "CHANGES_REQUESTED"}])
+    assert asked["now"] == ["app#7: make the changes its reviewer asked for"]
     merged = one(ticket("x-aaaaa", "review"), prs=[pull(8, "feat: x", "af/x-aaaaa-x")])
     assert merged["stage"] == "landed, more to do"
     assert merged["next"] == ["close if complete, its PR is merged: x-aaaaa (#8)"]
@@ -509,10 +512,11 @@ def test_stages_and_next_steps():
     # An old draft or an expired claim doesn't make a track that landed work this week stand still.
     draft = {**ready_pr, "isDraft": True, "stale": True, "updatedAt": OLD}
     alone = one(ticket("x-aaaaa", "backlog"), prs=[draft])
-    assert (alone["stage"], alone["next"]) == ("stalled", [f"app#7: finish the draft (no change since {OLD[:10]})"])
+    assert (alone["stage"], alone["now"]) == ("stalled", [f"app#7: finish the draft (no change since {OLD[:10]})"])
     assert one(ticket("x-aaaaa", "backlog"), ticket("x-bbbbb", "done"), prs=[draft])["stage"] == "landed, more to do"
     expired = one(ticket("x-aaaaa", "in_progress", lease_until=OLD, owner="codex:1"), ticket("x-bbbbb", "done"))
-    assert (expired["stage"], expired["next"]) == ("landed, more to do", ["x-aaaaa: claimed by codex:1, lease expired"])
+    assert (expired["stage"], expired["now"]) == (
+        "landed, more to do", ["x-aaaaa: claimed by codex:1, lease expired: Title x-aaaaa"])
     # Blocked means that nothing can be started.
     held = ticket("x-aaaaa", "blocked", unblock_condition="the owner decides")
     assert one(held, ticket("x-bbbbb", "backlog"))["stage"] == "blocked"
@@ -758,3 +762,151 @@ def test_a_branch_cut_from_a_leftover_one_is_no_unfinished_code():
     assert [b["note"] for b in track["branches"]] == ["leftover, its ticket is done", "leftover, same commits as af/x-aaaaa-x"]
     track = grouped([raw("app", tickets, branches=[leftover, {**twin, "tip": "def"}])])["tracks"][0]
     assert track["stage"] == "building"
+
+
+def test_work_on_a_blocked_or_closed_ticket_does_not_move_a_track():
+    epic = ticket("x-epic1", "in_progress", type="epic")
+
+    def one(*tickets: dict, **parts) -> dict:
+        return grouped([raw("app", [epic, *({**t, "parent": "x-epic1"} for t in tickets)], **parts)])["tracks"][0]
+
+    held = ticket("x-aaaaa", "blocked", blocked_reason="a decision")
+    fresh = {**pull(7, "feat: x-aaaaa", "af/x-aaaaa-x", checks="passing", mergeable="MERGEABLE", stale=False)}
+    del fresh["mergedAt"]
+    for parts in ({"branches": [branch("af/x-aaaaa-x")]}, {"prs": [fresh]}, {"prs": [{**fresh, "isDraft": True}]}):
+        assert one(held, **parts)["stage"] == "blocked", parts
+    assert one(held, prs=[fresh])["now"][0] == "app#7: checks pass, no conflicts, but x-aaaaa is blocked"
+    waiting = one(ticket("x-aaaaa", "review"), prs=[fresh])
+    assert waiting["now"][0] == "app#7: checks pass, no conflicts, but x-aaaaa is waiting for its review"
+    # Every ticket is done, and files in the worktree changed later: finished, but the files are still listed.
+    later = one(ticket("x-aaaaa", "done", closed_at=OLD), ticket("x-bbbbb", "done"),
+                branches=[branch("af/x-aaaaa-x", uncommitted=2)])
+    assert (later["stage"], later["branches"][0]["note"]) == ("finished", "leftover, but changed after its ticket was closed")
+
+
+def test_only_chores_are_ticket_file_upkeep():
+    data = grouped([raw("app", prs=[
+        pull(1, "fix(agent-flow): keep links", "a"), pull(2, "feat(agent-flow): show links", "b"),
+        pull(3, "chore(tracker): publish", "c"), pull(4, "chore(agent-flow): close two tickets", "d")])])
+    assert [(t["title"], len(t["landed_prs"])) for t in data["tracks"]] == [("agent-flow", 2)]
+    assert [(t["title"], len(t["landed_prs"])) for t in data["smaller_work"]] == [("ticket file upkeep", 2)]
+
+
+def test_one_change_in_several_repositories_is_one_track():
+    data = grouped([raw("app", prs=[pull(1, "docs: add a license (#1)", "a")]), raw("lib", prs=[pull(5, "docs: Add a license", "b")]),
+                    raw("web", prs=[pull(6, "docs: something else", "c")])])
+    assert [(t["title"], t["repositories"]) for t in data["tracks"]] == [("docs: add a license (#1)", ["app", "lib"])]
+
+
+def test_every_unfinished_track_has_a_step():
+    epic = ticket("x-epic1", "in_progress", type="epic")
+    data = grouped([raw("app", [epic, ticket("x-aaaaa", "done", parent="x-epic1"), ticket("x-bbbbb", "backlog", parent="x-epic1"),
+                                ticket("x-ccccc", "backlog", parent="x-epic1")])])
+    assert data["tracks"][0]["next"] == ["2 planned, none ready to start: x-bbbbb Title x-bbbbb; +1 more"]
+
+
+def test_tickets_for_the_user_and_other_pcs_are_listed():
+    tickets = [ticket("x-aaaaa", "backlog", labels=["needs-human"]), ticket("x-bbbbb", "done", labels=["needs-human"]),
+               ticket("x-ccccc", "ready", labels=["bug"])]
+    data = grouped([raw("app", tickets)], [worked("abcdef12-1", "far", host="otherpc"), worked("abcdef12-2", "near")])
+    assert [t["id"] for t in data["for_user"]] == ["x-aaaaa"]
+    text = "\n".join(collect.tracks.render(data, []))
+    assert "- x-aaaaa [backlog, needs-human] Title x-aaaaa" in text
+    assert f"last session record of other PCs: otherpc {RECENT[:10]}" in text
+
+
+def test_a_failed_read_is_named_first_and_with_one_track(tmp_path, tools, capsys):
+    replies, _ = tools
+    repo = make_repo(tmp_path / "widget", "https://github.com/acme/widget.git")
+    (repo / ".agent-flow").mkdir()
+    replies["agent-flow list"] = [ticket(f"x-{n}aaaa", "done", title=f"importer: step {n}") for n in range(2)]
+    replies |= {"api user": {"login": "me"}, "repo view": {"nameWithOwner": "acme/widget"}}
+    replies["pr list"] = None
+    fake = collect.run
+    collect.run = lambda a, cwd=None, timeout=60: (
+        (None, "API rate limit already exceeded") if a[:3] == ["gh", "pr", "list"] else fake(a, cwd, timeout))
+    try:
+        assert collect.main(["--repo", str(repo), "--track", "importer"]) == 0
+        assert "API rate limit already exceeded" in capsys.readouterr().out
+        collect.main(["--repo", str(repo)])
+        assert "API rate limit already exceeded" in capsys.readouterr().out.split("# Tracks")[0]
+    finally:
+        collect.run = fake
+
+
+def test_a_track_is_found_by_ticket_and_repository(tmp_path):
+    data = grouped([raw("app", [ticket(f"x-{n}aaaa", "done", title=f"importer: step {n}") for n in range(2)]),
+                    raw("lib", [ticket(f"y-{n}aaaa", "done", title=f"exporter: step {n}") for n in range(2)])])
+    assert [t["title"] for t in collect.tracks.matching(data, "Y-1AAAA")] == ["exporter"]
+    assert [t["title"] for t in collect.tracks.matching(data, "app")] == ["importer"]
+    assert collect.tracks.matching(data, "none") == []
+
+
+def test_an_untracked_tracker_folder_is_no_work(tmp_path):
+    repo = make_repo(tmp_path / "widget")
+    (repo / ".agent-flow").mkdir()
+    (repo / ".agent-flow" / "config.json").write_text("{}", encoding="utf-8")
+    assert collect.uncommitted(repo, SINCE) == (0, "", "")
+
+
+def test_a_long_digest_is_shortened_but_names_every_track(tmp_path, tools, capsys):
+    replies, _ = tools
+    repo = make_repo(tmp_path / "widget")
+    (repo / ".agent-flow").mkdir()
+    epics = [ticket(f"x-ep{n:03}", "in_progress", type="epic", title=f"Goal number {n} " + "with a long explanation " * 6) for n in range(110)]
+    work = [ticket(f"x-t{n:03}{k}", status, parent=f"x-ep{n:03}", title=f"Step {k} " + "that needs many words " * 8)
+            for n in range(110) for k, status in enumerate(("review", "blocked", "ready", "done"))]
+    replies["agent-flow list"] = epics + work
+    other = make_repo(tmp_path / "other")
+    assert collect.main(["--repo", str(repo), "--repo", str(other), "--no-prs"]) == 0
+    out = capsys.readouterr().out
+    assert len(out) <= 30_000
+    assert all(f"Goal number {n} " in out for n in range(110))
+
+
+def test_a_ticket_with_two_published_rows_keeps_the_newest():
+    done = {"id": "x-aaaaa", "status": "done", "version": 15, "updated_at": OLD}
+    review = {"id": "x-aaaaa", "status": "review", "version": 11, "updated_at": RECENT}
+    for rows in ([done, review], [review, done]):  # git merges the tracker file by keeping the lines of both sides
+        assert collect.published("\n".join(map(json.dumps, rows)))["x-aaaaa"]["status"] == "done"
+    same = [{**done, "version": None, "status": "review"}, {**done, "version": None, "updated_at": RECENT}]
+    assert collect.published("\n".join(map(json.dumps, same)))["x-aaaaa"]["status"] == "done"
+
+
+def test_odd_published_rows_lose_no_ticket_and_break_nothing():
+    odd = "one\u2028two\u2029three\u0085four"
+    rows = [json.dumps({"id": "x-aaaaa", "status": "ready", "title": odd}, ensure_ascii=False),
+            '{"id": "x-bbbbb", "status": "ready"}', '{"id": "x-ccccc", "status": "ready", "updated_at": 5, "version": "a", "deps": 7}',
+            "[1]", "{cut", '{"id": 5}']
+    found = collect.published("\r\n".join(rows))
+    assert found["x-aaaaa"]["title"] == odd
+    assert "x-bbbbb" in found
+    collect.newer_of({"x-ccccc": ticket("x-ccccc", "review")}, found)
+    grouped([raw("app", [])])
+
+
+def test_a_partial_clone_is_reported_and_downloads_nothing(tmp_path, tools, capsys):
+    replies, _ = tools
+    seed = make_repo(tmp_path / "seed")
+    git(seed, "config", "uploadpack.allowFilter", "true")
+    (seed / ".agent-flow").mkdir()
+    (seed / ".agent-flow" / "tickets.jsonl").write_text(json.dumps({"id": "x-aaaaa", "status": "done"}), encoding="utf-8")
+    git(seed, "add", "-A")
+    commit(seed, "chore: tickets")
+    repo = tmp_path / "widget"
+    git(tmp_path, "clone", "-q", "--filter=blob:none", "--no-checkout", seed.as_uri(), str(repo))
+    replies["agent-flow list"] = [ticket("x-aaaaa", "review")]
+    (repo / ".agent-flow").mkdir()
+    packs = sorted((repo / ".git" / "objects").rglob("*"))
+    data = report(capsys, "--repo", str(repo), "--no-prs")
+    assert sorted((repo / ".git" / "objects").rglob("*")) == packs
+    assert [u["source"] for u in data["repositories"][0]["unread"] if "tracker" in u["source"]] == ["published tracker"]
+
+
+def test_a_repository_without_a_published_tracker_is_no_gap(tmp_path, tools, capsys):
+    replies, _ = tools
+    seed = make_repo(tmp_path / "seed")
+    git(tmp_path, "clone", "-q", str(seed), str(tmp_path / "widget"))
+    (tmp_path / "widget" / ".agent-flow").mkdir()
+    replies["agent-flow list"] = [ticket("x-aaaaa", "review")]
+    assert report(capsys, "--repo", str(tmp_path / "widget"), "--no-prs")["repositories"][0]["unread"] == []

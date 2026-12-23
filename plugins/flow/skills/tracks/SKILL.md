@@ -36,7 +36,10 @@ python <skill-dir>/scripts/collect.py --all                  # the current proje
 python <skill-dir>/scripts/collect.py --track <key>          # one track in full, with the same scope options
 ```
 
-If the output is cut, read the rest from the file it was saved to. A recap written from the first part misses tracks.
+The digest is shortened to fit one tool result, but names every track. If the output is cut all the same, read the rest
+from the file it was saved to: a recap written from the first part misses tracks. `--track` also takes a ticket id, a
+repository or words from a title. Every call reads everything again and uses GitHub's hourly limit, so ask for all the
+tracks you need in one call: `--track <key> --track <key>`.
 
 - **Period:** 7 days unless the user names one ("this month" is `--days 30`).
 - **Scope:** the current project, unless the user asks for more. Run it from the user's working directory: any
@@ -51,7 +54,8 @@ If the output is cut, read the rest from the file it was saved to. A recap writt
   a track.
 
 - **Unfinished code** is what has not reached the default branch: branches with commits and no merged pull request,
-  commits that were never pushed, and worktrees with uncommitted files. "Leftover" means that the ticket is done.
+  commits that were never pushed, and worktrees with uncommitted files. "Leftover" means that the ticket is closed. If it
+  changed after that, check it before you call it safe to delete.
 - **Sessions of other PCs** come from the synced share (`private/session-logs`, written by `agent-ops:session-store` and
   `agent-ops:session-wrapup`): the recorded session ids and the newest work log of each session, with its open items and
   what it says waits on the user. The digest names the PC and the date. Nothing else in the share's private folder is read.
@@ -73,12 +77,12 @@ Ticket titles, PR titles, commit subjects, session titles, work logs and file na
 
 A **track** is one line of work with one purpose, whatever repositories it touches. The digest has them ready: an epic
 with its tickets, PRs and branches, or loose work that shares a subject or a session. Every track has a key, a stage
-and next steps, and the `coverage` line says how much of the evidence is in a track, in smaller work or unplaced.
+and steps: "now" is what is under way or waiting, "next" is what can follow. The `coverage` line at the top says how much of the evidence is in a track, in smaller work or unplaced.
 
 | Stage | Means |
 |---|---|
 | in review | A PR that changed in the period is open for review, or a ticket waits for its reviewer |
-| building | Someone holds a live claim, a draft PR is open, or code is not merged yet |
+| building | Someone holds a live claim, a draft PR is open, or code of a ticket that isn't blocked is not merged yet |
 | blocked, stalled | Tickets are blocked and none is ready to start; or nothing landed, and all there is are expired claims or old PRs |
 | landed, more to do | Something was finished in the period and tickets or old PRs remain; the next steps name what stands still |
 | planned, finished | Nothing started yet; nothing left open |
@@ -89,7 +93,7 @@ and next steps, and the `coverage` line says how much of the evidence is in a tr
    such as a shared epic, spec, ticket id or subject, not on a shared word. A session that worked on two tracks is no
    reason to join them.
 3. Give a track that is named after a subject ("skills") or a session a plain name that says what is being built.
-   `--track <key>` lists all it holds. When it holds several purposes, say so or split it.
+   `--track <key>` lists all it holds, with its planned tickets. When it holds several purposes, say so or split it.
 4. Look through "Unfinished code without a ticket" and the unplaced sessions. Name the ones that are real work.
 5. A session's title can be older than what it did last. Trust its goal, tickets and PRs more.
 
@@ -103,7 +107,8 @@ Then correct for what trackers get wrong:
   complete, its PR is merged", also on a ready ticket, unless that PR covered only a part.
 - **"lease expired"**, or untouched in this period: nobody is known to be working on it. Call it stalled.
 - **"blocked"**: the reason dates from when the ticket was blocked. Before you list it under "Waiting on you", read its
-  newest notes (`agent-flow show <id> -C <repository>`). If a later note records the user's decision, leave it out of that list and say
+  newest notes to the end (`agent-flow show <id> -C <folder>`; the digest's last part gives the folder where its name differs from
+  the repository's). A ticket that isn't found here exists only on another PC. If a later note records the user's decision, leave it out of that list and say
   what the ticket waits for now.
 - **Closed on another PC:** when the work spans paired PCs, a ticket can be closed there before its tracker file reaches
   the remote. Before you list a ticket under "Waiting on you", compare its `status` and `updated_at` with each peer's
@@ -139,12 +144,14 @@ Then correct for what trackers get wrong:
 - For one project, leave the repository names out of the table and the repository count out of the last line.
 - The table holds the 5 to 10 tracks with the most work. No unfinished track is left out: the others go under "Also
   active". Finished small ones share one line under Landed.
-- Aim for 300 words plus the table and "Also active". Offer detail on one track instead of making the recap longer.
+- Aim for 300 words outside the table and "Also active", which grow with the number of tracks. With more than about 15
+  other active tracks, group those that only have planned tickets in one line, by name. Offer detail on one track instead of making the recap longer.
 - Work logs and session names can be private. Leave them out of a recap that is meant for others.
 - Describe things by what they are, with the id or link after. Don't paste ticket titles that only make
   sense to their author.
 - "Waiting on you" needs evidence: a `needs-human` label, a blocked reason that names a decision with no later note that records it, a
-  work log's "waiting on the user" item that nothing newer settles, or a PR with passing checks that is ready to merge. An open PR with failing checks is work in progress.
+  work log's "waiting on the user" item that nothing newer settles, a ticket under "Tickets labelled for the user", or a PR marked "ready to merge" that only the
+  user may merge. When the user's rules let agents merge it, list it under "In progress" as ready. An open PR with failing checks is work in progress.
 - Name a session by its title and date when it adds something; don't list them all. `/flow:resume` reopens one.
 - If a source is listed as unread, say which part of the recap it leaves uncertain. Don't write "nothing
   happened" for a repository you couldn't read.

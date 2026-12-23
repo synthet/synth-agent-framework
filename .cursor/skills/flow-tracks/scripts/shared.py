@@ -85,7 +85,7 @@ def stamp(value: object) -> datetime | None:
 def read_ids(store: Path, since: datetime) -> dict[str, dict]:
     found: dict[str, dict] = {}
     for path in sorted((store / "session-ids").glob("*.jsonl")):
-        for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        for line in path.read_text(encoding="utf-8-sig", errors="replace").split("\n"):
             try:
                 row = json.loads(line)
             except (ValueError, RecursionError):

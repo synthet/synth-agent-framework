@@ -10,9 +10,13 @@ import re
 from datetime import datetime
 
 OPEN = ("claimed", "in_progress", "review", "blocked")
+STATUS = {"review": "waiting for its review", "in_progress": "in progress"}
+USER_LABELS = ("needs-human", "needs-owner-decision", "needs-user")
 TYPES = {"feat", "fix", "docs", "doc", "chore", "test", "tests", "refactor", "ci", "build", "perf", "style", "revert"}
-UPKEEP = re.compile(r"\w+\((?:tracker|agent-flow|backlog|tickets?)\)!?:", re.I)
+UPKEEP = re.compile(r"chore\((?:tracker|agent-flow|backlog|tickets?)\)!?:", re.I)
 DEFAULTS = {"", "HEAD", "main", "master", "detached HEAD"}
+# How much one digest shows, from most to least: blocks, items per list, characters per item, characters per line.
+LEVELS = ((8, 3, 95, 200), (8, 2, 80, 180), (5, 2, 80, 160), (3, 2, 70, 140), (0, 1, 60, 120))
 KINDS = ("tickets", "pull requests", "branches", "sessions")
 REFS = re.compile(r"\b(?:refs?|closes?|fix(?:es)?|resolves?|tickets?)\b[:\s]+(.{0,200})", re.I)
 
@@ -54,6 +58,11 @@ def area(title: str) -> str:
     name = re.split(r"[,/ ]", (scoped or plain)[1].strip().lower().lstrip("/"))[0] if scoped else \
         "-".join(plain[1].strip().lower().lstrip("/").split())
     return "" if name.rstrip("!") in TYPES else name
+
+
+def plain_title(title: str) -> str:
+    """A title without the number or ticket id at its end, to compare titles of several repositories."""
+    return re.sub(r"\s*\([^()]*\)$", "", title).strip().lower()
 
 
 def named_in(branch: str, words: str) -> bool:
@@ -153,6 +162,7 @@ class Builder:
                 if id_ and pr.get("mergedAt"):
                     self.merged_pr.setdefault(id_, pr["number"])
                 pr.pop("body", None)
+                pr["ticket"] = id_
                 home = for_ticket(id_) if id_ else unit(repo["name"])
                 home["prs"].append(pr)
                 if not id_:
@@ -165,8 +175,11 @@ class Builder:
                 home = heads.get(key) or (for_ticket(id_) if id_ else None)
                 if home:
                     t = home.get("about") or {}
-                    if t.get("status") == "done" and branch["last"][:19] <= (t.get("closed_at") or "")[:19]:
-                        branch["note"] = "leftover, its ticket is done"
+                    branch["ticket"] = (t.get("id") or "").lower()
+                    if t.get("status") in ("done", "cancelled"):
+                        closed = (t.get("closed_at") or t.get("updated_at") or "")[:19]
+                        branch["note"] = ("leftover, its ticket is " + t["status"] if branch["last"][:19] <= closed
+                                          else "leftover, but changed after its ticket was closed")
                     home["branches"].append(branch)
                 else:
                     self.unplaced["branches"].append(branch)
@@ -190,6 +203,11 @@ class Builder:
         return units
 
     @staticmethod
+    def upkeep(unit: dict) -> bool:
+        titles = [pr["title"] for pr in unit["prs"]] or [(unit.get("about") or {}).get("title") or unit.get("subject") or ""]
+        return all(UPKEEP.match(title) for title in titles)
+
+    @staticmethod
     def subject(unit: dict) -> str:
         titles = [pr["title"] for pr in unit["prs"]] + [(unit.get("about") or {}).get("title") or "", unit.get("subject") or ""]
         return next((name for title in titles if title and (name := area(title))), "")
@@ -197,12 +215,19 @@ class Builder:
     def place(self) -> None:
         subjects: dict[tuple, list[dict]] = {}
         single: list[dict] = []
-        for unit in self.units():
+        units = self.units()
+        same: dict[str, set[str]] = {}  # one change made in several repositories
+        for unit in units:
+            for pr in unit["prs"]:
+                same.setdefault(plain_title(pr["title"]), set()).add(pr["repo"])
+        for unit in units:
             epic = self.epic(unit["about"]) if unit.get("about") else None
             if epic:
                 self.put(unit, ("epic", epic["id"]), epic["title"], epic)
-            elif (unit["prs"] and all(UPKEEP.match(pr["title"]) for pr in unit["prs"])) or self.subject(unit) == "tracker":
+            elif self.upkeep(unit):
                 self.put(unit, ("upkeep", unit["repo"]), "ticket file upkeep")  # publishing tickets is no line of work
+            elif title := next((pr["title"] for pr in unit["prs"] if len(same[plain_title(pr["title"])]) > 1), ""):
+                self.put(unit, ("sweep", plain_title(title)), title)
             elif name := self.subject(unit):
                 subjects.setdefault((unit["repo"], name), []).append(unit)
             else:
@@ -294,12 +319,18 @@ class Builder:
         idle = [t for t in flight if t["status"] in ("claimed", "in_progress") and t not in live]
         review = [t for t in flight if t["status"] == "review"]
         blocked = [t for t in flight if t["status"] == "blocked"]
-        fresh_prs = [pr for pr in open_prs if not pr.get("stale")]
+        def held(part: dict) -> bool:  # work on a blocked ticket doesn't make a track move
+            return self.tickets.get(part.get("ticket") or "", {}).get("status") == "blocked"
+
+        fresh_prs = [pr for pr in open_prs if not pr.get("stale") and not held(pr)]
+        code = [b for b in track["branches"] if not b.get("note", "").startswith("leftover") and not held(b)]
         moved = bool(done_now or landed_prs or track["commits"])
         # An old draft or an expired claim is a next step of a track that landed work, not a sign that the track stands still.
-        if review or any(not pr.get("isDraft") for pr in fresh_prs):
+        if epic and kids and not open_prs and all(k["status"] == "done" for k in kids):
+            stage = "finished"
+        elif review or any(not pr.get("isDraft") for pr in fresh_prs):
             stage = "in review"
-        elif live or fresh_prs or any(not b.get("note", "").startswith("leftover") for b in track["branches"]):
+        elif live or fresh_prs or code:
             stage = "building"
         elif blocked and not idle and not any(k["status"] == "ready" and not k.get("blocked_by") for k in waiting):
             stage = "blocked"
@@ -316,21 +347,24 @@ class Builder:
         dates = [t.get("updated_at") or "" for t in track["tickets"]] + [s["at"] for s in track["sessions"]]
         dates += [pr.get("mergedAt") or pr.get("updatedAt") or "" for pr in track["prs"]]
         dates += [b["last"] for b in track["branches"]]
-        name = {"epic": key[-1], "subject": ":".join(key[1:]), "session": key[-1][:8]}.get(key[0], f"{key[0]}:{key[1]}")
+        name = {"epic": key[-1], "sweep": key[-1], "subject": ":".join(key[1:]), "session": key[-1][:8]}.get(key[0], f"{key[0]}:{key[1]}")
         return {
             "key": name, "kind": key[0], "title": clip(track["title"], 160), "stage": stage, "repositories": track["repos"],
             "tickets_total": len(kids), "tickets_by_stage": {k: n for k, n in counts.items() if n},
             "landed_tickets": [{"id": t["id"], "title": t["title"]} for t in done_now], "landed_prs": landed_prs,
             "open_prs": open_prs, "branches": track["branches"], "direct_commits": track["commits"],
-            "next": self.next_steps(open_prs, to_close, blocked, idle, live, review, waiting, epic, kids),
+            "now": self.now_steps(open_prs, blocked, idle, live, review),
+            "next": self.next_steps(to_close, waiting, epic, kids),
+            "planned": [{"id": t["id"], "title": t["title"], "status": t["status"], "waits_for": t.get("blocked_by") or []}
+                        for t in waiting],
+            "ticket_ids": sorted({t["id"].lower() for t in [*kids, *track["tickets"]]}),
             "sessions": sorted(track["sessions"], key=lambda s: s["at"], reverse=True),
             "last_activity": max(dates, default="")[:16],
             "size": len(done_now) + len(landed_prs) + 2 * len(flight) + 2 * len(open_prs) + 2 * len(track["branches"])
             + len(track["sessions"]) + min(track["commits"], 5),
         }
 
-    @staticmethod
-    def next_steps(open_prs, to_close, blocked, idle, live, review, waiting, epic, kids) -> list[str]:
+    def now_steps(self, open_prs, blocked, idle, live, review) -> list[str]:
         steps = []
         for pr in open_prs:
             name = f"{pr['repo']}#{pr['number']}"
@@ -340,19 +374,28 @@ class Builder:
                 steps.append(f"{name}: fix its failing checks")
             elif pr.get("isDraft"):
                 steps.append(f"{name}: finish the draft")
+            elif pr.get("reviewDecision") == "CHANGES_REQUESTED":
+                steps.append(f"{name}: make the changes its reviewer asked for")
             elif pr.get("checks") == "passing" and pr.get("mergeable") == "MERGEABLE":
-                steps.append(f"{name}: ready to merge (checks pass, no conflicts)")
+                t = self.tickets.get(pr.get("ticket") or "", {})
+                steps.append(f"{name}: checks pass, no conflicts, but {t['id']} is {STATUS.get(t['status'], t['status'])}"
+                             if t.get("status") in OPEN else f"{name}: ready to merge (checks pass, no conflicts)")
             else:
                 steps.append(f"{name}: open, checks {pr.get('checks', 'unknown')}")
             if pr.get("stale"):
                 steps[-1] += f" (no change since {(pr.get('updatedAt') or 'before the period')[:10]})"
         with_pr = " ".join(pr.get("headRefName") or "" for pr in open_prs)
-        steps += [f"{t['id']}: in review{', needs a person' if 'needs-human' in (t.get('labels') or []) else ''}"
+        steps += [f"{t['id']}: in review{', needs a person' if 'needs-human' in (t.get('labels') or []) else ''}: {clip(t['title'], 80)}"
                   for t in review if t["id"] not in with_pr]
-        steps += [f"{t['id']}: being worked on by {t.get('owner')}" for t in live]
+        steps += [f"{t['id']}: being worked on by {t.get('owner')}: {clip(t['title'], 80)}" for t in live]
         steps += [f"{t['id']}: blocked until {clip(t.get('unblock_condition') or t.get('blocked_reason') or 'not said', 160)}"
                   for t in blocked]
-        steps += [f"{t['id']}: claimed by {t.get('owner')}, lease expired" for t in idle]
+        steps += [f"{t['id']}: claimed by {t.get('owner')}, lease expired: {clip(t['title'], 80)}" for t in idle]
+        return steps
+
+    @staticmethod
+    def next_steps(to_close, waiting, epic, kids) -> list[str]:
+        steps = []
         if to_close:
             steps.append("close if complete, its PR is merged: " + ", ".join(f"{t['id']} (#{t['merged_pr']})" for t in to_close))
         ready = sorted((k for k in waiting if k["status"] == "ready" and not k.get("blocked_by")),
@@ -360,6 +403,9 @@ class Builder:
         if ready:
             steps.append(f"start {ready[0]['id']} ({ready[0].get('priority')}): {clip(ready[0]['title'], 110)}"
                          + (f"; {len(ready) - 1} more ready" if len(ready) > 1 else ""))
+        elif waiting:
+            steps.append(f"{len(waiting)} planned, none ready to start: {waiting[0]['id']} {clip(waiting[0]['title'], 80)}"
+                         + (f"; +{len(waiting) - 1} more" if len(waiting) > 1 else ""))
         if epic and kids and epic["status"] != "done" and all(k["status"] == "done" for k in kids):
             steps.append(f"close the epic {epic['id']}: every ticket is done")
         return steps
@@ -386,8 +432,16 @@ class Builder:
                 self.annotate(s, statuses)
         for s in self.unplaced["sessions"]:
             self.annotate(s, statuses)
-        return {"tracks": [t for t in rows if t not in small], "smaller_work": small,
-                "unplaced": self.unplaced, "coverage": coverage}
+        others: dict[str, str] = {}
+        for s in self.sessions:
+            if s.get("host"):
+                others[s["host"]] = max(others.get(s["host"], ""), s["at"])
+        for_user = [{"id": t["id"], "title": t["title"], "status": t["status"], "label": label, "at": t.get("updated_at") or ""}
+                    for t in self.tickets.values() if t["status"] not in ("done", "cancelled")
+                    for label in [next((x for x in t.get("labels") or [] if x in USER_LABELS), "")] if label]
+        return {"tracks": [t for t in rows if t not in small], "smaller_work": small, "unplaced": self.unplaced,
+                "coverage": coverage, "other_pcs": dict(sorted(others.items())),
+                "for_user": sorted(for_user, key=lambda t: t["at"], reverse=True)}
 
     def annotate(self, session: dict, statuses: dict[str, str]) -> None:
         """A log is a dated claim: next to each ticket it names, say what the tracker says now."""
@@ -416,8 +470,9 @@ def branch_line(b: dict) -> str:
     return f"{b['repo']} {b['name']} ({', '.join(facts)}; {b['last'][:10]})"
 
 
-def track_lines(t: dict, full: bool = False) -> list[str]:
-    few, chars = (None, 600) if full else (3, 95)
+def track_lines(t: dict, full: bool = False, few: int | None = 3, chars: int = 95) -> list[str]:
+    if full:
+        few, chars = None, 600
     counts = ", ".join(f"{n} {k}" for k, n in t["tickets_by_stage"].items())
     facts = f"{t['tickets_total']} tickets: {counts}" if t["tickets_total"] else "no tickets"
     out = [f"### {t['title']} [{t['stage']}]", f"{t['key']} | {some(t['repositories'], few and 6, ', ')} | {facts} | last {t['last_activity'][:10]}"]
@@ -433,8 +488,14 @@ def track_lines(t: dict, full: bool = False) -> list[str]:
             out.append("tickets done: " + "; ".join(f"{x['id']} {x['title']}" for x in t["landed_tickets"]))
     if t["branches"]:
         out.append(f"unfinished code: {some([branch_line(b) for b in t['branches']], few)}")
+    if t["now"]:
+        out.append(f"now: {some(t['now'], few and few + 2)}")
     if t["next"]:
-        out.append(f"next: {some(t['next'], None if full else 5)}")
+        out.append(f"next: {some(t['next'], few and few + 2)}")
+    if full and t["planned"]:
+        out.append("planned: " + "; ".join(
+            f"{x['id']} [{x['status']}{', waits for ' + ', '.join(x['waits_for']) if x['waits_for'] else ''}] {x['title']}"
+            for x in t["planned"]))
     if t["sessions"]:
         goal = next((g for s in t["sessions"] if t["kind"] == "session" and (g := " ".join((s.get("log") or {}).get("goal", [])))), "")
         if goal:
@@ -443,6 +504,13 @@ def track_lines(t: dict, full: bool = False) -> list[str]:
     for s in t["sessions"]:
         out += log_lines(s, few, chars)
     return out
+
+
+def matching(data: dict, text: str) -> list[dict]:
+    """The tracks a text names: by key, else by ticket id, else by repository or words from the title."""
+    text, rows = text.lower(), data["tracks"] + data["smaller_work"]
+    return [t for t in rows if t["key"].lower() == text] or [t for t in rows if text in t["ticket_ids"]] or \
+        [t for t in data["tracks"] if text in t["title"].lower() or text in map(str.lower, t["repositories"])]
 
 
 def log_lines(s: dict, few: int | None, chars: int) -> list[str]:
@@ -459,22 +527,28 @@ def one_line(t: dict) -> str:
     landed = len(t["landed_prs"]) or len(t["landed_tickets"]) or t["direct_commits"]
     pending = [item for s in t["sessions"] for item in (s.get("log") or {}).get("open", [])]
     return (f"{clip(t['title'], 90)} [{t['stage']}] {t['key']} | {some(t['repositories'], 4, ', ')} | {landed} landed"
-            + (f" | next: {some([clip(x, 100) for x in t['next']], 2)}" if t["next"] else
+            + (f" | next: {some([clip(x, 100) for x in t['now'] + t['next']], 2)}" if t["now"] or t["next"] else
                f" | open: {some([clip(x, 100) for x in pending], 1)}" if pending else ""))
 
 
-def render(data: dict, elsewhere: list[dict], blocks: int = 8) -> list[str]:
+def render(data: dict, elsewhere: list[dict], level: tuple[int, int, int, int] = LEVELS[0]) -> list[str]:
     """Every track appears: the largest ones as blocks, the rest on one line each."""
-    out = ["", f"# Tracks ({len(data['tracks'])})"]
+    blocks, few, chars, width = level
+    out = ["", "coverage: " + "; ".join(
+        f"{c['total']} {kind}: {c['in_tracks']} in tracks, {c['smaller_work']} smaller work, {c['unplaced']} unplaced"
+        for kind, c in data["coverage"].items())]
+    if data["other_pcs"]:
+        out.append("last session record of other PCs: " + ", ".join(f"{host} {at[:10]}" for host, at in data["other_pcs"].items()))
+    out += ["", f"# Tracks ({len(data['tracks'])})"]
     big = [t for t in data["tracks"] if t["stage"] != "finished" or t["size"] >= 8][:blocks]
     # Work that only a session's log describes has nothing to count, so it would always end up below the line.
     big += [t for t in data["tracks"] if t not in big and t["stage"] == "open in a session"]
     for t in big:
-        out += ["", *track_lines(t)]
+        out += ["", *track_lines(t, few=few, chars=chars)]
     rest = [t for t in data["tracks"] if t not in big]
     if rest:
         done = [t for t in rest if t["stage"] == "finished" and t["kind"] != "epic"]
-        out += ["", "## Other tracks", *(f"- {clip(one_line(t), 200)}" for t in rest if t not in done)]
+        out += ["", "## Other tracks", *(f"- {clip(one_line(t), width)}" for t in rest if t not in done)]
         if done:
             out.append("- finished: " + "; ".join(
                 f"{clip(t['title'], 50)} ({', '.join(t['repositories'])}, {len(t['landed_prs']) or len(t['landed_tickets']) or t['direct_commits']} landed)"
@@ -487,10 +561,15 @@ def render(data: dict, elsewhere: list[dict], blocks: int = 8) -> list[str]:
             line = f"- {', '.join(t['repositories'])}, {t['title']}: {len(t['landed_prs'])} PRs, {len(t['landed_tickets'])} tickets"
             line += f", {t['direct_commits']} direct commits" if t["direct_commits"] else ""
             line += f" ({some(what, 3)})" if what and t["kind"] == "small" else ""
-            line += f" | next: {some([clip(x, 110) for x in t['next']], 3)}" if t["next"] else ""
-            out.append(clip(line, 300))
+            line += f" | next: {some([clip(x, 110) for x in t['now'] + t['next']], 3)}" if t["now"] or t["next"] else ""
+            out.append(clip(line, width + 100))
             for b in t["branches"]:
                 out.append(f"  - unfinished code: {branch_line(b)}")
+    if data["for_user"]:
+        out += ["", "## Tickets labelled for the user"]
+        out += [f"- {t['id']} [{t['status']}, {t['label']}] {clip(t['title'], chars)}" for t in data["for_user"][:3 * few]]
+        if len(data["for_user"]) > 3 * few:
+            out.append("- also: " + ", ".join(t["id"] for t in data["for_user"][3 * few:]))
     lost = data["unplaced"]
     if lost["branches"]:
         out += ["", "## Unfinished code without a ticket or pull request"]
@@ -505,7 +584,4 @@ def render(data: dict, elsewhere: list[dict], blocks: int = 8) -> list[str]:
     if elsewhere:
         out += ["", "## Projects with chats in the share that this recap did not read"]
         out += [f"- {e['project']}: {len(e['chats'])} exported chats ({some([clip(c, 70) for c in e['chats']], 2)})" for e in elsewhere]
-    out += ["", "coverage: " + "; ".join(
-        f"{c['total']} {kind}: {c['in_tracks']} in tracks, {c['smaller_work']} smaller work, {c['unplaced']} unplaced"
-        for kind, c in data["coverage"].items())]
     return out
