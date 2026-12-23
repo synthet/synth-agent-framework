@@ -241,6 +241,28 @@ def test_fetch_keeps_a_tag_that_exists_only_here(env, tmp_path, setting):
     assert g(work, "tag") == "local-only"
 
 
+@pytest.mark.parametrize("target", ["refs/tags/*", "refs/heads/*", "refs/*"])
+def test_a_fetch_setting_that_writes_to_local_refs_is_not_used(env, tmp_path, target):
+    work, other = setup(tmp_path)
+    push_new(other)
+    g(work, "tag", "local-only")
+    g(work, "switch", "-q", "--no-track", "-c", "topic")
+    g(work, "config", "--add", "remote.origin.fetch", f"+{target}:{target}")
+    before = g(work, "for-each-ref")
+    row = plan(work, tmp_path)["repos"][0]["rows"][0]
+    assert row["action"] == "needs-human"
+    assert f"remote.origin.fetch writes to {target}" in row["reason"]
+    assert g(work, "for-each-ref") == before
+
+
+def test_fetch_settings_that_write_only_remote_tracking_refs_are_used(env, tmp_path):
+    work, other = setup(tmp_path)
+    push_new(other)
+    g(work, "config", "--add", "remote.origin.fetch", "^refs/heads/private")
+    g(work, "config", "--add", "remote.origin.fetch", "refs/heads/main")
+    assert actions(plan(work, tmp_path)) == ["ff"]
+
+
 def test_merged_branch_switches_to_advanced_default(env, tmp_path):
     work, other = setup(tmp_path)
     g(work, "switch", "-q", "--no-track", "-c", "topic")
