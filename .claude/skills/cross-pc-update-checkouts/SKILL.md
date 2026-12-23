@@ -4,7 +4,7 @@ description: "Use when the user wants to know which git checkouts on all their p
 capability: "Runs repo_inventory.py's search and fast_forward.py's plan on this PC and, over ssh stdin, on every configured peer, leaves out checkouts with a live agent session, and prints one table with a state and a reason for each checkout. With the approval code of a saved plan, runs fast_forward.py's apply for exactly those rows, refuses rows that changed, and compares the result with origin."
 side_effect_level: remote_write
 approval_required: true
-requires_tools: "python 3.9+ (stdlib only) and git on every PC; the repo-inventory and fast-forward skills on this PC only; for peers an OpenSSH client and key-based ssh; gh only for --gh."
+requires_tools: "python 3.9+ (stdlib only) and git on every PC; on this PC only, the repo-inventory skill (same plugin) and the fast-forward skill (git plugin 0.5.11 or later); for peers an OpenSSH client and key-based ssh; gh only for --gh."
 output_schema: "check: a Markdown table (PC, checkout, state, reason), counts and warnings per PC, and with --plan-out the plan table and its approval code. apply: a table with updated, skipped, failed or unchecked. --json for both. Exit 0 when everything is current (check) or updated (apply), 1 otherwise, 2 on usage or configuration errors."
 risk_class: medium
 ---
@@ -31,6 +31,8 @@ hours. A call that times out loses the table, and on this PC it can cut a merge 
 - Exit code 1 with a table (or JSON) isn't a crash. It means that a checkout isn't current (`check`) or wasn't updated
   (`apply`). Exit code 1 without one is a crash: show the error, and treat an `apply` as cut off. Exit code 2 is a usage
   or configuration error, and nothing was updated.
+- If it says that `fast_forward.py` is too old or not found, show the message. The user installs or updates the git plugin
+  (0.5.11 or later) on this PC. Don't copy or edit the script by hand. Peers don't need the plugin.
 
 ## Before the first run against a peer
 

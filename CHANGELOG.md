@@ -61,6 +61,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `cross-pc-update-checkouts` refuses a `fast_forward.py` that is too old, before it contacts any PC. It names the copy that it
+  found, other copies, and the git plugin that brings a current one. Before, a PC without that plugin used an old copy from
+  the user's skills folder: `apply` crashed, and `check` fetched in a way that can delete local-only tags (scf-64x6m).
+  cross-pc 0.9.4.
 - `app-icons` matches synth-brand again. `render_icons.py --macos` writes a macOS `.icns` and PNGs on Apple's smaller icon
   plate, and `--check` rejects macOS files that use the family plate. The skill no longer says to link `favicon.svg`, and
   the list of fleet marks is current (scf-bljdq). dev-tools 0.5.7.
