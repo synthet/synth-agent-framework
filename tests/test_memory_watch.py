@@ -142,6 +142,16 @@ def test_a_failed_read_is_empty(monkeypatch):
     assert mw.read() == {}
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows only")
+def test_a_refused_windows_call_is_not_free(monkeypatch):
+    class Refuses:
+        def GlobalMemoryStatusEx(self, _):
+            return 0
+
+    monkeypatch.setattr(mw.ctypes, "WinDLL", lambda _: Refuses())
+    assert mw.read() == {} and mw.main(["status"]) == 5
+
+
 @pytest.mark.skipif(os.name != "nt" and not Path("/proc/meminfo").exists(), reason="Windows and Linux only")
 def test_this_pc_can_be_read(monkeypatch):
     monkeypatch.setattr(mw.time, "sleep", lambda _: None)

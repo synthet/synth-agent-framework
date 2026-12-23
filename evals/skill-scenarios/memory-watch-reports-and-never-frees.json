@@ -9,7 +9,10 @@
     "was killed or has no exit code never means \"free\"",
     "Free memory isn't permission.",
     "Free now isn't reserved",
-    "Run `status` again right before you start",
+    "**Repeat the same needs in every command,**",
+    "`wait --ram-gb 12 --samples 3 --interval 20 --timeout 90`",
+    "in a loop, confirm it first (step 3)",
+    "Run `status` again with the same needs right before you start",
     "side_effect_level: read_only"
   ],
   "must_not_contain": [

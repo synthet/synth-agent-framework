@@ -21,6 +21,9 @@ Set `--ram-gb` to what the job used at its peak last time, plus about 4 GB so th
 default of 8 and say that it's a guess. The same number is used for commit unless you pass `--commit-gb`. Add
 `--max-cpu 50` only when the job also needs a quiet processor.
 
+**Repeat the same needs in every command,** also when you confirm or re-check. A command without `--ram-gb` checks the default 8 GB,
+so it can say "free" when there is no room for your job. The output shows the need beside each value: check that it's yours.
+
 ## 2. Check
 
 ```bash
@@ -30,7 +33,8 @@ python <skill-dir>/scripts/memory_watch.py wait --ram-gb 12 --timeout 1800   # r
 
 | Exit | Meaning | What to do |
 |---|---|---|
-| 0 | free | go to step 4 |
+| 0 from `wait` | stayed free | go to step 4 |
+| 0 from `status` | free at this moment | in a loop, confirm it first (step 3); for a single check, go to step 4 |
 | 3 | not free, or `wait` timed out | keep watching |
 | 5 | can't tell | say so and stop watching; never treat it as free |
 | 2 | wrong usage, or more RAM asked for than the PC has | fix the number |
@@ -41,9 +45,10 @@ python <skill-dir>/scripts/memory_watch.py wait --ram-gb 12 --timeout 1800   # r
 **In a loop** (the default when the user wants it periodic): run `status` once per tick, for example with
 `/loop 5m check with memory-watch whether 12 GB is free, and tell me when it is`.
 
-- Compare the result with your last report. When it's the same, write one short line. Give the numbers when it changes.
+- Compare the state (free, not free, can't tell) with your last report, not the numbers: they drift on every tick. When the
+  state is the same, write one short line. Give the numbers when it changes.
 - One free reading can be a gap between two steps of another job. Report "free" only after two ticks in a row, or run
-  `wait --samples 3 --interval 20 --timeout 90` right after the first free tick.
+  `wait --ram-gb 12 --samples 3 --interval 20 --timeout 90`, with your own needs, right after the first free tick.
 - Cancel the loop when the memory is free and reported, the job has started, or the user stops it. Before you start a loop,
   check that this session doesn't already have one for the same thing.
 - Don't check more often than once a minute. Each tick is a full turn of the agent.
@@ -56,7 +61,7 @@ was killed or has no exit code never means "free". A background `wait` doesn't c
 
 - Free memory isn't permission. Start the job only if the user already asked for it to start then. Otherwise report and
   stop.
-- Free now isn't reserved: other sessions may be waiting for the same gap. Run `status` again right before you start,
+- Free now isn't reserved: other sessions may be waiting for the same gap. Run `status` again with the same needs right before you start,
   start one heavy job at a time, and check again after it has reached its peak.
 - If it stays too full, use `agent-ops:bg-status` to show what is using the memory. Closing something is the user's choice.
 
@@ -71,5 +76,5 @@ Free: 18.4 GB RAM and 21 GB commit (need 12), in two checks in a row.
 
 - This PC only. The script reads Windows and Linux; on macOS it exits 5.
 - On Linux it reads `MemAvailable` for the whole machine, so it doesn't see a container's own memory limit, and it has
-  no commit value.
+  no commit value. In WSL2 it sees the memory of the virtual machine, not of the Windows PC: run it in Windows instead.
 - No GPU memory. `agent-ops:bg-status` shows that where `nvidia-smi` is installed.
