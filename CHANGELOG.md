@@ -72,6 +72,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `cross-pc-update-checkouts` says not to run `apply` when no row is approved, which rows a session that was started by the
+  question can hold back and not to repeat the question then, and that only agents with a recorded folder are skipped in
+  their own checkout (scf-tf9nj). cross-pc 0.9.8.
 - `cross-pc-update-checkouts` treats a live ticket claim in a checkout's agent-flow tracker as a working session: `check` lists
   the checkout as `skipped` and names the ticket, and `apply` leaves the row alone when a claim appeared after the plan. The
   check after an update no longer fetches checkouts that `apply` left alone (scf-2vl73). cross-pc 0.9.7.
