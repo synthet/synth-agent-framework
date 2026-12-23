@@ -916,7 +916,8 @@ def all_sessions(local: list[dict], recorded: list[dict], results: list[dict], r
     found = {}
     for s in (s for s in local if not s["scripted"]):
         found[s["id"]] = {"id": s["id"], "title": s["title"], "at": s["folders"][0]["at"], "prs": sorted(s["prs"]),
-                          "branches": [f["branch"] for f in s["folders"] if f["branch"]], "repo": home.get(s["id"])}
+                          "branches": [f["branch"] for f in s["folders"] if f["branch"]], "repo": home.get(s["id"]),
+                          "outside": shared.project(s["folders"][0]["path"]) if wide and s["title"] else None}
     for s in recorded:
         if mine := found.get(s["id"]):
             found[s["id"]] = {**mine, "title": mine["title"] or s["title"], **({"log": s["log"]} if "log" in s else {})}

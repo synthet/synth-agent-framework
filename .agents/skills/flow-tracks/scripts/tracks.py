@@ -18,7 +18,7 @@ DEFAULTS = {"", "HEAD", "main", "master", "detached HEAD"}
 # How much one digest shows, from most to least: blocks, items per list, characters per item, characters per line.
 LEVELS = ((8, 3, 95, 200), (8, 2, 80, 180), (5, 2, 80, 160), (3, 2, 70, 140), (0, 1, 60, 120))
 KINDS = ("tickets", "pull requests", "branches", "sessions")
-REFS = re.compile(r"\b(?:refs?|closes?|fix(?:es)?|resolves?|tickets?)\b[:\s]+(.{0,200})", re.I)
+REFS = re.compile(r"\b(?:refs?|closes?|fix(?:es)?|resolves?)\b[:\s]+(.{0,200})", re.I)
 
 
 def clip(value: object, limit: int | None) -> str:
@@ -306,12 +306,15 @@ class Builder:
                 and k.get("type") != "epic"] if epic else track["tickets"]
         landed_prs = [pr for pr in track["prs"] if pr.get("mergedAt")]
         open_prs = [pr for pr in track["prs"] if not pr.get("mergedAt")]
+        # One merged pull request doesn't finish a ticket that has more open work.
+        more = {pr.get("ticket") for pr in open_prs} | {
+            b.get("ticket") for b in track["branches"] if not b.get("note", "").startswith("leftover")}
         to_close, flight = [], []
         for t in track["tickets"]:
             if t["status"] in OPEN:
                 number = self.merged(t)
-                (to_close if number and t["status"] != "blocked" else flight).append({**t, "merged_pr": number})
-        ready_merged = [k for k in kids if k["status"] == "ready" and self.merged(k)]
+                (to_close if number and t["status"] != "blocked" and t["id"].lower() not in more else flight).append({**t, "merged_pr": number})
+        ready_merged = [k for k in kids if k["status"] == "ready" and self.merged(k) and k["id"].lower() not in more]
         to_close += [{**k, "merged_pr": self.merged(k)} for k in ready_merged]
         waiting = [k for k in kids if k["status"] in ("ready", "backlog") and k not in ready_merged]
         done_now = [t for t in track["tickets"] if t["status"] == "done"]

@@ -910,3 +910,33 @@ def test_a_repository_without_a_published_tracker_is_no_gap(tmp_path, tools, cap
     (tmp_path / "widget" / ".agent-flow").mkdir()
     replies["agent-flow list"] = [ticket("x-aaaaa", "review")]
     assert report(capsys, "--repo", str(tmp_path / "widget"), "--no-prs")["repositories"][0]["unread"] == []
+
+
+def test_a_ticket_with_more_open_work_is_not_ready_to_close():
+    epic = ticket("x-epic1", "in_progress", type="epic")
+    merged = pull(7, "feat: first part", "af/x-aaaaa-one")
+    second = {**pull(8, "feat: second part (x-aaaaa)", "af/x-aaaaa-two", checks="pending", mergeable="MERGEABLE", stale=False)}
+    del second["mergedAt"]
+    for status in ("in_progress", "ready"):
+        mine = [epic, ticket("x-aaaaa", status, parent="x-epic1", lease_until=OLD, owner="codex:1")]
+        for more in ({"prs": [merged], "branches": [branch("af/x-aaaaa-two")]}, {"prs": [merged, second]}):
+            track = grouped([raw("app", mine, **more)])["tracks"][0]
+            assert not any("close" in step for step in track["next"]), (status, more)
+            assert track["stage"] in ("building", "in review")
+        assert "close if complete, its PR is merged: x-aaaaa (#7)" in grouped([raw("app", mine, prs=[merged])])["tracks"][0]["next"]
+
+
+def test_a_follow_up_ticket_is_not_the_ticket_of_a_pull_request():
+    ids = collect.tracks.Ids({"x-aaaaa": {}, "x-bbbbb": {}})
+    assert ids.of_pr({"title": "feat: a", "body": "Follow-up ticket x-bbbbb.\n\nRefs x-aaaaa"}) == "x-aaaaa"
+    assert ids.of_pr({"title": "feat: a", "body": "Follow-up ticket: x-bbbbb"}) is None
+
+
+def test_local_sessions_outside_every_repository_count_in_a_wide_recap(tmp_path, tools, capsys):
+    repo = make_repo(tmp_path / "src" / "widget")
+    (tmp_path / "notes").mkdir()
+    session(tmp_path, "12345678-aaaa", tmp_path / "notes", "Plan the gateway")
+    wide = report(capsys, "--root", str(tmp_path / "src"), "--no-prs")
+    assert [(s["title"], s["repo"]) for s in wide["unplaced"]["sessions"]] == [("Plan the gateway", "notes")]
+    assert wide["coverage"]["sessions"]["total"] == 1
+    assert report(capsys, "--repo", str(repo), "--no-prs")["coverage"]["sessions"]["total"] == 0
