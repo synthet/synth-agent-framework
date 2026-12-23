@@ -431,6 +431,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `session-recommend` never treats a question as the same one when its status timestamp is missing. Two missing timestamps used
+  to match, so an old recommendation could pass as fresh (scf-8lhf2). agent-ops 0.8.18.
 - The Gemini review commands and agents pass `antigravity` to `run_subagent`, which rejects `gemini`. `cross-pc-sync`,
   `subagent-review` and `managing-python-dependencies` no longer carry stale notes.
 - `flow-resume` reads Claude Code `/export` text files again. Current exports mark assistant turns with `●`, not `⏺`,
