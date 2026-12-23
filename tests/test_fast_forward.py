@@ -241,6 +241,28 @@ def test_fetch_keeps_a_tag_that_exists_only_here(env, tmp_path, setting):
     assert g(work, "tag") == "local-only"
 
 
+@pytest.mark.parametrize("target", ["refs/tags/*", "refs/heads/*", "refs/*"])
+def test_a_fetch_setting_that_writes_to_local_refs_is_not_used(env, tmp_path, target):
+    work, other = setup(tmp_path)
+    push_new(other)
+    g(work, "tag", "local-only")
+    g(work, "switch", "-q", "--no-track", "-c", "topic")
+    g(work, "config", "--add", "remote.origin.fetch", f"+{target}:{target}")
+    before = g(work, "for-each-ref")
+    row = plan(work, tmp_path)["repos"][0]["rows"][0]
+    assert row["action"] == "needs-human"
+    assert f"remote.origin.fetch writes to {target}" in row["reason"]
+    assert g(work, "for-each-ref") == before
+
+
+def test_fetch_settings_that_write_only_remote_tracking_refs_are_used(env, tmp_path):
+    work, other = setup(tmp_path)
+    push_new(other)
+    g(work, "config", "--add", "remote.origin.fetch", "^refs/heads/private")
+    g(work, "config", "--add", "remote.origin.fetch", "refs/heads/main")
+    assert actions(plan(work, tmp_path)) == ["ff"]
+
+
 def test_merged_branch_switches_to_advanced_default(env, tmp_path):
     work, other = setup(tmp_path)
     g(work, "switch", "-q", "--no-track", "-c", "topic")
@@ -301,13 +323,37 @@ def test_squash_merged_branch_needs_exact_head_pr(env, tmp_path, monkeypatch):
     g(other, "push", "-q", "origin", "main")
     assert actions(plan(work, tmp_path)) == ["ff-ref"]  # the squash merge is invisible to the graph: no switch
     stub = tmp_path / "gh_stub.py"
-    stub.write_text(f"import json\nprint(json.dumps([{{'number': 7, 'headRefOid': '{head}', 'url': 'u'}}]))\n",
-                    encoding="utf-8")
+
+    def merged(sha: str, base: str) -> None:
+        pr = {"number": 7, "headRefOid": sha, "baseRefName": base, "url": "u"}
+        # Like gh: only the fields that were asked for.
+        stub.write_text(f"import json, sys\nfields = sys.argv[sys.argv.index('--json') + 1].split(',')\n"
+                        f"print(json.dumps([{{k: v for k, v in {pr!r}.items() if k in fields}}]))\n", encoding="utf-8")
     monkeypatch.setenv("FAST_FORWARD_GH", json.dumps([sys.executable, str(stub)]))
+    merged(head, "main")
     assert actions(plan(work, tmp_path, "--gh")) == ["ff-ref", "switch"]
-    stub.write_text("import json\nprint(json.dumps([{'number': 7, 'headRefOid': '0' * 40, 'url': 'u'}]))\n",
-                    encoding="utf-8")
+    merged("0" * 40, "main")
     assert actions(plan(work, tmp_path, "--gh")) == ["ff-ref"]  # merged at an older head: later commits not covered
+    merged(head, "other-topic")
+    assert actions(plan(work, tmp_path, "--gh")) == ["ff-ref"]  # merged into a feature branch: not in main
+
+
+def test_apply_reads_the_evidence_with_the_limit_of_the_plan(env, tmp_path, ffmod, monkeypatch):
+    work, other = setup(tmp_path)
+    push_new(other)
+    given, real = [], ffmod.inventory_repo
+
+    def inventory(path, timeout=60, *rest):
+        given.append(timeout)
+        return real(path, timeout, *rest)
+    monkeypatch.setattr(ffmod, "inventory_repo", inventory)
+    slow = plan(work, tmp_path, "--timeout", "300")
+    assert slow["timeout"] == 300
+    old = {k: v for k, v in slow.items() if k != "timeout"}
+    for p in (old, {**old, "timeout": "x"}, {**old, "timeout": 0}, slow):
+        g(work, "reset", "-q", "--hard", slow["repos"][0]["evidence"]["head_sha"])
+        assert [o["result"] for o in ffmod.apply_plan(p, None)["repos"][0]["outcomes"]] == ["ok"]
+    assert given == [60, 60, 60, 300]
 
 
 def test_stale_plan_is_refused(env, tmp_path):

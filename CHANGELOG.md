@@ -10,7 +10,7 @@ All notable changes to this framework are documented here. The format follows
 
 - `session-shutdown` checks whether another program in a Herdr terminal makes progress. New output, processor time, file or
   network traffic, or a process that starts or ends holds the shutdown. A program with none of these for the stale time, such
-  as an idle server, no longer keeps the PC on, and the watcher names it in its log (scf-nk991). agent-ops 0.8.22.
+  as an idle server, no longer keeps the PC on, and the watcher names it in its log (scf-nk991). agent-ops 0.8.23.
 - `session-shutdown`: one watcher session per PC wraps up each Claude Code session once it is idle or stale, then writes and stores the
   summary and shuts Windows down (`shutdown.py arm`, `next`, `stand-in`, `finish`, `cancel`). Any input during the countdown stops it,
   no program is forced to close, and an armed shutdown works once. `session-wrapup` accepts sessions that join later (scf-3oqic).
@@ -79,6 +79,13 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `fast-forward` doesn't fetch when the setting `remote.origin.fetch` writes to local tags or branches, because `--prune` would
+  delete those that exist only here. The row names the setting. `cross-pc-update-checkouts` says that the local default
+  branch is missing, where it gave the reason "on topic ()" (scf-vr97e). git 0.5.13, cross-pc 0.9.6.
+- `fast-forward --gh` counts a branch as merged only when its pull request was merged into the default branch. Before, a pull
+  request into another feature branch was enough for a `switch` row. `apply` now reads the evidence with the plan's
+  `--timeout`, so a slow ticket rehearsal isn't refused as changed. `cross-pc-update-checkouts` passes that limit on and
+  still refuses `--plan-out` with `--gh` (scf-sugts). git 0.5.12, cross-pc 0.9.5.
 - `cross-pc-update-checkouts` refuses a `fast_forward.py` that is too old, before it contacts any PC. It names the copy that it
   found, other copies, and the git plugin that brings a current one. Before, a PC without that plugin used an old copy from
   the user's skills folder: `apply` crashed, and `check` fetched in a way that can delete local-only tags (scf-64x6m).

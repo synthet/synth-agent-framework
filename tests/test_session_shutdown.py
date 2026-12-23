@@ -30,6 +30,7 @@ class Pc:
     """A pretend PC: tests change what runs on it, and how long the user has been away."""
     def __init__(self):
         self.rows, self.away, self.off, self.hidden, self.terminals = [], 9999.0, 0, [], []
+        self.watcher_runs, self.quiet, self.dir = True, 0.0, Path()
 
 
 @pytest.fixture
@@ -46,12 +47,13 @@ def pc(tmp_path, monkeypatch):
     monkeypatch.setattr(down.watch, "idle_seconds", lambda: fake.away)
     monkeypatch.setattr(down, "hidden_sessions", lambda *a: fake.hidden)
     monkeypatch.setattr(down, "terminals", lambda state: [t for t in fake.terminals if t not in state["ignore"]])
-    monkeypatch.setattr(down, "quiet_since", lambda *a: 0.0)
     monkeypatch.setattr(down, "power_off", power_off)
+    monkeypatch.setattr(down, "quiet_since", lambda *a: fake.quiet)
+    monkeypatch.setattr(down.watch, "running", lambda *a: [{"sessionId": OWN, "pid": 1, "procStart": "77"}])
+    monkeypatch.setattr(down.watch, "alive", lambda pid, started=None: fake.watcher_runs and (pid, started) == (1, "77"))
     monkeypatch.setattr(down, "COUNTDOWN", 0.05)
     monkeypatch.setattr(down.wrapup, "private", lambda folder: True)
-    monkeypatch.setattr(down.os, "name", "nt")
-    monkeypatch.setattr(down, "boot_time", lambda: 1000.0)
+    monkeypatch.setattr(down, "WINDOWS", True)
     fake.dir = tmp_path / "logs"
     return fake
 
@@ -72,6 +74,20 @@ def events(capsys, timeout="0"):
     return code, json.loads(capsys.readouterr().out)
 
 
+def nothing(capsys):
+    """Whether next had nothing to report but what holds the shutdown."""
+    code, found = events(capsys)
+    return code == 3 and [e["event"] for e in found] == ["holds"] and bool(found[0]["why"])
+
+
+def pass_time(minutes, session_id=OTHER):
+    """Pretend that the last request to this session is older."""
+    state = down.read_state()
+    plan = down.read_plan(state)
+    next(i for i in plan["sessions"] if i["session_id"] == session_id)["asked"] -= minutes * 60
+    down.save_plan(state, plan)
+
+
 def log(path, text="x"):
     Path(path).write_text("\n".join(f"## {h}\n{text}" for h in down.wrapup.HEADINGS), encoding="utf-8")
     later = time.time() + 1
@@ -88,11 +104,11 @@ def summary(pc):
 def test_an_idle_session_is_asked_closed_and_then_all_is_done(pc, capsys):
     assert run("arm", str(pc.dir)) == 0
     pc.rows = [row(minutes=5)]
-    assert events(capsys) == (3, [])  # not idle long enough, and it holds the shutdown
-    pc.rows = [row()]
+    assert nothing(capsys)  # not idle long enough, and it holds the shutdown
+    pc.rows = [row(minutes=25)]
     code, (event,) = events(capsys)
     assert code == 0 and event["event"] == "ask" and event["log"] in event["message"] and event["session_id"] == OTHER
-    assert events(capsys) == (3, [])  # the same state isn't reported twice
+    assert nothing(capsys)  # it gets time to react
     log(event["log"])
     pc.rows = [row(minutes=0)]
     assert [e["event"] for e in events(capsys)[1]] == ["close"]
@@ -103,37 +119,73 @@ def test_an_idle_session_is_asked_closed_and_then_all_is_done(pc, capsys):
 def test_background_work_gets_the_longer_time_and_work_is_never_interrupted(pc, capsys):
     run("arm", str(pc.dir))
     pc.rows = [row(status="shell", minutes=30), row("b" * 36, "engine", "busy", 500), row("c" * 36, "odd", "unknown", 500)]
-    assert events(capsys) == (3, [])
+    assert nothing(capsys)
     pc.rows[0] = row(status="shell", minutes=50)
     assert [e["name"] for e in events(capsys)[1]] == ["gallery"]
 
 
 def test_a_session_without_a_log_is_asked_three_times_then_stuck_once(pc, capsys):
     run("arm", str(pc.dir))
-    kinds = []
-    for minutes in (20, 21, 22, 23, 24):
-        pc.rows = [row(minutes=minutes)]
+    kinds, pc.rows = [], [row(minutes=30)]  # its state never changes: the message didn't reach it
+    for _ in range(5):
         kinds += [e["event"] for e in events(capsys)[1]]
-    assert kinds == ["ask", "ask", "ask", "stuck"]
+        pass_time(21)
+    assert kinds == ["ask", "ask", "ask", "stuck", "holds"]
     assert "gallery" in run("status", capsys=capsys)[1]
 
 
-def test_a_question_is_never_answered_and_its_log_counts_only_while_nothing_changes(pc, capsys, monkeypatch):
+def test_a_question_is_never_answered_and_its_log_counts_only_while_nothing_changes(pc, capsys):
     run("arm", str(pc.dir))
     pc.rows = [row(status="waiting", minutes=30, waiting_for="input needed")]
-    assert events(capsys) == (3, [])
+    assert nothing(capsys)
     pc.rows = [row(status="waiting", minutes=50, waiting_for="input needed")]
     (event,) = events(capsys)[1]
     assert event["event"] == "question" and "message" not in event
     assert run("stand-in", OTHER) == 2  # no log yet
     log(event["log"])
-    monkeypatch.setattr(down, "quiet_since", lambda *a: time.time())
+    pc.quiet = time.time()
     assert run("stand-in", OTHER) == 2  # a subagent still writes
-    monkeypatch.setattr(down, "quiet_since", lambda *a: 0.0)
+    pc.quiet = 0.0
     assert run("stand-in", OTHER) == 0
     assert [e["event"] for e in events(capsys)[1]] == ["done"]
+    pc.quiet = time.time()
+    assert nothing(capsys)  # a subagent writes again
+    pc.quiet = 0.0
     pc.rows = [row(status="waiting", minutes=1, waiting_for="permission prompt")]
-    assert events(capsys) == (3, []) and run("stand-in", OTHER) == 2
+    assert nothing(capsys) and run("stand-in", OTHER) == 2
+    pc.rows = [row(minutes=0)]  # the user answered, it worked a little and is idle
+    assert nothing(capsys)
+    pc.rows = [row(minutes=25)]
+    pass_time(30)
+    assert [e["event"] for e in events(capsys)[1]] == ["ask"]
+
+
+def test_a_session_that_ended_without_a_log_is_reported_and_holds(pc, capsys):
+    run("arm", str(pc.dir))
+    pc.rows = [row(minutes=25)]
+    (asked,) = events(capsys)[1]
+    pc.rows = []
+    (event,) = events(capsys)[1]
+    assert event["event"] == "no-log" and event["log"] == asked["log"] and nothing(capsys)
+    summary(pc)
+    assert run("finish", "--apply") == 4 and pc.off == 0
+    log(event["log"])
+    assert [e["event"] for e in events(capsys)[1]] == ["done"]
+
+
+def test_a_wrapped_session_that_works_again_holds(pc, capsys):
+    run("arm", str(pc.dir))
+    pc.rows = [row(minutes=25)]
+    log(events(capsys)[1][0]["log"])
+    summary(pc)
+    pc.rows = [row(minutes=0)]
+    assert run("finish") == 0
+    pc.quiet = time.time()
+    assert run("finish") == 4
+    pc.quiet, pc.rows = 0.0, [row(status="busy", minutes=0)]
+    assert run("finish") == 4
+    pc.rows = [{**row(minutes=0), "status_updated_at": int((time.time() + 300) * 1000)}]  # idle again, but minutes after its log
+    assert run("finish") == 4
 
 
 def ready(pc):
@@ -180,23 +232,102 @@ def test_the_user_stops_it(pc, monkeypatch, capsys):
     assert "the user is back" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("change", ["cancel", "boot", "expired"])
-def test_a_cancelled_old_or_expired_arming_does_nothing(pc, monkeypatch, capsys, change):
+def test_no_shutdown_where_the_users_input_cannot_be_read(pc):
+    ready(pc)
+    pc.away = None
+    assert run("finish", "--apply") == 4 and pc.off == 0
+
+
+@pytest.mark.parametrize("change", ["cancel", "restart", "expired"])
+def test_a_cancelled_old_or_expired_arming_does_nothing(pc, capsys, change):
     ready(pc)
     if change == "cancel":
         assert run("cancel") == 0
-    elif change == "boot":
-        monkeypatch.setattr(down, "boot_time", lambda: 90000.0)
+    elif change == "restart":
+        pc.watcher_runs = False
     else:
         down.save(down.state_file(), {**down.read_state(), "expires": time.time() - 1})
     assert run("finish", "--apply") == 2 and pc.off == 0
-    assert [e["event"] for e in events(capsys)[1]] == ["over"]
+    if change == "cancel":
+        assert run("next") == 2 and run("cancel") == 2
+    else:
+        assert [e["event"] for e in events(capsys)[1]] == ["over"]
+
+
+def test_a_cancel_while_next_waits_ends_it(pc, monkeypatch, capsys):
+    run("arm", str(pc.dir))
+    pc.rows = [row(status="busy", minutes=0)]
+    monkeypatch.setattr(down.time, "sleep", lambda s: down.take())
+    assert [e["event"] for e in events(capsys, "60")[1]] == ["over"]
+
+
+def test_a_cancel_in_the_last_check_wins(pc, monkeypatch):
+    ready(pc)
+    calls, real = [], down.unfinished
+
+    def last_check(*args):
+        calls.append(1)
+        if len(calls) == 2:
+            assert run("cancel") == 0
+        return real(*args)
+
+    monkeypatch.setattr(down, "unfinished", last_check)
+    assert run("finish", "--apply") == 4 and len(calls) == 2 and pc.off == 0
+
+
+def test_an_older_finish_does_not_use_a_new_arming(pc, monkeypatch, tmp_path):
+    ready(pc)
+    state = down.read_state()
+    assert run("arm", str(tmp_path / "again"), "--no-shutdown") == 0
+    assert down.finish(state, True, 0) == 4 and pc.off == 0
+    assert down.take(state["id"]) is None and down.read_state()["shutdown"] is False
+
+
+def test_logs_that_git_would_pick_up_are_refused(pc, monkeypatch):
+    monkeypatch.setattr(down.wrapup, "private", lambda folder: False)
+    assert run("arm", str(pc.dir)) == 2 and down.read_state() is None
+
+
+def test_other_programs_in_terminals_hold(monkeypatch, tmp_path):
+    state = {"dir": str(tmp_path), "ignore": ["t6"], "stale": 2700}
+    monkeypatch.setattr(down, "measure", lambda address, table: None)
+    listed = [{"address": "t1", "where": "a / claude"}, {"address": "t2"}, {"address": "t3", "cwd": "/src"}, {"address": "pc2/t4"},
+              {"address": "t5", "state": "finished"}, {"address": "t6"}]
+    monkeypatch.setattr(down.watch, "program_path", lambda name: "hc")
+    monkeypatch.setattr(down.watch, "rows", lambda *a: [])
+    monkeypatch.setattr(down.watch, "add_terminals", lambda rows: [{"terminal": "t1"}])
+    monkeypatch.setattr(down.spaces, "processes", dict)
+    monkeypatch.setattr(down.spaces, "hc", lambda *a: {"terminals": listed})
+    monkeypatch.setattr(down.spaces, "look", lambda address, table: {"why": None if address == "t2" else "cargo runs in it"})
+    assert down.terminals(state) == ["terminal t3 (/src): cargo runs in it"]
+
+    def broken(*args):
+        raise down.fanout.HerdrError("no answer")
+
+    monkeypatch.setattr(down.spaces, "hc", broken)
+    assert "can't be read" in down.terminals(state)[0]
+
+
+def test_when_a_conversation_or_its_subagent_was_last_written(tmp_path):
+    assert down.quiet_since(OTHER, tmp_path) == 0
+    helper = tmp_path / "-src" / OTHER / "subagents" / "agent-1.jsonl"
+    helper.parent.mkdir(parents=True)
+    helper.write_text("{}", encoding="utf-8")
+    os.utime(helper, (5000, 5000))
+    assert down.quiet_since(OTHER, tmp_path) == 5000
 
 
 def test_cancel_during_the_countdown(pc, monkeypatch):
     ready(pc)
     monkeypatch.setattr(down.time, "sleep", lambda s: down.main(["cancel"]))
     assert run("finish", "--apply") == 4 and pc.off == 0
+
+
+def test_a_state_file_of_another_version_is_replaced(pc, capsys):
+    down.save(down.state_file(), {"dir": str(pc.dir), "session": OWN, "boot": 1.0, "expires": time.time() + 999})
+    assert run("status") == 2 and run("finish", "--apply") == 2 and pc.off == 0
+    assert [e["event"] for e in events(capsys)[1]] == ["over"]
+    assert run("arm", str(pc.dir)) == 0
 
 
 def test_no_shutdown_leaves_the_pc_on(pc):
@@ -230,8 +361,9 @@ def test_windows_is_never_asked_to_force(monkeypatch):
 def test_scripted_sessions_and_unreadable_files_are_seen(tmp_path):
     (tmp_path / "1.json").write_text(json.dumps({"pid": os.getpid(), "cwd": "/src", "name": "job", "entrypoint": "sdk-py"}), encoding="utf-8")
     (tmp_path / "2.json").write_text("{", encoding="utf-8")
-    found = down.hidden_sessions(tmp_path)
+    found = down.hidden_sessions(set(), tmp_path)
     assert len(found) == 2 and "job" in found[0]
+    assert len(down.hidden_sessions({os.getpid()}, tmp_path)) == 1
 
 
 @pytest.fixture
