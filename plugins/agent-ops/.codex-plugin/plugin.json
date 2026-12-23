@@ -1,7 +1,7 @@
 {
   "name": "agent-ops",
-  "version": "0.8.19",
-  "description": "Agent setup, memory, permissions, housekeeping, free-memory watch, session messages, names, fan-out, restart and wrap-up, session watch and recommend, and runtime handoff.",
+  "version": "0.8.20",
+  "description": "Agent setup, memory, permissions, housekeeping, free-memory watch, session messages, names, fan-out, restart, wrap-up and shared storage, session watch and recommend, and runtime handoff.",
   "author": {
     "name": "synthet"
   },
