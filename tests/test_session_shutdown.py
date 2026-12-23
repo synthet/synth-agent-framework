@@ -619,6 +619,15 @@ def test_usage_of_a_real_process_grows():
 
 
 @pytest.mark.skipif(os.name != "nt", reason="reads Windows process counters")
+def test_usage_does_not_count_checks_of_file_times():
+    """A reloader such as that of "uvicorn --reload" looks at its files all the time, also when nobody uses the server."""
+    before = down.usage(os.getpid())
+    for _ in range(2000):
+        os.stat(__file__)
+    assert down.usage(os.getpid())[1] - before[1] < 2000
+
+
+@pytest.mark.skipif(os.name != "nt", reason="reads Windows process counters")
 def test_usage_counts_what_a_process_writes_to_a_file(tmp_path):
     before = down.usage(os.getpid())
     (tmp_path / "result.txt").write_bytes(b"x" * 5000)

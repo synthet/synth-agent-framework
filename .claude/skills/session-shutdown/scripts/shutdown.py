@@ -46,7 +46,7 @@ WINDOWS = os.name == "nt"
 ASKS = 3  # requests for a log before the session counts as stuck
 AWAY = 600.0  # seconds without keyboard or mouse before the countdown starts
 COUNTDOWN = 120.0
-CPU_SHARE = 0.01  # of one core, and TRAFFIC in bytes per second: an idle server stays below both
+CPU_SHARE = 0.01  # of one core, and TRAFFIC in bytes per second: most idle servers stay below both
 TRAFFIC = 1024.0
 WRITTEN = 1024  # bytes written since the last progress: also a slow job that saves its results makes progress
 GAP = 120.0  # seconds between two samples for which those limits grow
@@ -325,7 +325,10 @@ def hidden_sessions(shown: set, folder: Optional[Path] = None) -> list:
 
 
 def usage(pid: int) -> Optional[tuple]:
-    """(processor seconds, all bytes, bytes read, bytes written) of a process so far. None: that can't be told."""
+    """(processor seconds, bytes read and written, bytes read, bytes written) of a process so far. None: that can't be told.
+
+    Windows also counts other bytes. They are left out: checking the times of files adds to them, which reloaders do all the time.
+    """
     if not WINDOWS:
         return None
     kernel = ctypes.WinDLL("kernel32")
@@ -337,7 +340,7 @@ def usage(pid: int) -> Optional[tuple]:
     traffic = (ctypes.c_ulonglong * 6)()  # three counts of operations, then the bytes read, written and other
     known = kernel.GetProcessTimes(handle, *map(ctypes.byref, times)) and kernel.GetProcessIoCounters(handle, ctypes.byref(traffic))
     kernel.CloseHandle(handle)
-    return ((times[2].value + times[3].value) / 1e7, sum(traffic[3:]), traffic[3], traffic[4]) if known else None
+    return ((times[2].value + times[3].value) / 1e7, traffic[3] + traffic[4], traffic[3], traffic[4]) if known else None
 
 
 # A process can use one console at a time, so this runs in a helper, as in spaces.attached.
