@@ -4,8 +4,9 @@
   list                  every space on this PC: empty, or what still runs in it, and the session ids on its screens
   close WHO ... | --all close these empty spaces (id, or a name that only one space has), or all empty ones
 
-A space is empty when every tab in it is a terminal without an agent, without any program except the shell itself, and with
-nothing typed at its prompt. Each space is checked again right before it is closed. Closing ends its shells, and the text on
+A space is empty when every tab in it is a terminal without an agent, without any process under its shell, and with an empty
+PowerShell or cmd prompt that names the shell's folder. Any other prompt stays open, because it can't be told from program
+output. A job inside the PowerShell process itself (Start-ThreadJob) can't be seen. Each space is checked again right before it is closed. Closing ends its shells, and the text on
 their screens is gone, so the layout and the session ids found there are saved first: the ids in
 ~/.claude/session-orchestrator/sessions.jsonl (see "fanout.py saved"), the layout beside it.
 Spaces of other machines are never listed or closed. The script types nothing.
@@ -25,9 +26,8 @@ import time
 from pathlib import Path
 from typing import Optional, Sequence
 
-SHELLS = {"pwsh", "powershell", "cmd", "bash", "zsh", "sh", "fish"}
+POWERSHELL = {"pwsh", "powershell"}
 CONSOLE = {"conhost", "openconsole"}  # Windows starts these beside a shell
-PROMPT = re.compile(r"[^>$%#❯]*[>$%#❯]")  # one prompt sign, at the end: text after a prompt never matches
 UUID = r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})"
 # Only the agents' own closing lines count: a screen can show other ids too.
 ENDED = {
@@ -81,20 +81,40 @@ def processes() -> dict:
     return table
 
 
-def programs(root: int, table: dict) -> list:
-    """Names of the programs under this shell that aren't shells themselves."""
-    found, todo, seen = [], [root], set()
+def under(root: int, table: dict) -> list:
+    """(id, name) of every process below this one, without Windows' console helpers."""
+    found, todo, seen = [], [root], {root}
     while todo:
         parent = todo.pop()
-        if parent in seen:
-            continue
-        seen.add(parent)
         for pid, (above, name) in table.items():
             if above == parent and pid not in seen:
+                seen.add(pid)
                 todo.append(pid)
-                if name not in SHELLS | CONSOLE:
-                    found.append(name)
-    return sorted(set(found))
+                if name not in CONSOLE:
+                    found.append((pid, name))
+    return found
+
+
+def busy(item: dict, table: dict) -> Optional[str]:
+    """What runs in this terminal beside its idle shell. A shell below the shell counts too: it can be a job.
+
+    One exception: Herdr's launcher starts "pwsh -NoExit -Command ..." inside the first shell. That one shell is the
+    terminal's own shell when it is the only process there, in front, and was started to stay open.
+    """
+    root = item.get("pid")
+    if table.get(root, (0, ""))[1] not in POWERSHELL | {"cmd"}:
+        return "its first process isn't a shell this script knows"
+    found, front = under(root, table), item.get("foreground") or {}
+    if len(found) == 1 and found[0][0] == front.get("pid") and found[0][1] in POWERSHELL:
+        if "-noexit" in [str(part).lower() for part in front.get("argv") or []]:
+            return None
+    return f"{', '.join(sorted({name for _, name in found}))} runs in it" if found else None
+
+
+def at_prompt(line: str, folder: object) -> bool:
+    """Whether the line is an empty PowerShell or cmd prompt for this folder, and nothing else."""
+    prompt = str(folder).replace("/", "\\").lower()
+    return bool(folder) and line.strip().replace("/", "\\").lower() in (f"ps {prompt}>", f"{prompt}>")
 
 
 def hc(*args: str) -> dict:
@@ -104,7 +124,7 @@ def hc(*args: str) -> dict:
 def look(address: str, table: dict) -> dict:
     """One terminal: why it isn't empty (None when it is), its folder, and the sessions that ended in it."""
     item = hc("get", address)
-    front = item.get("foreground") or {}
+    folder = (item.get("foreground") or {}).get("cwd") or item.get("cwd")
     text = str(hc("read", address, "--lines", HISTORY).get("text") or "")
     ids = [{"agent": agent, "session_id": session_id} for agent, ended in ENDED.items()
            for session_id in dict.fromkeys(ended.findall(text))]
@@ -113,14 +133,10 @@ def look(address: str, table: dict) -> dict:
     if item.get("status"):
         why = f"an agent runs in it ({item['status'].get('app')}, {item['status'].get('state')})"
     elif item.get("state") != "finished":
-        others = programs(int(item["pid"]), table) if item.get("pid") else ["an unknown program"]
-        if table.get(item.get("pid"), (0, ""))[1] not in SHELLS:
-            others = others or ["a program that isn't a shell"]
-        if others:
-            why = f"{', '.join(others)} runs in it"
-        elif not lines or not PROMPT.fullmatch(lines[-1]):
-            why = "no empty shell prompt: something may be typed there"
-    return {"terminal": address, "why": why, "cwd": front.get("cwd") or item.get("cwd"), "ids": ids}
+        why = busy(item, table)
+        if why is None and not (lines and at_prompt(lines[-1], folder)):
+            why = "no empty prompt that names its folder: something may run or be typed there"
+    return {"terminal": address, "why": why, "cwd": folder, "ids": ids}
 
 
 def spaces() -> list:
@@ -149,7 +165,13 @@ def sessions(space: dict) -> list:
 def describe(space: dict) -> str:
     lines = [f"{space['name']} | {space['id']} | {len(space['tabs'])} tabs | {'; '.join(space['reasons']) or 'empty'}"]
     lines += [f"    {s['name']} | {s['session_id']} | {fanout.resume_command(s['session_id'], s['agent'])}" for s in sessions(space)]
-    return "\n".join(lines)
+    return "\n".join(lines + [f"    {name} | no session id on its screen" for name in unnamed(space)])
+
+
+def unnamed(space: dict) -> list:
+    """Idle tabs whose screen shows no ended session: nothing is saved for these."""
+    return [tab["name"] for tab in space["tabs"]
+            if tab["terminals"] and not any(item["ids"] or item["why"] for item in tab["terminals"])]
 
 
 def choose(who: Sequence[str], found: Sequence[dict]) -> list:
@@ -200,6 +222,8 @@ def close(chosen: Sequence[dict], record: Path) -> int:
             reasons = [rest] if rest else []
         left += bool(reasons)
         print(f"{space['name']} | " + (f"LEFT: {'; '.join(reasons)}" if reasons else "closed"), flush=True)
+        if not reasons and unnamed(space):
+            print(f"    no session id was on the screen of: {', '.join(unnamed(space))}")
     return 4 if left else 0
 
 

@@ -185,27 +185,35 @@ def judge(item: dict, row: Optional[dict], started: float) -> dict:
     return {**state, "state": "not ready" if why else "can be closed", "ready": why is None, "why": why}
 
 
-def checkouts(folders: Sequence[str]) -> list:
-    """Every checkout of the repositories the sessions ran in that holds uncommitted or unpushed work."""
-    seen, found = set(), []
-    for folder in folders:
-        listing = git(folder, "worktree", "list", "--porcelain")
-        if listing is None:
-            continue
+def place(path: str) -> str:
+    return os.path.normcase(os.path.realpath(path))
+
+
+def checkouts(sessions: Sequence[dict]) -> list:
+    """The checkout of every session, also a clean one, and each other checkout there with uncommitted or unpushed work."""
+    seen, found, used = set(), [], {}
+    for item in sessions:
+        top = (git(item["cwd"], "rev-parse", "--show-toplevel") or "").strip()
+        if top:
+            used.setdefault(place(top), []).append(item["name"])
+        else:
+            found.append({"path": item["cwd"], "sessions": [item["name"]], "branch": "no git checkout, or git can't read it",
+                          "changed": None, "unpushed": None})
+    for folder in (item["cwd"] for item in sessions):
+        listing = git(folder, "worktree", "list", "--porcelain") or ""
         for path in (line[9:] for line in listing.splitlines() if line.startswith("worktree ")):
-            key = os.path.normcase(os.path.abspath(path))
+            key = place(path)
             if key in seen:
                 continue
             seen.add(key)
             changed = git(path, "status", "--porcelain")
             unpushed = git(path, "log", "--format=%h", "HEAD", "--not", "--remotes")
             branch = (git(path, "branch", "--show-current") or "").strip() or "no branch"
-            if changed is None or unpushed is None:
-                found.append({"path": path, "branch": branch, "changed": None, "unpushed": None})
-            elif changed.strip() or unpushed.strip():
-                found.append({"path": path, "branch": branch, "changed": len(changed.splitlines()),
-                              "unpushed": len(unpushed.splitlines())})
-    return found
+            if key in used or changed is None or unpushed is None or changed.strip() or unpushed.strip():
+                found.append({"path": path, "sessions": used.get(key, []), "branch": branch,
+                              "changed": None if changed is None else len(changed.splitlines()),
+                              "unpushed": None if unpushed is None else len(unpushed.splitlines())})
+    return sorted(found, key=lambda work: not work["sessions"])
 
 
 def cell(value: object) -> str:
@@ -236,14 +244,12 @@ def summary(plan: dict, rows: Sequence[dict], headline: Optional[str], now: date
             text = logs[item["session_id"]][0].get(heading)
             if text and text.rstrip(".").lower() not in ("none", "nothing"):
                 out += ["", f"### {item['name']}", "", text]
-    out += ["", "## Unsaved work, read from git", ""]
-    work = checkouts([item["cwd"] for item in plan["sessions"]])
-    if work:
-        out += ["| Checkout | Branch | Uncommitted files | Unpushed commits |", "|---|---|---|---|"]
-        out += [f"| `{cell(w['path'])}` | {cell(w['branch'])} | {cell(w['changed'])} | {cell(w['unpushed'])} |" for w in work]
-        out += ["", "This covers every checkout of the repositories that the sessions started in, also work that isn't theirs."]
-    else:
-        out.append("None in the repositories that the sessions started in.")
+    out += ["", "## Unsaved work, read from git", "",
+            "| Checkout | Session started here | Branch | Uncommitted files | Unpushed commits |", "|---|---|---|---|---|"]
+    out += [f"| `{cell(work['path'])}` | {cell(', '.join(work['sessions']) or '-')} | {cell(work['branch'])} | "
+            f"{cell(work['changed'])} | {cell(work['unpushed'])} |" for work in checkouts(plan["sessions"])]
+    out += ["", "The checkout of every session is listed, also a clean one. Other checkouts of the same repositories are listed only with",
+            "unsaved work, which can be someone else's."]
     return "\n".join(out) + "\n"
 
 

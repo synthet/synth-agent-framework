@@ -230,7 +230,7 @@ def remember(source: str, sessions: Sequence[dict]) -> None:
     keys = ("agent", "name", "session_id", "cwd")
     known = {entry["session_id"]: entry for entry in saved()}
     fresh = [{"agent": "claude", **{key: item[key] for key in keys if item.get(key)}} for item in sessions]
-    fresh = [item for item in fresh if any(known.get(item["session_id"], {}).get(key) != item[key] for key in keys)]
+    fresh = [item for item in fresh if any(known.get(item["session_id"], {}).get(key) != value for key, value in item.items())]
     if fresh:
         record_file().parent.mkdir(parents=True, exist_ok=True)
         with record_file().open("a", encoding="utf-8") as record:

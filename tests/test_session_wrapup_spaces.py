@@ -24,12 +24,13 @@ class Herdr:
     def __init__(self):
         self.window, self.terminals, self.table, self.calls, self.stuck = [], {}, {}, [], False
 
-    def add(self, name, text=ENDED, status=None, children=(), **space):
+    def add(self, name, text=ENDED, status=None, children=(), front=None, shell="pwsh", **space):
         number = len(self.terminals) + 1
         address, pid = f"t{number}", number * 100
-        self.table[pid] = (1, "pwsh")
+        self.table[pid] = (1, shell)
         self.table.update({pid + n: (pid + n - 1, child) for n, child in enumerate(children, 1)})
-        self.terminals[address] = {"pid": pid, "state": "live", "status": status, "cwd": "/src", "text": text}
+        self.terminals[address] = {"pid": pid, "state": "live", "status": status, "cwd": "C:/src", "text": text,
+                                   "foreground": {"pid": pid, "cwd": "C:\\src", "argv": ["pwsh.exe"], **(front or {})}}
         self.window.append({"id": f"sp{number}", "name": name, "machine": None, "active": False,
                             "tabs": [{"name": f"{name}-tab", "terminals": [{"terminal": address, "sub_agents": []}]}], **space})
 
@@ -77,9 +78,18 @@ def test_list_changes_nothing_and_shows_the_ids(herdr, tmp_path, capsys):
 @pytest.mark.parametrize("extra, words", [
     ({"status": {"app": "claude-code", "state": "idle"}}, "an agent runs"),
     ({"children": ["node"]}, "node runs in it"),
-    ({"children": ["pwsh", "cargo"]}, "cargo runs in it"),
-    ({"text": "PS C:\\src> git push"}, "no empty shell prompt"),
-    ({"text": ""}, "no empty shell prompt"),
+    ({"children": ["pwsh", "cargo"]}, "cargo, pwsh runs in it"),
+    ({"text": "PS C:\\src> git push"}, "no empty prompt"),
+    ({"text": ""}, "no empty prompt"),
+    ({"text": "Copied 40%"}, "no empty prompt"),
+    ({"text": "PS C:\\src> @'\n>> "}, "no empty prompt"),
+    ({"text": "> "}, "no empty prompt"),
+    ({"text": "New name>", "shell": "cmd"}, "no empty prompt"),
+    ({"text": "PS C:\\other> "}, "no empty prompt"),
+    ({"text": "user@pc src $ ", "shell": "bash"}, "isn't a shell this script knows"),
+    ({"children": ["pwsh"]}, "pwsh runs in it"),  # Start-Job: a shell below the shell, which stays in front
+    ({"children": ["pwsh"], "front": {"pid": 101, "argv": ["pwsh", "-s", "-NoLogo", "-NoProfile"]}}, "pwsh runs in it"),
+    ({"children": ["pwsh", "pwsh"], "front": {"pid": 101, "argv": ["pwsh", "-NoExit"]}}, "pwsh runs in it"),
 ])
 def test_a_space_in_use_stays(herdr, capsys, extra, words):
     herdr.add("gallery", **extra)
@@ -87,9 +97,18 @@ def test_a_space_in_use_stays(herdr, capsys, extra, words):
     assert words in capsys.readouterr().out and not herdr.closed()
 
 
-def test_a_nested_idle_shell_is_empty(herdr):
-    herdr.add("gallery", children=["pwsh", "conhost"])
-    assert spaces.main(["close", "--all"]) == 0 and herdr.closed() == ["sp1"]
+def test_the_shell_that_herdrs_launcher_nests_is_the_tabs_own_shell(herdr):
+    herdr.add("gallery", children=["pwsh", "conhost"], front={"pid": 101, "argv": ["pwsh.exe", "-NoExit", "-Command", "claude"]})
+    herdr.add("engine", text="C:\\src>", shell="cmd")
+    assert spaces.main(["close", "--all"]) == 0 and herdr.closed() == ["sp1", "sp2"]
+
+
+def test_a_tab_without_an_id_is_named(herdr, capsys):
+    herdr.add("gallery", text="PS C:\\src> ")
+    spaces.main(["list"])
+    assert "gallery-tab | no session id on its screen" in capsys.readouterr().out
+    assert spaces.main(["close", "gallery"]) == 0
+    assert "no session id was on the screen of: gallery-tab" in capsys.readouterr().out
 
 
 def test_all_closes_only_the_empty_ones_and_saves_the_ids_first(herdr, tmp_path):
@@ -103,7 +122,7 @@ def test_all_closes_only_the_empty_ones_and_saves_the_ids_first(herdr, tmp_path)
     finally:
         spaces.fanout.herdr_app = app
     assert herdr.closed() == ["sp1"]
-    assert [(entry["session_id"], entry["name"], entry["cwd"]) for entry in seen[0]] == [(ID, "gallery-tab", "/src")]
+    assert [(entry["session_id"], entry["name"], entry["cwd"]) for entry in seen[0]] == [(ID, "gallery-tab", "C:\\src")]
     assert len(list(tmp_path.glob("spaces-*.json"))) == 1
 
 

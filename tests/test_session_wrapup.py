@@ -140,9 +140,19 @@ def test_logs_go_only_where_git_does_not_see_them(repo, tmp_path):
 
 def test_unsaved_work_comes_from_git(repo):
     (repo / "new.txt").write_text("x", encoding="utf-8")
-    found = wrapup.checkouts([str(repo), str(repo)])
-    assert [(w["branch"], w["changed"], w["unpushed"]) for w in found] == [("main", 1, 1)]
-    assert wrapup.checkouts([str(repo / "gone")]) == []
+    found = wrapup.checkouts([{"name": "a", "cwd": str(repo)}, {"name": "b", "cwd": str(repo)}])
+    assert [(w["sessions"], w["branch"], w["changed"], w["unpushed"]) for w in found] == [(["a", "b"], "main", 1, 1)]
+
+
+def test_a_clean_checkout_and_an_unreadable_folder_are_listed_too(repo, item):
+    git = ["git", "-C", str(repo)]
+    subprocess.run([*git, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+    subprocess.run([*git, "worktree", "add", "-q", "-b", "clean-side", str(repo.parent / "side")], check=True)
+    lost = {**item, "name": "lost", "session_id": "id-lost", "cwd": str(repo / "gone")}
+    text = wrapup.summary({"started": 0, "sessions": [{**item, "cwd": str(repo)}, lost]}, [], None, datetime.datetime(2026, 1, 2))
+    assert "| gallery | main | 0 | 0 |" in text
+    assert "| lost | no git checkout, or git can't read it | can't tell | can't tell |" in text
+    assert "clean-side" not in text  # clean, and no session started there
 
 
 def test_summary_has_state_open_work_and_resume_command(item):

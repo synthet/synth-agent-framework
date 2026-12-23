@@ -590,3 +590,9 @@ def test_the_window_can_be_synth_mux(monkeypatch):
 
     monkeypatch.setattr(fanout, "herdr_json", answer)
     assert fanout.herdr_app("do", "x") == {"by": "synth-mux", "args": ("do", "x")}
+
+
+def test_a_known_id_without_a_folder_changes_nothing():
+    fanout.remember("fanout", [{"name": "old", "session_id": ID, "cwd": "/a"}])
+    fanout.remember("wrapup", [{"session_id": ID}])
+    assert [entry["cwd"] for entry in fanout.saved()] == ["/a"]
