@@ -11,13 +11,14 @@ A session is finished when Claude Code's own session file says "idle" (or "shell
 --settle seconds (default 30). The script then types /exit, waits for the process to end, types the resume command
 that Claude printed into the same terminal, and checks that the same conversation runs there with a new process.
 
-It types only with "hc keys", reads every line back before Enter, and stops at the first screen it doesn't expect. It
-never kills a process. The only dialog it confirms is Claude's list of background work on exit, and only when every
-line matches a --stop-task text. A record with each resume command is saved before the first key (--record-dir).
-To restart the session you run in, start this script in a Herdr terminal of its own (see SKILL.md).
+It types only with "hc keys". Right before every Enter it checks that the line holds exactly its own text and that nobody
+has used the keyboard or mouse for a few seconds. It never kills a process. The only dialog it confirms is Claude's list
+of background work on exit, and only when every line matches a --stop-task text. A record with each resume command is
+saved before the first key (--record-dir). To restart the session you run in, start this script in a Herdr terminal of
+its own (see SKILL.md).
 
-Exit 0: all done. Exit 1: stopped, a session may be closed: use the printed resume command. Exit 2: wrong usage.
-Exit 3: timeout, some never finished. Exit 4: some were left open and unchanged. Standard library only.
+Exit 0: all done. Exit 1: stopped halfway: read what it says about that session. Exit 2: wrong usage. Exit 3: timeout,
+some never finished. Exit 4: some were left as they were. Standard library only.
 """
 from __future__ import annotations
 
@@ -34,16 +35,22 @@ from pathlib import Path
 from typing import Callable, Optional, Sequence
 
 SHELLS = ("pwsh", "powershell", "bash", "zsh", "sh", "fish")
+INTERACTIVE = ("-nologo", "-noprofile", "-interactive", "-login", "--login", "-l", "-i", "-li", "-il")
 RESUME = re.compile(r"^claude(?: \S+)* --resume (\S+)$")
 # Launch options the script may type again. Any other option goes back to the user, who can type the line.
 OPTIONS = {"--model", "--effort", "--permission-mode", "--agent", "--resume"}
-VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]*")
+VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]*")  # "hc keys" can't press "_", ":" or "#"
 SKIPS_PERMISSIONS = "bypassPermissions"
+# In the command that started Claude, these mean that its resume command would be refused, after the session has ended.
+ONLY_THE_USER = re.compile(r"dangerously-skip-permissions|bypassPermissions|--model[ =]\S*[\[_:]")
+PROMPT = re.compile(r"[^>$%#❯]*[>$%#❯]")  # one prompt sign, at the end: text after a prompt never matches
 MODE = re.compile(r"^\s*[⏵⏸]+\s*(.+?) on\b")
 DIALOG = "Background work is running"
 DIALOG_LIST = "The following will stop when you exit:"
 DIALOG_CONFIRM = "❯ 1. Exit and stop tasks"
 USER_IDLE = 10.0  # seconds without keyboard or mouse input before the first key
+QUIET = 4.0  # the same right before each Enter. Herdr holds a key until a person has paused for 3 seconds
+PATIENCE = 900.0  # how long a session that has ended may wait for the user to pause
 
 
 class Left(Exception):
@@ -55,7 +62,7 @@ class Busy(Exception):
 
 
 class Broken(Exception):
-    """The session may be closed or in an unknown state. The whole run stops."""
+    """The session has ended without coming back, or its screen is in an unknown state. The whole run stops."""
 
 
 def load_watch():
@@ -90,7 +97,7 @@ def press(terminal: str, *keys: str) -> None:
 
 
 def type_text(terminal: str, text: str) -> None:
-    press(terminal, *("space" if char == " " else char for char in text))
+    press(terminal, *("space" if char == " " else f"shift+{char.lower()}" if char.isupper() else char for char in text))
 
 
 def screen(terminal: str) -> list:
@@ -106,6 +113,17 @@ def until(check: Callable, seconds: float, interval: float = 0.5):
         if answer or time.monotonic() >= deadline:
             return answer or None
         time.sleep(interval)
+
+
+def enter(terminal: str, holds: Callable, patience: float) -> bool:
+    """Press Enter only while the screen holds what the script expects and nobody types. False: not pressed."""
+    def ready():
+        return holds(screen(terminal)) and (watch.idle_seconds() or 0) >= QUIET
+
+    if not until(ready, patience):
+        return False
+    press(terminal, "enter")
+    return True
 
 
 # --- What the screen says ------------------------------------------------------------------------------------------
@@ -144,10 +162,12 @@ def commands(task: str, records: dict) -> list:
     return [title for title in titles if title.startswith(text[:-1])]
 
 
-def named(task: str, records: dict, patterns: Sequence[str]) -> bool:
-    """Whether every command that this line can stand for holds one of the --stop-task texts."""
-    found = commands(task, records)
-    return bool(found) and all(any(text in command for text in patterns) for command in found)
+def named(tasks: Sequence[str], records: dict, patterns: Sequence[str]) -> bool:
+    """Whether every command that these lines can stand for holds one of the --stop-task texts."""
+    if any(task.endswith("…") for task in tasks) and len(records) != len(tasks):
+        return False  # a shortened line could be a command that Herdr doesn't know
+    found = [commands(task, records) for task in tasks]
+    return all(found) and all(any(text in command for text in patterns) for some in found for command in some)
 
 
 def resume_command(lines: Sequence[str], session_id: str) -> Optional[str]:
@@ -170,9 +190,9 @@ def safe_to_type(command: str) -> bool:
 
 
 def prompt_line(lines: Sequence[str]) -> Optional[str]:
-    """The shell prompt that waits for input at the end of the screen."""
+    """The empty shell prompt at the end of the screen. None when text follows it, or it isn't recognised."""
     last = next((line for line in reversed(lines) if line.strip()), "")
-    return last if last and last[-1] in ">$%#" else None
+    return last if PROMPT.fullmatch(last) else None
 
 
 def typed(lines: Sequence[str], prompt: str, command: str) -> bool:
@@ -209,9 +229,10 @@ def shell_stays(process: dict) -> bool:
     """Whether the shell that started Claude still takes commands after Claude has ended."""
     argv = process.get("argv") or []
     name = Path(str(process.get("name") or (argv[0] if argv else "")).replace("\\", "/")).stem.lower()
-    options = [str(word).lower() for word in argv[1:] if str(word).startswith("-")]
-    one_shot = any(word in ("-c", "-lc", "-ic", "-command", "-file", "-f", "-encodedcommand") for word in options)
-    return name in SHELLS and (not one_shot or "-noexit" in options)
+    words = [str(word).lower() for word in argv[1:]]
+    if name in ("pwsh", "powershell") and "-noexit" in words:
+        return True
+    return name in SHELLS and all(word in INTERACTIVE for word in words)  # a script or command would end the shell
 
 
 def inspect(session_id: str, action: str, folder: Optional[Path]) -> dict:
@@ -223,6 +244,10 @@ def inspect(session_id: str, action: str, folder: Optional[Path]) -> dict:
         raise Left("Claude was not started by the shell of this terminal")
     if not shell_stays(shell):
         raise Left("the terminal ends with Claude, so nothing could be typed there afterwards")
+    if action == "restart" and ONLY_THE_USER.search(" ".join(str(word) for word in shell.get("argv") or [])):
+        raise Left("it was started with options that only the user may repeat, so the user has to restart it")
+    if action == "restart" and not PROMPT.fullmatch(f"{shell.get('cwd')}>"):
+        raise Left(f"its folder has a prompt sign in the name ({shell.get('cwd')}), so an empty prompt can't be told")
     if action == "restart" and not transcript(session_id, str(shell.get("cwd") or "")).is_file():
         raise Left(f"the conversation doesn't belong to the shell's folder ({shell.get('cwd')}), so resuming there would fail")
     return {**item, "shell_cwd": shell.get("cwd"), "version": (raw(session_id, folder) or {}).get("version")}
@@ -230,6 +255,8 @@ def inspect(session_id: str, action: str, folder: Optional[Path]) -> dict:
 
 def own_session(item: dict) -> bool:
     """Whether this script runs inside the session: it would end with it."""
+    if os.environ.get("HC_TERMINAL_ID") == item["terminal"]:  # also when a process between the two has ended
+        return True
     table, pid, seen = watch.parents(), os.getpid(), set()
     while pid and pid not in seen:
         if pid == item["pid"]:
@@ -242,6 +269,16 @@ def own_session(item: dict) -> bool:
 # --- The work ------------------------------------------------------------------------------------------------------
 
 
+def clear(terminal: str) -> str:
+    """Take back the /exit that the script typed. Returns what the user has to know about the input line, if anything."""
+    if input_line(screen(terminal)) != "/exit":  # someone added text: deleting now could delete theirs
+        return f"; its input line holds {input_line(screen(terminal))!r}, with the script's /exit in it: check it"
+    press(terminal, *["backspace"] * 5)
+    if until(lambda: input_line(screen(terminal)) != "/exit", 3) is None:
+        return "; /exit is still in its input line: delete it"
+    return ""
+
+
 def leave(item: dict, started: Optional[object], patterns: Sequence[str]) -> None:
     """Type /exit and wait until the process has ended."""
     terminal = item["terminal"]
@@ -249,93 +286,86 @@ def leave(item: dict, started: Optional[object], patterns: Sequence[str]) -> Non
     if before is None:
         raise Left("no input line on the screen")
     # Claude shows a suggestion in an empty input line, and as text it looks like a draft. A key replaces a suggestion.
+    item["touched"] = True
     press(terminal, "/")
-    time.sleep(0.8)
-    if input_line(screen(terminal)) != "/":
+    if not until(lambda: input_line(screen(terminal)) == "/", 3):
         press(terminal, "backspace")
-        time.sleep(0.8)
-        now = input_line(screen(terminal))
-        state = "it is as it was" if now == before else f"it now holds {now!r}: check it"
+        back = until(lambda: input_line(screen(terminal)) in (before, ""), 3)
+        state = "it is as it was" if back else f"it now holds {input_line(screen(terminal))!r}: check it"
         raise Left(f"there is a draft in the input line; {state}")
     type_text(terminal, "exit")
-    time.sleep(0.8)
-    now = watch.rows(item["folder"])
-    row = next((r for r in now if r["session_id"] == item["session_id"]), None)
-    same = row is not None and all(row[key] == item[key] for key in ("pid", "status", "status_updated_at"))
-    line = input_line(screen(terminal))
-    if line != "/exit":
-        raise Left(f"the input line holds {line!r} instead of /exit: check it")
-    if not same:
-        press(terminal, *["backspace"] * 5)
-        time.sleep(0.8)
-        if input_line(screen(terminal)) == "/exit":
-            raise Left("the session started to work again, and /exit is still in its input line: delete it")
-        raise Busy
-    press(terminal, "enter")
 
-    def ended_or_dialog():
+    def ready(lines):
+        row = next((r for r in watch.rows(item["folder"]) if r["session_id"] == item["session_id"]), None)
+        same = row is not None and all(row[key] == item[key] for key in ("pid", "status", "status_updated_at"))
+        return same and input_line(lines) == "/exit"
+
+    if not enter(terminal, ready, 5):
         if not watch.alive(item["pid"], started):
-            return "ended"
-        return "dialog" if tasks_in_dialog(screen(terminal)) is not None else None
+            raise Broken("it ended before the script pressed Enter")
+        trace = clear(terminal)
+        if trace:
+            raise Left(f"it was used or began to work again{trace}")
+        raise Busy
 
-    answer = until(ended_or_dialog, 20)
-    if answer == "dialog":
-        tasks = tasks_in_dialog(screen(terminal))
+    def ended():
+        return not watch.alive(item["pid"], started)
+
+    until(lambda: ended() or tasks_in_dialog(screen(terminal)) is not None, 20)
+    tasks = None if ended() else tasks_in_dialog(screen(terminal))
+    if tasks is not None:
         records = watch.herdr("hc", "get", terminal, "--json").get("records") or {}
-        if not tasks or not all(named(task, records, patterns) for task in tasks):
+        if not tasks or not named(tasks, records, patterns):
             press(terminal, "esc")
-            time.sleep(0.8)
-            if input_line(screen(terminal)) is None:
+            if until(lambda: input_line(screen(terminal)) is not None, 5) is None:
                 raise Broken("background work runs, and the exit dialog didn't close with Esc")
             raise Left("background work that no --stop-task names: " + "; ".join(tasks or ["(empty list)"]))
-        press(terminal, "enter")
+        if not enter(terminal, lambda lines: tasks_in_dialog(lines) == tasks, PATIENCE):
+            raise Broken("its exit dialog is open, and the keyboard was in use: answer it in the tab")
         item["stopped_tasks"] = tasks
-        answer = until(lambda: "ended" if not watch.alive(item["pid"], started) else None, 30)
-    if answer != "ended":
-        raise Broken("the session didn't end after /exit; look at its tab")
+        until(ended, 30)
+    if not ended():
+        raise Broken("it didn't end after /exit: look at its tab")
 
 
 def come_back(item: dict) -> dict:
     """Type the resume command that Claude printed, and wait for the same conversation in a new process."""
     terminal, session_id = item["terminal"], item["session_id"]
-    prompt = until(lambda: prompt_line(screen(terminal)), 15)
-    if prompt is None:
-        raise Broken("the session has ended, but its terminal shows no shell prompt")
-    # Claude's last lines may still be drawn, and a shell can then show typed text in the wrong place. An empty Enter
-    # gives a fresh prompt; the text goes in once the screen stays the same.
-    press(terminal, "enter")
 
-    def settled():
+    def settled():  # Claude's last lines can still be drawn, and a shell then shows typed text in the wrong place
         first = screen(terminal)
-        time.sleep(1)
-        return prompt_line(first) if first == screen(terminal) else None
+        time.sleep(2)
+        quiet = (watch.idle_seconds() or 0) >= QUIET
+        return prompt_line(first) if quiet and first == screen(terminal) else None
 
-    prompt = until(settled, 15)
+    if until(lambda: prompt_line(screen(terminal)), 15) is None:
+        raise Broken("its terminal shows no empty shell prompt that the script knows")
+    prompt = until(settled, PATIENCE)
     if prompt is None:
-        raise Broken("the session has ended, but its terminal doesn't settle at a shell prompt")
+        raise Broken("its terminal didn't settle at an empty shell prompt, or was in use")
     command = resume_command(screen(terminal), session_id)
     if command is None:
-        raise Broken("the session has ended, but Claude printed no resume command for it")
+        raise Broken("Claude printed no resume command for it")
     item["resume"] = command
     if not safe_to_type(command):
-        raise Broken("the session has ended; it was started with options that only the user may repeat")
+        raise Broken("it was started with options that only the user may repeat")
     type_text(terminal, command)
     if not until(lambda: typed(screen(terminal), prompt, command), 5):
-        raise Broken("the session has ended, and the command line doesn't hold exactly the resume command")
-    press(terminal, "enter")
+        raise Broken("the command line doesn't hold exactly the resume command: clear that line first")
+    if not enter(terminal, lambda lines: typed(lines, prompt, command), PATIENCE):
+        raise Broken("the resume command is typed but not entered, because the line changed or the keyboard was in use")
 
     def back():
         row = next((r for r in watch.rows(item["folder"]) if r["session_id"] == session_id), None)
         return row if row and row["pid"] != item["pid"] and row["status"] != "unknown" else None
 
-    row = until(back, 90, 1.0)
-    if row is None:
-        raise Broken("the resume command was typed, but the session isn't running")
+    if until(back, 90, 1.0) is None:
+        raise Broken("the resume command was entered, but the session isn't running")
     time.sleep(5)  # a question at the start opens a moment after the process
     now = watch.add_terminals(watch.rows(item["folder"]))
     row = next((r for r in now if r["session_id"] == session_id), None)
     if row is None or row["terminal"] != terminal:
-        raise Broken("the session came back, but not in the same terminal, or it ended again")
+        raise Broken("it came back, but not in the same terminal, or it ended again")
     return row
 
 
@@ -370,26 +400,36 @@ def save(path: Path, items: Sequence[dict]) -> None:
     path.write_text(json.dumps([{key: item.get(key) for key in keys} for item in items], indent=2), encoding="utf-8")
 
 
+def advice(job: dict, folder: Optional[Path]) -> str:
+    """What the user has to do about a session at which the run stopped."""
+    if raw(job["session_id"], folder):  # reopening a session that runs would open the conversation twice
+        return f"{job['name']} still runs: look at its tab, {job.get('terminal')}"
+    return f"{job['name']} is closed. To reopen it, in {job.get('shell_cwd') or job['cwd']}: {job['resume']}"
+
+
 def run(jobs: Sequence[dict], folder: Optional[Path], record: Path, timeout: float, interval: float,
         settle: float) -> int:
     """Handle each session once it has finished, in the order in which they finish."""
     deadline = time.monotonic() + timeout
-    pending, told = list(jobs), {}
-    save(record, jobs)
+    pending, told = [job for job in jobs if not job.get("left")], {}
+    save(record, jobs)  # an error here stops the run before any key
     print(f"record: {record}", flush=True)
 
     def report(job: dict, outcome: str) -> None:
         job["outcome"] = outcome
-        save(record, jobs)
         print(f"{job['name']} | {outcome}", flush=True)
+        try:
+            save(record, jobs)
+        except OSError as error:
+            print(f"the record wasn't updated: {error}", file=sys.stderr)
 
     while pending:
         rows = {r["session_id"]: r for r in watch.rows(folder)}
         for job in list(pending):
             row = rows.get(job["session_id"])
             if row is None:
-                report(job, "left: it had already ended")
-                job["left"] = True
+                report(job, f"it had already ended; reopen with: {job['resume']}")
+                job["left"] = job["action"] == "restart"
                 pending.remove(job)
                 continue
             if row["status"] == "waiting" and told.get(job["session_id"]) != row["status_updated_at"]:
@@ -405,21 +445,32 @@ def run(jobs: Sequence[dict], folder: Optional[Path], record: Path, timeout: flo
                     continue
                 report(job, process(job, job["action"], job["patterns"], folder))
             except Busy:
+                job["touched"] = False
                 pending.append(job)
-                print(f"{job['name']} | works again, waiting", flush=True)
+                print(f"{job['name']} | in use again, waiting", flush=True)
             except Left as reason:
                 job["left"] = True
                 report(job, f"left open: {reason}")
-            except (Broken, watch.HerdrError, LookupError) as reason:
-                report(job, f"STOPPED: {reason}")
-                print(f"To reopen it, in {job.get('shell_cwd') or job['cwd']}: {job['resume']}", file=sys.stderr)
+            except BaseException as reason:
+                if isinstance(reason, (watch.HerdrError, LookupError)) and not job.get("touched"):
+                    if raw(job["session_id"], folder) is None:
+                        pending.append(job)  # it ended while it was looked up: the next round reports that
+                        continue
+                    job["left"] = True
+                    report(job, f"left open: {reason}")
+                    continue
+                report(job, f"STOPPED: {reason or type(reason).__name__}")
+                print(advice(job, folder), file=sys.stderr)
+                if not isinstance(reason, (Broken, watch.HerdrError)):
+                    raise
                 for other in pending:
                     print(f"{other['name']} | not reached", file=sys.stderr)
                 return 1
         if pending:
             if time.monotonic() >= deadline:
                 for job in pending:
-                    report(job, f"not finished before the timeout ({rows[job['session_id']]['status']})")
+                    state = (rows.get(job["session_id"]) or {}).get("status", "ended")
+                    report(job, f"not finished before the timeout ({state})")
                 return 3
             time.sleep(interval)
     return 4 if any(job.get("left") for job in jobs) else 0
@@ -459,7 +510,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if job is None:
                 parser.error(f"--stop-task names {who!r}, which is not in --restart or --close")
             job["patterns"].append(text.strip())
-        refused = False
         rows = {r["session_id"]: r for r in watch.rows(folder)}
         for job in jobs:
             row = rows[job["session_id"]]
@@ -471,16 +521,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 state = "finished" if finished(row, args.settle, job["patterns"]) else f"not finished ({row['status']})"
                 print(f"{job['action']} {row['name']} | {job['terminal']} {job['where'] or ''} | {state}")
             except (Left, watch.HerdrError) as reason:
-                refused = True
+                job.update(left=True, outcome=f"left open: {reason}")
                 print(f"refused: {row['name']}: {reason}", file=sys.stderr)
     except LookupError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    if refused:
-        return 4
+    refused = [job for job in jobs if job.get("left")]
     if not args.apply:
         print("dry run: nothing was typed. Add --apply to do it.")
-        return 0
+    if not args.apply or len(refused) == len(jobs):
+        return 4 if refused else 0
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     record_dir = args.record_dir or os.environ.get("SESSION_ORCHESTRATOR_DIR")
     record = Path(record_dir or Path.home() / ".claude" / "session-orchestrator") / f"restart-{stamp}-{os.getpid()}.json"

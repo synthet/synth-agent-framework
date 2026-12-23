@@ -16,6 +16,8 @@ spec.loader.exec_module(restart)
 watch = restart.watch
 
 ID = "11111111-2222-3333-4444-555555555555"
+OTHER = "99999999-2222-3333-4444-555555555555"
+KEYS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-.[] "  # capitals are pressed as small letters
 RULE = "─" * 80
 SHELL = {"argv": ["pwsh.exe", "-NoExit", "-Command", "claude"], "name": "pwsh.exe", "pid": 50, "cwd": "C:\\src\\app"}
 
@@ -23,22 +25,24 @@ SHELL = {"argv": ["pwsh.exe", "-NoExit", "-Command", "claude"], "name": "pwsh.ex
 class Fake:
     """One Herdr terminal with a shell and Claude in it, driven by the keys the script presses."""
 
-    def __init__(self, folder: Path) -> None:
-        self.folder, self.now, self.pid, self.running = folder, 1000.0, 100, True
+    def __init__(self, folder: Path, address: str = "t1", name: str = "worker", who: str = ID, pid: int = 100) -> None:
+        self.address, self.name, self.id, self.first = address, name, who, pid
+        self.folder, self.now, self.pid, self.running = folder, 1000.0, pid, True
         self.state, self.changed, self.draft, self.suggestion = "idle", 900, "", ""
         self.tasks, self.records, self.dialog = [], {}, False
-        self.command = f"claude --resume {ID}"  # what Claude prints when it ends
+        self.command = f"claude --resume {who}"  # what Claude prints when it ends
         self.line, self.output, self.keys, self.resumes = "", [], [], True
-        self.on_key, self.shell, self.after_resume = None, dict(SHELL), "idle"
+        self.on_key, self.shell, self.after_resume = None, {**SHELL, "pid": pid // 2}, "idle"
+        self.projects = self.tmp = folder
         self.write()
 
     def write(self) -> None:
-        for path in self.folder.glob("*.json"):
-            path.write_text("{}", encoding="utf-8")
+        for pid in range(self.first, self.pid + 1):
+            (self.folder / f"{pid}.json").write_text("{}", encoding="utf-8")
         if self.running:
-            item = {"pid": self.pid, "sessionId": ID, "cwd": "C:\\src\\app", "name": "worker", "status": self.state,
+            item = {"pid": self.pid, "sessionId": self.id, "cwd": "C:\\src\\app", "name": self.name, "status": self.state,
                     "statusUpdatedAt": int(self.changed * 1000), "kind": "interactive", "entrypoint": "cli",
-                    "version": "2.0" if self.pid > 100 else "1.0"}
+                    "version": "2.0" if self.pid > self.first else "1.0"}
             (self.folder / f"{self.pid}.json").write_text(json.dumps(item), encoding="utf-8")
 
     def set_state(self, state: str) -> None:
@@ -62,7 +66,9 @@ class Fake:
     def press(self, _terminal: str, *keys: str) -> None:
         for key in keys:
             self.keys.append(key)
-            char = " " if key == "space" else key
+            if len(key) == 1 and key not in KEYS:  # what "hc keys" answers
+                raise watch.HerdrError(f"unknown key {key!r}")
+            char = " " if key == "space" else key[-1].upper() if key.startswith("shift+") else key.lower()
             if self.dialog:
                 self.dialog = False
                 if key == "enter":
@@ -91,9 +97,7 @@ class Fake:
         assert program == "hc"
         if args[0] == "read":
             return {"text": self.text()}
-        if args[0] == "ls":
-            return {"terminals": [{"address": "t1"}]}
-        return {"address": "t1", "pid": 50, "foreground": self.shell, "records": self.records, "labels": {"where": "app / worker"},
+        return {"address": self.address, "pid": self.first // 2, "foreground": self.shell, "records": self.records, "labels": {"where": "app / worker"},
                 "status": {"app": "claude-code", "state": "idle"} if self.running else None}
 
 
@@ -103,16 +107,26 @@ def fake(tmp_path, monkeypatch):
     sessions.mkdir()
     projects.mkdir()
     fake = Fake(sessions)
-    fake.projects, fake.tmp = projects, tmp_path
-    transcript = restart.transcript(ID, "C:\\src\\app", projects)
-    transcript.parent.mkdir()
-    transcript.write_text("{}", encoding="utf-8")
+    fake.projects, fake.tmp, fake.all = projects, tmp_path, [fake]
+    for who in (ID, OTHER):
+        transcript = restart.transcript(who, "C:\\src\\app", projects)
+        transcript.parent.mkdir(exist_ok=True)
+        transcript.write_text("{}", encoding="utf-8")
+
+    def at(address):
+        return next(one for one in fake.all if one.address == address)
+
+    def herdr(program, *args):
+        if args[0] == "ls":
+            return {"terminals": [{"address": one.address} for one in fake.all]}
+        return at(args[1]).herdr(program, *args)
+    monkeypatch.delenv("HC_TERMINAL_ID", raising=False)
     original = restart.transcript
     monkeypatch.setattr(restart, "transcript", lambda who, cwd: original(who, cwd, projects))
-    monkeypatch.setattr(restart, "press", fake.press)
-    monkeypatch.setattr(watch, "herdr", fake.herdr)
-    monkeypatch.setattr(watch, "alive", lambda pid, started=None: fake.running and pid == fake.pid)
-    monkeypatch.setattr(watch, "parents", lambda: {fake.pid: 50, 50: 1})
+    monkeypatch.setattr(restart, "press", lambda terminal, *keys: at(terminal).press(terminal, *keys))
+    monkeypatch.setattr(watch, "herdr", herdr)
+    monkeypatch.setattr(watch, "alive", lambda pid, started=None: any(o.running and pid == o.pid for o in fake.all))
+    monkeypatch.setattr(watch, "parents", lambda: {one.pid: one.first // 2 for one in fake.all})
     monkeypatch.setattr(watch, "idle_seconds", lambda: 60.0)
     monkeypatch.setattr(watch.time, "time", lambda: fake.now)
     monkeypatch.setattr(restart.time, "monotonic", lambda: fake.now)
@@ -128,6 +142,15 @@ def go(fake, *args):
                          *(args or ("--restart", "worker")), "--apply"])
 
 
+def second(fake, **changes):
+    other = Fake(fake.folder, "t2", "helper", OTHER, 300)
+    for key, value in changes.items():
+        setattr(other, key, value)
+    other.write()
+    fake.all.append(other)
+    return other
+
+
 def record(fake):
     return json.loads(next((fake.tmp / "rec").glob("restart-*.json")).read_text(encoding="utf-8"))[0]
 
@@ -138,7 +161,7 @@ def typed(fake):
 
 def test_restart_brings_the_same_session_back_in_a_new_process(fake, capsys):
     assert go(fake) == 0
-    assert typed(fake) == f"/exit<enter><enter>claude --resume {ID}<enter>"
+    assert typed(fake) == f"/exit<enter>claude --resume {ID}<enter>"
     out = capsys.readouterr().out
     assert "restarted: pid 100 -> 101, Claude Code 1.0 -> 2.0" in out and "permission mode" not in out
     assert record(fake)["outcome"].startswith("restarted") and record(fake)["resume"] == f"claude --resume {ID}"
@@ -211,8 +234,8 @@ def test_a_session_that_starts_to_work_before_enter_is_waited_for_again(fake, ca
             fake.set_state("idle")
     fake.on_key = on_key
     assert go(fake) == 0
-    assert typed(fake).startswith("/exit" + "<backspace>" * 5 + "/exit<enter><enter>claude")
-    assert "works again, waiting" in capsys.readouterr().out
+    assert typed(fake).startswith("/exit" + "<backspace>" * 5 + "/exit<enter>claude")
+    assert "in use again, waiting" in capsys.readouterr().out
 
 
 def test_background_work_needs_a_named_task(fake, capsys):
@@ -229,7 +252,7 @@ def test_named_background_work_is_stopped(fake, capsys):
     fake.set_state("shell")
     fake.now += 60
     assert go(fake, "--restart", "worker", "--stop-task", "worker=watch_next.py") == 0
-    assert typed(fake).startswith("/exit<enter><enter><enter>claude")
+    assert typed(fake).startswith("/exit<enter><enter>claude")
     assert "stopped: shell · python watch_next.py" in capsys.readouterr().out
 
 
@@ -252,20 +275,22 @@ def test_a_shortened_task_is_matched_by_its_full_command(fake, titles, code):
     f"claude --permission-mode bypassPermissions --resume {ID}",
     f"claude --mcp-config x.json --resume {ID}",
     f"claude --model a;b --resume {ID}",
+    f"claude --agent my_agent --resume {ID}",
+    f"claude --agent pack:reviewer --resume {ID}",
     "claude --resume 99999999-0000-0000-0000-000000000000",
 ])
 def test_an_unexpected_resume_command_is_not_typed(fake, capsys, command):
     fake.command = command
     assert go(fake) == 1
-    assert typed(fake) == "/exit<enter><enter>" and not fake.running
+    assert typed(fake) == "/exit<enter>" and not fake.running
     captured = capsys.readouterr()
-    assert "STOPPED" in captured.out and "To reopen it, in C:\\src\\app: claude " in captured.err
+    assert "STOPPED" in captured.out and "worker is closed. To reopen it, in C:\\src\\app: claude " in captured.err
 
 
 def test_known_options_are_repeated(fake):
-    fake.command = f"claude --model opus --permission-mode plan --resume {ID}"
+    fake.command = f"claude --model opus --permission-mode acceptEdits --resume {ID}"
     assert go(fake) == 0
-    assert typed(fake).endswith(f"{fake.command}<enter>")
+    assert "accept<shift+e>dits" in typed(fake)
 
 
 def test_a_session_that_does_not_come_back_stops_the_run(fake, capsys):
@@ -285,7 +310,7 @@ def test_nothing_is_typed_while_the_last_lines_are_still_drawn(fake, monkeypatch
             if left is not None:
                 answer["text"] = f"still drawing {left}\n" + answer["text"]
         return answer
-    monkeypatch.setattr(watch, "herdr", herdr)
+    monkeypatch.setattr(fake, "herdr", herdr)
     fake.on_key = lambda key: key != "c" or fake.running or drawn.append(next(drawing, None))
     drawn = []
     assert go(fake) == 0
@@ -302,6 +327,9 @@ def test_a_question_after_the_restart_is_reported(fake, capsys):
     (lambda f: f.shell.update(argv=["pwsh", "-Command", "claude"]), "terminal ends with Claude"),
     (lambda f: f.shell.update(pid=51), "not started by the shell"),
     (lambda f: f.shell.update(cwd="C:\\src\\other"), "resuming there would fail"),
+    (lambda f: f.shell.update(cwd="C:\\src\\c#"), "prompt sign"),
+    (lambda f: f.shell.update(argv=["pwsh", "-NoExit", "-Command", "claude --dangerously-skip-permissions"]), "only the user"),
+    (lambda f: f.shell.update(argv=["pwsh", "-NoExit", "-Command", "claude --model opus[1m]"]), "only the user"),
 ])
 def test_a_terminal_that_cannot_take_the_command_is_refused_before_any_key(fake, capsys, change, reason):
     change(fake)
@@ -337,6 +365,8 @@ def test_wrapped_lines_are_read():
 
 @pytest.mark.parametrize("argv, stays", [
     (["pwsh", "-NoExit", "-Command", "claude"], True), (["pwsh"], True), (["bash", "-l"], True),
+    (["bash", "start.sh"], False), (["pwsh", "start.ps1"], False), (["bash", "-lic", "claude"], False),
+    (["pwsh", "-comm", "claude"], False), (["pwsh", "-NoProfile", "-NoLogo"], True),
     (["sh", "-lc", "claude"], False), (["pwsh", "-Command", "claude"], False), (["claude.exe"], False),
 ])
 def test_shell_stays(argv, stays):
@@ -347,3 +377,133 @@ def test_the_script_can_only_press_keys():
     source = (ROOT / ".claude/skills/session-restart/scripts/restart.py").read_text(encoding="utf-8")
     assert source.count("subprocess.run(") == 1 and '[path, "keys", terminal' in source
     assert '"kill"' not in source and '"send"' not in source
+
+
+# --- Nothing is entered that the script did not check just before ----------------------------------------------------
+
+
+def user_types(fake, monkeypatch, when, text):
+    """At a moment the script can't see coming, the user types into this terminal and stops a little later."""
+    idle = {"since": 0.0}
+    monkeypatch.setattr(watch, "idle_seconds", lambda: fake.now - idle["since"])
+
+    def on_key(_key):
+        if idle["since"] == 0.0 and when(fake):
+            idle["since"] = fake.now
+            if fake.running:
+                fake.draft += text
+            else:
+                fake.line += text
+    fake.on_key = on_key
+
+
+def test_text_added_to_exit_is_never_entered(fake, monkeypatch, capsys):
+    user_types(fake, monkeypatch, lambda f: f.draft == "/exit", " wait, first fix the")
+    assert go(fake) == 4
+    assert fake.running and fake.draft == "/exit wait, first fix the" and "enter" not in fake.keys
+    assert "check it" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("when", [lambda f: f.draft == "/exit", lambda f: f.line == f"claude --resume {ID}"])
+def test_enter_waits_until_nobody_types(fake, monkeypatch, when):
+    used, entered = [], []
+    monkeypatch.setattr(watch, "idle_seconds", lambda: fake.now - (used[0] if used else 0.0))
+
+    def on_key(key):
+        if key == "enter":
+            entered.append(fake.now)
+        elif not used and when(fake):
+            used.append(fake.now)  # a key somewhere on this PC, not in this terminal
+    fake.on_key = on_key
+    assert go(fake) == 0
+    assert next(at for at in entered if at >= used[0]) - used[0] >= restart.QUIET
+
+
+def test_a_command_the_user_typed_in_the_shell_is_never_entered(fake, monkeypatch, capsys):
+    user_types(fake, monkeypatch, lambda f: not f.running, "Remove-Item C:/src/app/out -Recurse")
+    assert go(fake) == 1
+    assert typed(fake) == "/exit<enter>" and fake.line == "Remove-Item C:/src/app/out -Recurse"
+    assert "worker is closed. To reopen it" in capsys.readouterr().err
+
+
+def test_text_added_to_the_resume_command_is_never_entered(fake, monkeypatch):
+    user_types(fake, monkeypatch, lambda f: f.line == f"claude --resume {ID}", " --fork-session")
+    assert go(fake) == 1
+    assert fake.keys.count("enter") == 1 and not fake.running
+
+
+@pytest.mark.parametrize("line, prompt", [
+    ("PS C:\\src>", True), ("user@host:~/src$", True), ("❯", True), ("PS C:\\src> del a.txt #", False),
+    ("PS C:\\src> echo >", False), ("Resume this session with:", False), ("", False),
+])
+def test_only_an_empty_prompt_counts(line, prompt):
+    assert (restart.prompt_line(["output", line, ""]) is not None) is prompt or not line
+
+
+# --- Reports and several sessions --------------------------------------------------------------------------------------
+
+
+def test_a_session_that_still_runs_is_never_called_closed(fake, monkeypatch, capsys):
+    monkeypatch.setattr(fake, "end", lambda: None)  # /exit is entered, and Claude stays
+    assert go(fake) == 1
+    captured = capsys.readouterr()
+    assert "worker still runs: look at its tab, t1" in captured.err and "reopen" not in captured.err
+
+
+def test_the_others_go_on_after_a_refusal_and_a_draft(fake, capsys):
+    other = second(fake, draft="mine")
+    assert go(fake, "--restart", "helper", "--restart", "worker") == 4
+    assert other.draft == "mine" and other.running and fake.pid == 101
+    other.shell["argv"] = ["pwsh", "-Command", "claude"]
+    other.keys.clear()
+    fake.now += 60
+    assert go(fake, "--restart", "helper", "--restart", "worker") == 4
+    assert other.keys == [] and fake.pid == 102
+
+
+def test_a_herdr_error_before_the_first_key_leaves_only_that_session(fake, monkeypatch, capsys):
+    other, calls, original = second(fake), [], restart.inspect
+
+    def inspect(who, action, folder):
+        calls.append(who)
+        if who == OTHER and calls.count(OTHER) == 2:  # the first look is the one before the run
+            raise watch.HerdrError("hc ls: no answer")
+        return original(who, action, folder)
+    monkeypatch.setattr(restart, "inspect", inspect)
+    assert go(fake, "--restart", "helper", "--restart", "worker") == 4
+    assert fake.pid == 101 and other.keys == [] and other.running
+    captured = capsys.readouterr()
+    assert "helper | left open: hc ls: no answer" in captured.out and "reopen" not in captured.err
+
+
+def test_a_session_the_user_closed_meanwhile_is_reported(fake, capsys):
+    other = second(fake, state="busy")
+    fake.on_key = lambda key: other.running and (other.end(), other.write())
+    assert go(fake, "--close", "worker", "--close", "helper") == 0
+    assert f"helper | it had already ended; reopen with: claude --resume {OTHER}" in capsys.readouterr().out
+
+
+def test_a_shortened_task_that_herdr_does_not_know_is_not_stopped():
+    records = {"a": {"title": "python -I long/watch_next.py"}}
+    tasks = ["shell · python -I long…", "shell · python -I long…"]
+    assert restart.named(tasks[:1], records, ["watch_next.py"])
+    assert not restart.named(tasks, records, ["watch_next.py"])
+
+
+def test_a_record_that_cannot_be_updated_does_not_hide_the_result(fake, monkeypatch, capsys):
+    original, saved = restart.save, []
+
+    def save(path, items):
+        if saved:
+            raise PermissionError("locked")
+        saved.append(original(path, items) or True)
+    monkeypatch.setattr(restart, "save", save)
+    assert go(fake, "--close", "worker") == 0
+    captured = capsys.readouterr()
+    assert "reopen with" in captured.out and "wasn't updated" in captured.err
+
+
+def test_the_own_terminal_is_refused_without_a_parent_chain(fake, monkeypatch, capsys):
+    monkeypatch.setenv("HC_TERMINAL_ID", "t1")
+    assert go(fake) == 4 and fake.keys == []
+    assert "runs inside it" in capsys.readouterr().err
