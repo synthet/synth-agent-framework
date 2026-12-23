@@ -907,6 +907,7 @@ def test_a_repository_without_a_published_tracker_is_no_gap(tmp_path, tools, cap
     replies, _ = tools
     seed = make_repo(tmp_path / "seed")
     git(tmp_path, "clone", "-q", str(seed), str(tmp_path / "widget"))
+    git(tmp_path / "widget", "config", "user.email", "me@example.com")
     (tmp_path / "widget" / ".agent-flow").mkdir()
     replies["agent-flow list"] = [ticket("x-aaaaa", "review")]
     assert report(capsys, "--repo", str(tmp_path / "widget"), "--no-prs")["repositories"][0]["unread"] == []
