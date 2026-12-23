@@ -10,7 +10,7 @@
   status --herdr    the same rows with the Herdr terminal (t4) and tab each session runs in, when that is certain
   read WHO          the text on that session's Herdr screen as JSON, with the state it belongs to; changes nothing
   show WHO [--seconds N]
-                    bring that session's Herdr tab forward, only when the user is idle, and confirm it
+                    bring that session's tab forward in Synth Mux or Herdr, only when the user is idle, and confirm it
   user-idle [--seconds N]
                     exit 0 when nobody has used the keyboard or mouse for N seconds (default 10), else 5;
                     run it before any click so the orchestrator never takes the screen from the user
@@ -39,9 +39,11 @@ WAITING = "waiting"
 WORKING = ("busy", "shell")  # "shell": a background command of the session still runs
 # Everything this script may run in Herdr, with the folder each program is installed in on Windows. No entry types,
 # answers, closes or starts anything.
+WINDOW = (("status",), ("do", "agent.focus"))
 HERDR = {
     "hc": ("herdr-core", (("ls",), ("get",), ("read",))),
-    "herdr-app": ("herdr-app", (("status",), ("do", "agent.focus"))),
+    "synth-mux": ("synth-mux", WINDOW),  # a fork of the Herdr window, with the same commands
+    "herdr-app": ("herdr-app", WINDOW),
 }
 
 
@@ -237,10 +239,22 @@ def find(who: str, folder: Optional[Path]) -> dict:
     return item
 
 
+def window() -> str:
+    """The app whose window is open: Synth Mux, or Herdr when only that one is. Same rule as window() of session-names."""
+    for program in ("synth-mux", "herdr-app"):
+        try:
+            herdr(program, "status")
+            return program
+        except HerdrError:
+            continue
+    return "synth-mux" if program_path("synth-mux") else "herdr-app"  # none is open: the next command says so
+
+
 def focus(terminal: str, tab: Optional[str]) -> bool:
     """Show a terminal's tab. True when the window then says that this tab is in front."""
-    herdr("herdr-app", "do", "agent.focus", json.dumps({"terminal": terminal}))
-    return tab is not None and herdr("herdr-app", "status").get("tab") == tab  # its "agent" field can lag behind
+    app = window()
+    herdr(app, "do", "agent.focus", json.dumps({"terminal": terminal}))
+    return tab is not None and herdr(app, "status").get("tab") == tab  # its "agent" field can lag behind
 
 
 def read(who: str, folder: Optional[Path]) -> Optional[dict]:

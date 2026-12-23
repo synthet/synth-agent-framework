@@ -4,7 +4,7 @@ description: "Use when the user wants to know which of the Claude Code sessions 
 capability: "Lists live Claude Code sessions with their run state, what they wait for and since when (watch.py status/wait), checks that the user is idle before any click (watch.py user-idle), and locates or brings forward a session's tab: in Herdr by process and with its own focus command (watch.py status --herdr, read, show), in Synth Term with read-only win-gui-mcp calls plus one tab click. Never sends keystrokes to a session."
 side_effect_level: read_only
 approval_required: false
-requires_tools: "Python 3.9+ (scripts/watch.py). Optional: Herdr (hc and herdr-app). Optional: win-gui-mcp (list_windows, screenshot, focus_window, click, inspect_at) to find or show a tab in Synth Term on Windows."
+requires_tools: "Python 3.9+ (scripts/watch.py). Optional: herdr-core (hc) with Synth Mux (synth-mux) or Herdr (herdr-app). Optional: win-gui-mcp (list_windows, screenshot, focus_window, click, inspect_at) to find or show a tab in Synth Term on Windows."
 output_schema: "One row per session: name, state, what it waits for, how long, folder; waiting sessions first. For a located tab: the window, the tab, and how its identity was confirmed."
 risk_class: low
 ---
@@ -54,7 +54,7 @@ python <skill-dir>/scripts/watch.py wait --stopped gallery engine --timeout 3600
 
 Do this only when the user wants to see the question, or for `agent-ops:session-recommend`.
 
-**In Herdr,** no screenshot or click is needed:
+**In Synth Mux or Herdr,** no screenshot or click is needed:
 
 ```bash
 python <skill-dir>/scripts/watch.py status --herdr        # adds the terminal and tab: "t4 Agent tools / gallery"
@@ -87,8 +87,9 @@ python <skill-dir>/scripts/watch.py read <name or id>     # the screen as text, 
 
 Show a tab only when the user asked for it, or approved it for this session.
 
-**In Herdr,** run `watch.py show <name or id>`. It exits 5 and does nothing when the user is active. Otherwise it focuses
-the tab and confirms it from Herdr's own status. On any other error, say so and stop.
+**In Synth Mux or Herdr,** run `watch.py show <name or id>`. It uses the window that is open, and Synth Mux when both
+are. It exits 5 and does nothing when the user is active. Otherwise it focuses the tab and confirms it from that window's own
+status. On any other error, say so and stop.
 
 **In Synth Term:**
 

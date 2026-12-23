@@ -253,6 +253,7 @@ def test_script_never_sends_input():
     assert text.count("subprocess.") == text.count("subprocess.run(") + 1 == 3  # the extra one is TimeoutExpired
     assert watch.HERDR == {
         "hc": ("herdr-core", (("ls",), ("get",), ("read",))),
+        "synth-mux": ("synth-mux", (("status",), ("do", "agent.focus"))),
         "herdr-app": ("herdr-app", (("status",), ("do", "agent.focus"))),
     }
 
@@ -262,10 +263,13 @@ class FakeHerdr:
 
     def __init__(self, app="claude-code", pid=30):
         self.calls, self.focused, self.on_read = [], "t1", lambda: None
+        self.closed = ()
         self.terminal = {"address": "t4", "pid": pid, "labels": {"where": "Tools / asks", "herdr.tab": "tab-t4"},
                          "status": {"app": app, "state": "done"} if app else None}
 
     def __call__(self, program, *args):
+        if program in self.closed:
+            raise watch.HerdrError("no window")
         self.calls.append((program, *args))
         if args[0] == "ls":
             return {"terminals": [{"address": "t4"}, {"address": "vps/t4"}]}
@@ -334,7 +338,7 @@ def test_read_returns_the_screen_with_the_state_it_belongs_to(tmp_path, herdr, c
     out = json.loads(capsys.readouterr().out)
     assert out["text"].startswith("Which report?") and out["why"] == "blocked" and out["complete"] is False
     assert out["session_id"] == "s-2" and out["status_updated_at"] == 7 and out["waiting_for"] == "input needed"
-    assert not [c for c in herdr.calls if c[0] == "herdr-app"]  # reading never moves the user's view
+    assert not [c for c in herdr.calls if c[0] != "hc"]  # reading never moves the user's view
 
 
 def test_read_refuses_a_screen_when_the_session_moved_on(tmp_path, herdr, capsys):
@@ -352,6 +356,13 @@ def test_show_needs_an_idle_user_and_confirms_the_tab(tmp_path, herdr, monkeypat
         assert call(tmp_path, "show", "asks") == 5 and herdr.focused == "t1"
 
 
+@pytest.mark.parametrize("closed, used", [((), "synth-mux"), (("synth-mux",), "herdr-app")])
+def test_show_uses_the_open_window_and_synth_mux_first(tmp_path, herdr, closed, used):
+    herdr.closed = closed
+    assert call(tmp_path, "show", "asks") == 0
+    assert {c[0] for c in herdr.calls if c[0] != "hc"} == {used}  # the other window doesn't move
+
+
 def test_show_reports_a_tab_that_did_not_come_forward(tmp_path, herdr, monkeypatch, capsys):
     real = herdr.__call__
     monkeypatch.setattr(watch, "herdr", lambda *a: {"ok": True} if a[1] == "do" else real(*a))
@@ -367,7 +378,8 @@ def test_a_shared_or_unknown_name_is_refused(tmp_path, herdr, capsys):
 
 @pytest.mark.parametrize("args", [
     ("hc", "send", "t4", "yes"), ("hc", "keys", "t4", "enter"), ("hc", "kill", "t4"), ("hc", "interrupt", "t4"),
-    ("herdr-app", "ls"), ("herdr-app", "do", "terminal.send_key", "{}"), ("herdr-app", "do", "tab.close", "{}"), ("hc",), ("hc", "run", "x"),
+    ("herdr-app", "ls"), ("herdr-app", "do", "terminal.send_key", "{}"), ("herdr-app", "do", "tab.close", "{}"),
+    ("synth-mux", "ls"), ("synth-mux", "do", "terminal.send_key", "{}"), ("synth-mux", "do", "tab.close", "{}"), ("hc",), ("hc", "run", "x"),
 ])
 def test_only_read_and_focus_commands_can_run(monkeypatch, args):
     monkeypatch.setattr(watch.subprocess, "run", lambda *a, **k: pytest.fail("it ran"))
