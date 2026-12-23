@@ -48,6 +48,7 @@ AWAY = 600.0  # seconds without keyboard or mouse before the countdown starts
 COUNTDOWN = 120.0
 CPU_SHARE = 0.01  # of one core, and TRAFFIC in bytes per second: an idle server stays below both
 TRAFFIC = 1024.0
+WRITTEN = 1024  # bytes written since the last progress: also a slow job that saves its results makes progress
 GAP = 120.0  # seconds between two samples for which those limits grow
 USUAL = 600.0  # seconds without progress after which a program's own idle use is known
 SAMPLE = 20.0  # seconds between two samples while finish waits
@@ -58,8 +59,9 @@ CANT_TELL = {"wsl", "ssh", "plink", "mosh-client", "docker", "docker-compose", "
              "vagrant", "multipass", "adb", "tmux", "hc", "psql", "mysql", "sqlcmd", "aws", "az", "gcloud",
              "claude", "codex", "cursor-agent", "agy", "gemini", "grok", "opencode", "aider",
              "vim", "nvim", "vi", "nano", "micro", "emacs", "hx", "edit"}
-EMPTY_PROMPT = re.compile(r"(PS )?[A-Za-z]:[^<>|&]*>|[^\s$#%>]*[$#%]")  # the whole line
-DRAFT = re.compile(r"(>>>|\.\.\.|In \[\d+\]:|>) \S")  # text behind the prompt of an interpreter
+EMPTY_PROMPT = re.compile(r"(PS )?[A-Za-z]:[^<>|&]*>|[^\s$#%>]*([$#]|(?<!\d)%)")  # the whole line
+# A prompt of a shell or interpreter with text behind it. A program in the background can run beside it.
+DRAFT = re.compile(r"(PS )?[A-Za-z]:[^<>|]*> ?\S|[^$#]{0,120}[$#\u276f\u279c\u03bb] \S|[^\s%]*(?<!\d)% \S|[\w.-]*>{1,3} \S|\.\.\. \S|In \[\d+\]: \S")
 QUIET = 120.0  # seconds in which nothing may have been written to the conversation of a finished session
 
 
@@ -318,7 +320,7 @@ def hidden_sessions(shown: set, folder: Optional[Path] = None) -> list:
 
 
 def usage(pid: int) -> Optional[tuple]:
-    """(processor seconds, bytes read, written and sent) of a process so far. None: that can't be told."""
+    """(processor seconds, bytes read and written, bytes written) of a process so far. None: that can't be told."""
     if not WINDOWS:
         return None
     kernel = ctypes.WinDLL("kernel32")
@@ -330,14 +332,43 @@ def usage(pid: int) -> Optional[tuple]:
     traffic = (ctypes.c_ulonglong * 6)()  # three counts of operations, then the bytes read, written and other
     known = kernel.GetProcessTimes(handle, *map(ctypes.byref, times)) and kernel.GetProcessIoCounters(handle, ctypes.byref(traffic))
     kernel.CloseHandle(handle)
-    return ((times[2].value + times[3].value) / 1e7, sum(traffic[3:])) if known else None
+    return ((times[2].value + times[3].value) / 1e7, sum(traffic[3:]), traffic[4]) if known else None
 
 
-def unclear(names: set, lines: list) -> bool:
+# A process can use one console at a time, so this runs in a helper, as in spaces.attached.
+COLUMN = """
+import ctypes, sys
+kernel = ctypes.WinDLL("kernel32")
+kernel.CreateFileW.restype = ctypes.c_void_p
+kernel.FreeConsole()
+if not kernel.AttachConsole(ctypes.c_ulong(int(sys.argv[1]))):
+    sys.exit(1)
+screen = ctypes.c_void_p(kernel.CreateFileW("CONOUT$", 0xC0000000, 3, None, 3, 0, None))
+info = (ctypes.c_short * 11)()  # CONSOLE_SCREEN_BUFFER_INFO: the size, then the cursor's column and row
+if not kernel.GetConsoleScreenBufferInfo(screen, info):
+    sys.exit(1)
+print(info[2])
+"""
+
+
+def cursor_column(root: int) -> Optional[int]:
+    """Where the cursor is: behind a typed draft, but at column 0 once Enter started the command. None: can't be told."""
+    if not WINDOWS:
+        return None
+    try:
+        done = subprocess.run([sys.executable, "-I", "-c", COLUMN, str(root)], capture_output=True, text=True, timeout=30,
+                              creationflags=0x08000000)  # CREATE_NO_WINDOW
+        return int(done.stdout) if done.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def unclear(root: int, names: set, lines: list) -> bool:
     """Whether nobody can tell from this PC if the terminal is needed: work elsewhere, typed text, or output that repeats."""
-    if names & CANT_TELL or not lines or DRAFT.match(lines[-1]):
+    if names & CANT_TELL or not lines:
         return True
-    if names <= SHELLS and not EMPTY_PROMPT.fullmatch(lines[-1]):  # only shells, so the last line can hold a draft
+    typed = not EMPTY_PROMPT.fullmatch(lines[-1]) if names <= SHELLS else DRAFT.match(lines[-1])
+    if typed and cursor_column(root) != 0:
         return True
     return len(lines) >= HISTORY // 2 and len(set(lines)) <= 10  # full of the same lines: new ones wouldn't show
 
@@ -354,13 +385,14 @@ def measure(address: str, table: dict) -> Optional[dict]:
     programs = sorted(({root} | users | {pid for pid, _ in spaces.under(root, table)}) & set(table))
     names = {table[pid][1] for pid in programs} - spaces.CONSOLE
     text = str(spaces.hc("read", address, "--lines", str(HISTORY)).get("text") or "")
-    if unclear(names, [line.rstrip() for line in text.splitlines() if line.strip()]):
+    if unclear(root, names, [line.rstrip() for line in text.splitlines() if line.strip()]):
         return None
     used = [usage(pid) for pid in programs]
     if not used or None in used:
         return None
     return {"names": sorted(names - SHELLS), "cwd": (item.get("foreground") or {}).get("cwd") or item.get("cwd"), "programs": programs,
             "cpu": sum(u[0] for u in used), "traffic": sum(u[1] for u in used),  # type: ignore[index]
+            "written": sum(u[2] for u in used),  # type: ignore[index]
             "screen": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()}
 
 
@@ -373,6 +405,8 @@ def progressed(before: dict, now: dict, seconds: float) -> bool:
     if before["programs"] != now["programs"] or before["screen"] != now["screen"]:
         return True
     first = before["first"]
+    if now["written"] - first["written"] > WRITTEN:
+        return True
     known = before["time"] - first["time"]
     for key, rate in (("cpu", CPU_SHARE), ("traffic", TRAFFIC)):
         usual = (before[key] - first[key]) / known if known >= USUAL else 0.0
@@ -418,7 +452,7 @@ def terminals(state: dict) -> list:
                 continue
             moved = last is None or progressed(last, sample, max(now - last["time"], 1.0))
             since = now if moved else last["since"]
-            first = {key: sample[key] for key in ("cpu", "traffic")} | {"time": now} if moved else last["first"]
+            first = {key: sample[key] for key in ("cpu", "traffic", "written")} | {"time": now} if moved else last["first"]
             after[address] = {**sample, "time": now, "since": since, "first": first, "stuck": None}
             minutes = (now - since) / 60
             if now - since < state["stale"]:

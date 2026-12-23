@@ -428,15 +428,17 @@ def test_scripted_sessions_and_unreadable_files_are_seen(tmp_path):
 @pytest.fixture
 def program(tmp_path, monkeypatch):
     """One Herdr terminal with a program in it, and a clock that the test moves. "busy" of session-wrapup is the real one."""
-    now = {"time": 1_000_000.0, "text": "listening", "cpu": 5.0, "bytes": 1000, "names": {10: "pwsh", 11: "node"}, "agent": None,
-           "attached": True}
+    now = {"time": 1_000_000.0, "text": "listening", "cpu": 5.0, "bytes": 1000, "written": 0, "names": {10: "pwsh", 11: "node"}, "agent": None,
+           "attached": True, "column": 7}
     monkeypatch.setattr(down.time, "time", lambda: now["time"])
     monkeypatch.setattr(down.watch, "program_path", lambda name: "hc")
     monkeypatch.setattr(down.watch, "rows", lambda *a: [])
     monkeypatch.setattr(down.watch, "add_terminals", lambda rows: rows)
     monkeypatch.setattr(down.spaces, "processes", lambda: {pid: (10 if pid > 10 else 1, name) for pid, name in now["names"].items()})
     monkeypatch.setattr(down.spaces, "attached", lambda shell: set(now["names"]) if now["attached"] else None)
-    monkeypatch.setattr(down, "usage", lambda pid: now["cpu"] and (now["cpu"] / len(now["names"]), now["bytes"] / len(now["names"])))
+    monkeypatch.setattr(down, "cursor_column", lambda root: now["column"])
+    monkeypatch.setattr(down, "usage", lambda pid: now["cpu"] and (now["cpu"] / len(now["names"]), now["bytes"] / len(now["names"]),
+                                                                now["written"] / len(now["names"])))
 
     def hc(action, *args):
         if action == "ls":
@@ -487,6 +489,15 @@ def test_a_server_with_a_steady_idle_use_stays_stuck_over_a_gap(program):
     assert after(program, 15, cpu=program["cpu"] + 20)
 
 
+def test_a_slow_job_that_saves_its_results_holds(program):
+    after(program, 0)
+    for _ in range(300):  # a line of 60 bytes every 20 seconds, for 100 minutes
+        assert after(program, 1 / 3, written=program["written"] + 60, bytes=program["bytes"] + 60)
+    for _ in range(140):
+        held = after(program, 1 / 3)
+    assert held == []
+
+
 @pytest.mark.parametrize("change", [
     {"agent": {"app": "codex", "state": "idle"}}, {"cpu": None}, {"attached": False}, {"text": ""},
     *({"names": {10: "pwsh", 11: name}} for name in ("wsl", "ssh", "docker", "codex", "vim")),
@@ -508,6 +519,29 @@ def test_typed_text_always_holds_and_an_empty_prompt_does_not(program, names, pr
     assert after(program, 500) and not down.stuck(program["state"])
     if prompt:
         assert after(program, 0, text=prompt) and after(program, 46) == []
+
+
+@pytest.mark.parametrize("line, holds", [
+    ("$ git commit -m 'half", True), ("me@pc:~/x$ git comm", True), ("~/x main \u276f git comm", True), ("pc% git comm", True),
+    ("PS D:\\gallery> git comm", True), ("D:\\gallery>del half", True), ("sqlite> select half", True), ("In [3]: half", True),
+    ("$", False), ("PS D:\\gallery>", False), ("Serving HTTP on 127.0.0.1 port 8000", False), ("[12:01] GET /a 200", False), ("50% done", False),
+])
+def test_typed_text_beside_a_background_program_holds(program, line, holds):
+    names = {10: "pwsh" if line.startswith(("PS", "D:")) else "bash", 11: "node"}
+    after(program, 0, names=names, text="server started\n" + line)
+    assert bool(after(program, 500)) is holds
+
+
+@pytest.mark.parametrize("column, holds", [(0, False), (30, True), (None, True)])
+@pytest.mark.parametrize("names", [{10: "pwsh", 11: "python"}, {10: "cmd", 11: "bash"}])
+def test_a_silent_program_is_told_from_a_draft_by_the_cursor(program, names, column, holds):
+    after(program, 0, names=names, text="PS D:\\gallery> python train.py", column=column)
+    assert bool(after(program, 46)) is holds
+
+
+def test_a_script_that_stopped_at_100_percent_is_not_at_a_prompt(program):
+    after(program, 0, names={10: "bash"}, text="100%")
+    assert after(program, 500)
 
 
 def test_programs_are_sampled_while_a_session_holds_and_while_finish_waits(pc, monkeypatch):
@@ -536,3 +570,10 @@ def test_usage_of_a_real_process_grows():
         pass
     now = down.usage(os.getpid())
     assert now[0] - before[0] > 0.1 and now[1] >= before[1] > 0
+
+
+@pytest.mark.skipif(os.name != "nt", reason="reads Windows process counters")
+def test_usage_counts_what_a_process_writes_to_a_file(tmp_path):
+    before = down.usage(os.getpid())
+    (tmp_path / "result.txt").write_bytes(b"x" * 5000)
+    assert down.usage(os.getpid())[2] - before[2] >= 5000

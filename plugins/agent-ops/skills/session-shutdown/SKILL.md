@@ -71,7 +71,9 @@ Only after `done`, in this order:
   because its work can't be seen from here. Only the user can say that it may be ended (`--ignore-terminal` when arming).
 - Any other program there holds it while it makes progress: new output, processor time, file traffic, or a process that starts or
   ends. After `--stale` minutes without any of these, it counts as stuck, such as an idle server, and the shutdown ends it.
-  A program that can't be measured holds the shutdown. One that silently waits for another computer counts as stuck.
+  A program that can't be measured holds the shutdown. Little enough to count as none: 1 KB written in all that time, and per
+  sample 1% of one processor core and 1 KB per second read. So a job that prints and saves nothing while it waits for another
+  computer counts as stuck.
 - `done` lists the stuck programs under `ends`: name them in your log under "Open", with the program and its folder, so that the
   user can start them again.
 
