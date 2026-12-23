@@ -8,6 +8,14 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-wrapup` is the counterpart of `session-fanout`: it asks each running Claude Code session on this PC to pause and write a
+  work log, closes the finished ones through `session-restart`, closes the Herdr spaces that then hold only idle shells
+  (`spaces.py`), and writes one private summary with open work, questions,
+  unsaved changes and resume commands. A session without a complete log, or one that waits for the user, stays open
+  (scf-fwdgt). agent-ops 0.8.17.
+- `session-fanout` and `session-wrapup` save the id of every session in `~/.claude/session-orchestrator/sessions.jsonl`.
+  `fanout.py saved` lists them with the command that reopens each one, and a fan-out plan can reopen saved Claude Code and Codex
+  conversations with `"resume"`. `fanout.py herdr` also works when the open window is Synth Mux (scf-fwdgt).
 - `session-names` names a tab and its session `<project>-<topic>`, for example `gallery-crop-fix`, because lists of sessions
   don't show the space. `names.py list` reports a tab whose first word doesn't fit its repository; a usual short name is
   still accepted (scf-eag8g). agent-ops 0.8.16.
@@ -63,7 +71,7 @@ All notable changes to this framework are documented here. The format follows
 
 - `session-names` leaves the name of a space that holds several repositories, because any one name would be wrong for the
   other tabs. It names the repositories and offers to move tabs out. It also leaves a tab or space without a repository,
-  such as a shell in the home folder (scf-lqsln). agent-ops 0.8.19.
+  such as a shell in the home folder (scf-lqsln). agent-ops 0.8.20.
 - `cross-pc-update-checkouts` refuses a `fast_forward.py` that is too old, before it contacts any PC. It names the copy that it
   found, other copies, and the git plugin that brings a current one. Before, a PC without that plugin used an old copy from
   the user's skills folder: `apply` crashed, and `check` fetched in a way that can delete local-only tags (scf-64x6m).
@@ -426,6 +434,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `session-recommend` can journal a question that the user must answer. `journal --prompt` takes the reason from the classify
+  verdict and writes digests with no eligible options; before, `journal` needed a packet, which such a question never gets
+  (scf-fu1s1). agent-ops 0.8.19.
+- `session-recommend` never treats a question as the same one when its status timestamp is missing. Two missing timestamps used
+  to match, so an old recommendation could pass as fresh (scf-8lhf2). agent-ops 0.8.18.
 - The Gemini review commands and agents pass `antigravity` to `run_subagent`, which rejects `gemini`. `cross-pc-sync`,
   `subagent-review` and `managing-python-dependencies` no longer carry stale notes.
 - `flow-resume` reads Claude Code `/export` text files again. Current exports mark assistant turns with `●`, not `⏺`,
@@ -466,6 +479,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Removed
 
+- The framework no longer carries copies of the agent-flow skills (agent-flow, task-complete, task-land, task-loop,
+  task-next, task-plan, task-request-review, task-review, task-status, task-triage, task-work) or their `.agents` and
+  `.cursor` mirrors. synthet-agent-flow is their only source: the library already points at its `plugin/skills/`, so
+  the installer builds flat copies from that checkout, and without it keeps installed copies as they are. The eval
+  fixture that read the framework copies goes too; the plugin text still meets it (scf-kkxwt).
 - The aggregate `agent-workflow` Claude plugin: the marketplace lists the family plugins instead, and `.claude/.claude-plugin/plugin.json` is gone. Cursor still installs `.cursor` as one plugin. `flow` 0.5.3 picks up the rewritten cross-family references.
 
 ## [0.5.0] — 2026-11-04

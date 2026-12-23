@@ -26,6 +26,7 @@ commands or edit code/config as part of its procedure.
 | session-fanout | Start the selected Claude Code or Codex sessions in named Herdr tabs. Check live checkout overlap, keep prompt files private and verify the launch. Synth Term layouts remain available for Claude Code. Starting sessions requires the user's pick | L2 | 2026-12-20 |
 | session-names | Naming rules for Herdr spaces (the repository), tabs and agent sessions (one shared name, `<project>-<topic>`), and the rename on request: `names.py list` shows this PC's names and what breaks a rule, `names.py apply` renames by id after saving an undo plan and reads back. It runs only `ls`, `get`, `space.rename` and `tab.rename` in Herdr, plus read-only git and gh. `/rename` in an idle session only on the user's request | L2 | 2026-12-22 |
 | session-restart | Restart or close named Claude Code sessions in Herdr as each one finishes (`restart.py`): terminal found by process, turn ended for 30 s, user idle, draft kept, `/exit` and Claude's own resume command typed with `hc keys` and read back before Enter, same session id and a new process confirmed. Dry run by default; background work is stopped only when `--stop-task` names it; never kills a process or answers a question | L2 | 2026-12-22 |
+| session-wrapup | Counterpart of session-fanout: `wrapup.py start/use-log/check/summary` lists the live Claude Code sessions, prints the pause-and-log message for each (sent with `SendMessage`), accepts a session as closable only with a complete, fresh log and an idle state, and builds one private summary from the logs and read-only git. Closing goes through `session-restart --close`; `spaces.py` then saves the session ids and closes Herdr spaces that hold only idle shells. Presses no key, answers no prompt | L2 | 2026-12-22 |
 | session-watch | Observe mode for Claude Code sessions on this PC: run state, what each waits for and since when, from Claude Code's session files (`watch.py status/wait`, `wait --stopped` for sessions that finish or close); user-idle check before any click; locate or show a session's Synth Term tab by name with identity re-checked; in Herdr, find it by process, read it as text and focus it (`watch.py status --herdr/read/show`, an allowlist of five read and focus commands). Never sends keystrokes to a session | L1 | 2026-12-19 |
 | session-recommend | Recommend mode for a waiting session: question read as text in Herdr or from a Synth Term screenshot, deterministic gate (permission, trust, persistent, hard-risk, free text escalate), bounded redacted packet, read-only `session-option-reviewer` rows, one Jev pick with ask_user, stale check, journal of digests only (`recommend.py`). The user answers; no write path. Sends the packet to Jev | L2 | 2026-12-18 |
 | mail-dispatch | Operate the Rust agent-mail tray consumer: dispatch on/off, gate order, typed answers, read-tier Claude runs that reply automatically, `workspaces`/`max_tier`, ledger and Runs tab, loop guards, cost caps, and the provider-export trade-off. `policy.json` changes only on the owner's request | L2 | 2026-11-19 |
@@ -131,17 +132,10 @@ specializations remain authoritative. Review notes and trigger cases are in
 | external-codex-review | Codex-only external review | L1 | 2026-07-01 |
 | external-gemini-review | Gemini-only external review | L1 | 2026-07-01 |
 | pr-ready-hygiene | Definition-of-done checks and paste-ready PR text | L2 | 2026-07-01 |
-| agent-flow | Core rules for projects tracked by agent-flow (`.agent-flow/`): ready queue, claims, evidence, handoffs | L1 | 2026-11-06 |
-| task-complete | Finish an agent-flow ticket: DoD, push, PR, handoff, submit for review | L2 | 2026-11-28 |
-| task-land | End-of-session handoff for agent-flow tickets | L1 | 2026-11-06 |
-| task-loop | Capped autonomous agent-flow ticket loop under a run contract; explicit invocation only | L2 | 2026-11-06 |
-| task-next | Claim the next ready agent-flow ticket and set up its branch or worktree | L1 | 2026-11-28 |
-| task-plan | Turn a request or spec into agent-flow tickets with dependencies | L1 | 2026-12-17 |
-| task-review | Review an agent-flow ticket against its acceptance criteria | L2 | 2026-12-16 |
-| task-status | Read-only agent-flow board summary | L1 | 2026-11-06 |
-| task-work | Implement a claimed agent-flow ticket test-first and record evidence | L1 | 2026-11-06 |
-| task-triage | Find stale agent-flow tickets; Jev decides flag, cancel or keep; cancels need approval | L2 | 2026-12-16 |
-| task-request-review | Hand your submitted ticket to an independent reviewer subagent for approval; scope a repeated same-criterion rejection with a threat model and rejection grounds | L2 | 2026-12-12 |
+
+The agent-flow skills (agent-flow and task-complete, task-land, task-loop, task-next, task-plan, task-request-review,
+task-review, task-status, task-triage, task-work) belong to synthet-agent-flow, which ships them as the `task` plugin
+from `plugin/skills/`. The framework keeps no copy; the library points at that repository (scf-kkxwt).
 
 ### Stateless conversation loop (`flow` plugin)
 

@@ -60,6 +60,15 @@ policy, protected git operations, deletes, releases and merges, uploads, opaque 
 eligible, nor are free-text entries. Report an escalation as "needs you: <reason>" and journal it. Don't argue with
 the gate or reword the question to get past it.
 
+An escalated question has no packet, so journal it from the prompt file, whether `classify` or `packet` refused it:
+
+```bash
+python <skill-dir>/scripts/recommend.py journal --prompt <prompt.json>
+```
+
+The script takes `escalated:<reason>` from its own verdict, so don't pass an outcome. It writes digests only, with no
+eligible options, and exits 1 without a row when the question doesn't escalate.
+
 `packet` exits 4 when the session no longer waits on this question (stale: say so and move on). It classifies again
 with what the session's own state file says it waits for, so a permission prompt can't pass as a question even if the
 prompt file says otherwise. Otherwise it prints

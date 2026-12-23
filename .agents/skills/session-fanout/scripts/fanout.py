@@ -9,15 +9,18 @@
   clean NAME   remove a layout this script wrote, unless it was changed since
   status       running Claude Code sessions on this PC: name, state, what it waits for, folder
   list         layouts this script wrote that are still there
+  saved        the sessions that fan-out and wrap-up recorded: id, name, folder and the command that reopens each one
 
 Plan (JSON, paths absolute; "agent" is "claude" by default or "codex" for Herdr):
   {"name": "monday", "sessions": [
     {"name": "gallery-crop-fix", "group": "gallery", "cwd": "/src/gallery", "prompt_file": "/src/notes/.local/gallery.md"}]}
+An entry with "resume": "<session id>" instead of "prompt_file" reopens that conversation. One that still runs is skipped.
 
 Each tab runs its chosen agent in its folder. Sessions with the same group share one named, coloured tab
 group, or one Herdr space. The prompt is read from the file when the tab opens, so keep the file until the session has started.
 Exit 1: the plan was refused. Exit 2: wrong usage or a missing layout. Standard library only.
-Set SYNTH_TERM_DATA_DIR or --data-dir when the app keeps its data somewhere else.
+Set SYNTH_TERM_DATA_DIR or --data-dir when the app keeps its data somewhere else. "verify" records the session ids in
+~/.claude/session-orchestrator/sessions.jsonl (SESSION_ORCHESTRATOR_DIR changes the folder).
 """
 from __future__ import annotations
 
@@ -29,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Sequence
 
@@ -38,6 +42,7 @@ SCHEME = "warposs"
 COLORS = ("blue", "green", "magenta", "yellow", "cyan", "red")
 MAX_SESSIONS = 6
 MAX_PROMPT = 20_000  # Windows refuses a command line over 32,767 characters
+SESSION_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SECRET = re.compile(
     r"\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bsk-[\w-]{20,}|\bapikey_\w{16,}|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"
@@ -198,11 +203,96 @@ def first_message(session_id: str, projects: Path | None = None) -> str | None:
     return None
 
 
+def record_file() -> Path:
+    folder = os.environ.get("SESSION_ORCHESTRATOR_DIR")
+    return Path(folder or Path.home() / ".claude" / "session-orchestrator") / "sessions.jsonl"
+
+
+def saved() -> list[dict]:
+    """The recorded sessions, each one once with its newest entry, oldest first."""
+    latest: dict[str, dict] = {}
+    try:
+        lines = record_file().read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+            latest.pop(entry["session_id"], None)
+            latest[entry["session_id"]] = entry
+        except (ValueError, LookupError, TypeError):
+            continue
+    return list(latest.values())
+
+
+def remember(source: str, sessions: Sequence[dict]) -> None:
+    """Add sessions to the record, so that they can be reopened after their tabs, or this PC, were closed."""
+    keys = ("agent", "name", "session_id", "cwd")
+    known = {entry["session_id"]: entry for entry in saved()}
+    fresh = [{"agent": "claude", **{key: item[key] for key in keys if item.get(key)}} for item in sessions]
+    fresh = [item for item in fresh if any(known.get(item["session_id"], {}).get(key) != value for key, value in item.items())]
+    if fresh:
+        record_file().parent.mkdir(parents=True, exist_ok=True)
+        with record_file().open("a", encoding="utf-8") as record:
+            for item in fresh:
+                record.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "source": source, **item}) + "\n")
+
+
+def resume_command(session_id: str, agent: str = "claude") -> str:
+    return f"codex resume {session_id}" if agent == "codex" else f"claude --resume {session_id}"
+
+
+def codex_id(cwd: str, prompt: str, root: Path | None = None) -> str | None:
+    """The id of the newest Codex conversation in this folder that started with this prompt."""
+    files = (root or Path.home() / ".codex" / "sessions").glob("*/*/*/rollout-*.jsonl")
+    for path in sorted(files, key=lambda p: p.name[:27], reverse=True)[:50]:
+        try:
+            with path.open(encoding="utf-8") as lines:
+                meta = json.loads(next(lines))["payload"]
+                if checkout(meta["cwd"]) != checkout(cwd):
+                    continue
+                for _, line in zip(range(60), lines):
+                    entry = json.loads(line).get("payload") or {}
+                    if entry.get("role") == "user" and any(
+                        part.get("text", "").split() == prompt.split() for part in entry.get("content") or []
+                    ):
+                        return meta["id"]
+        except (OSError, ValueError, LookupError, TypeError, AttributeError, StopIteration):
+            continue
+    return None
+
+
+def record_ids(plan: dict, live: Sequence[dict]) -> bool:
+    """Save the id of every session in the plan. Say which one has none yet."""
+    found, complete = [], True
+    for item in plan["sessions"]:
+        agent = item.get("agent", "claude")
+        if item.get("resume"):
+            session_id = item["resume"]
+        elif agent == "codex":
+            session_id = codex_id(item["cwd"], Path(item["prompt_file"]).read_text(encoding="utf-8-sig"))
+        else:
+            session_id = next((s.get("sessionId") for s in live if s.get("name") == item["name"]), None)
+        if session_id:
+            found.append({"agent": agent, "name": item["name"], "session_id": session_id, "cwd": item["cwd"]})
+            print(f"{item['name']} | id {session_id} | reopen with: {resume_command(session_id, agent)}")
+        else:
+            complete = False
+            print(f"{item['name']} | no session id yet: run verify again once it has started")
+    remember("fanout", found)
+    return complete
+
+
 def verify(plan: dict, live: Sequence[dict], projects: Path | None = None) -> bool:
     """Verify Claude's first message and identify live Codex sessions through Herdr."""
     good = True
     terminals = herdr_sessions() if any(item.get("agent") == "codex" for item in plan["sessions"]) else []
     for item in plan["sessions"]:
+        if item.get("resume") and item.get("agent") != "codex":
+            session = next((s for s in live if s.get("sessionId") == item["resume"]), None)
+            good = good and session is not None
+            print(f"{item['name']} | " + (f"{state_of(session)} | same conversation" if session else "not running: look at its tab"))
+            continue
         if item.get("agent") == "codex":
             session = next((s for s in terminals if s["agent"] == "codex" and s["name"] == item["name"]
                             and checkout(s["cwd"]) == checkout(item["cwd"])), None)
@@ -213,10 +303,10 @@ def verify(plan: dict, live: Sequence[dict], projects: Path | None = None) -> bo
                 terminal = herdr_json("hc", "herdr-core", "get", session["terminal"], "--json")
                 foreground = terminal.get("foreground") or {}
                 argv = foreground.get("argv") or []
-                expected = Path(item["prompt_file"]).read_text(encoding="utf-8-sig")
+                expected = item.get("resume") or Path(item["prompt_file"]).read_text(encoding="utf-8-sig")
                 same = bool(argv and isinstance(argv[-1], str) and argv[-1].split() == expected.split())
                 good = good and same
-                result = "launch received the whole prompt" if same else "prompt unverified; inspect the Herdr tab"
+                result = ("launch received the whole prompt" if not item.get("resume") else "same conversation") if same else "prompt unverified; inspect the Herdr tab"
                 print(f"{item['name']} | {state_of(session)} | {result}")
             continue
         session = next((s for s in live if s.get("name") == item["name"]), None)
@@ -286,15 +376,24 @@ def check(
         errors.append("plan name: use lowercase letters, digits and single hyphens")
     if len(plan["sessions"]) > limit:
         errors.append(f"{len(plan['sessions'])} sessions, over the limit of {limit} (--max raises it)")
-    names, folders = set(), set()
+    names, folders, reopened = set(), set(), set()
+    live_ids = {item.get("sessionId") for item in live}
     live_names = {item.get("name") for item in live}
     busy = {checkout(item["cwd"]): item.get("name") or "unnamed" for item in live}
     for number, item in enumerate(plan["sessions"], 1):
-        if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("name", "cwd", "prompt_file")):
-            errors.append(f'session {number}: needs text values for "name", "cwd" and "prompt_file"')
+        source = "resume" if isinstance(item, dict) and "resume" in item else "prompt_file"
+        if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("name", "cwd", source)):
+            errors.append(f'session {number}: needs text values for "name", "cwd" and "prompt_file" (or "resume")')
+            continue
+        if source == "resume" and ("prompt_file" in item or not SESSION_ID.fullmatch(item["resume"])):
+            errors.append(f'session {number}: "resume" must be a full session id, without a "prompt_file"')
             continue
         label = item["name"]
         agent = item.get("agent", "claude")
+        if source == "resume":  # a second copy of a conversation would go on separately
+            if item["resume"] in live_ids | reopened:
+                errors.append(f"{label}: this conversation already runs, or is in the plan twice")
+            reopened.add(item["resume"])
         if agent not in ("claude", "codex"):
             errors.append(f"{label}: agent must be claude or codex")
         if not NAME.fullmatch(label):
@@ -304,7 +403,7 @@ def check(
         names.add(label)
         if label in live_names:
             errors.append(f"{label}: a session with this name already runs")
-        if not (item["cwd"] + item["prompt_file"]).isprintable():
+        if not (item["cwd"] + item[source]).isprintable():
             errors.append(f"session {number}: cwd or prompt_file has an unprintable character")
             continue
         group = item.get("group")
@@ -315,12 +414,13 @@ def check(
             errors.append(f"{label}: cwd must be an existing absolute folder: {cwd}")
         else:
             key = checkout(item["cwd"])
-            if key in folders:
-                errors.append(f"{label}: another session in this plan uses the same checkout: {cwd}")
+            if key in folders:  # reopened sessions shared it before
+                (warnings if source == "resume" else errors).append(
+                    f"{label}: another session in this plan uses the same checkout: {cwd}")
             folders.add(key)
             if key in busy:
                 text = f"{label}: the session '{busy[key]}' already runs in the checkout of {cwd}"
-                if item.get("allow_live") is True:
+                if item.get("allow_live") is True or source == "resume":
                     warnings.append(text)
                 else:
                     errors.append(f'{text}; if the user wants both, set "allow_live": true')
@@ -328,8 +428,18 @@ def check(
             if known is not True:
                 why = "is not trusted yet" if known is False else "may ask for trust"
                 warnings.append(f"{label}: the folder {why}; the tab then waits for the user's answer")
-        errors += [f"{label}: {problem}" for problem in check_prompt(Path(item["prompt_file"]))]
+        if source == "prompt_file":
+            errors += [f"{label}: {problem}" for problem in check_prompt(Path(item["prompt_file"]))]
+        elif not conversation(item["resume"], agent):
+            errors.append(f"{label}: this PC has no saved conversation {item['resume']}")
     return errors, warnings
+
+
+def conversation(session_id: str, agent: str = "claude") -> bool:
+    """Whether the agent can still find this conversation on this PC."""
+    if agent == "codex":
+        return any((Path.home() / ".codex" / "sessions").glob(f"*/*/*/rollout-*{session_id}.jsonl"))
+    return any((Path.home() / ".claude" / "projects").glob(f"*/{session_id}.jsonl"))
 
 
 def command(name: str, prompt_file: str, shell: str, agent: str = "claude") -> str:
@@ -339,6 +449,13 @@ def command(name: str, prompt_file: str, shell: str, agent: str = "claude") -> s
         return f"{launch} (Get-Content -Raw -Encoding utf8 -LiteralPath '{quoted}')"
     quoted = prompt_file.replace("'", "'\\''")
     return f"{launch} \"$(cat '{quoted}')\""
+
+
+def launch(item: dict, shell: str) -> str:
+    agent = item.get("agent", "claude")
+    if item.get("resume"):
+        return resume_command(item["resume"], agent)
+    return command(item["name"], item["prompt_file"], shell, agent)
 
 
 def render(plan: dict, shell: str) -> str:
@@ -358,7 +475,7 @@ def render(plan: dict, shell: str) -> str:
             f"          cwd: {text(item['cwd'])}",
             *(['          shell: "pwsh"'] if shell == "pwsh" else []),
             "          commands:",
-            f"            - exec: {text(command(item['name'], item['prompt_file'], shell))}",
+            f"            - exec: {text(launch(item, shell))}",
         ]
     if groups:
         lines.append("    tab_groups:")
@@ -392,7 +509,17 @@ def herdr_json(program: str, install: str, *args: str) -> dict:
 
 
 def herdr_app(*args: str) -> dict:
-    return herdr_json("herdr-app", "herdr-app", *args)
+    """One command to the Herdr window that is open: herdr-app, or its fork Synth Mux with the same commands."""
+    try:
+        herdr_json("herdr-app", "herdr-app", "ls")
+        program = "herdr-app"
+    except HerdrError as problem:
+        try:
+            herdr_json("synth-mux", "synth-mux", "ls")
+        except HerdrError:
+            raise problem from None
+        program = "synth-mux"
+    return herdr_json(program, program, *args)
 
 
 def herdr_sessions() -> list[dict]:
@@ -436,7 +563,7 @@ def open_in_herdr(plan: dict, shell: str) -> int:
         return 1
     for item in plan["sessions"]:
         name, group = item["name"], item.get("group") or item["name"]
-        start = command(name, item["prompt_file"], shell, item.get("agent", "claude"))
+        start = launch(item, shell)
         tab = {
             "folder": item["cwd"],
             "focus": False,  # the user may be typing in the tab that is in front
@@ -475,6 +602,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         sub.add_parser(action).add_argument("name")
     sub.add_parser("list")
     sub.add_parser("status")
+    sub.add_parser("saved")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # a pipe on Windows can't print every session name otherwise
         if hasattr(stream, "reconfigure"):
@@ -484,6 +612,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         for item in running():
             print(f"{item.get('name') or 'unnamed'} | {state_of(item)} | {item['cwd']}")
         return 0
+    if args.action == "saved":
+        live_ids = {item.get("sessionId") for item in running()}
+        for entry in saved():
+            state = "runs now" if entry["session_id"] in live_ids else resume_command(entry["session_id"], entry.get("agent", "claude"))
+            print(f"{entry.get('at')} | {entry.get('name')} | {entry['session_id']} | {entry.get('cwd')} | {state}")
+        return 0
     if args.action in ("check", "write", "herdr"):
         try:
             plan = json.loads(args.plan.read_text(encoding="utf-8-sig"))
@@ -492,6 +626,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         live = running()
         if isinstance(plan, dict) and isinstance(plan.get("sessions"), list):
+            here = {item.get("sessionId") for item in live}
+            runs = [item for item in plan["sessions"] if isinstance(item, dict) and item.get("resume") in here - {None}]
+            for item in runs:  # a second copy of a conversation would go on separately
+                print(f"skipped: {item.get('name')}: this conversation already runs")
+            plan["sessions"] = [item for item in plan["sessions"] if item not in runs]
+            if runs and not plan["sessions"]:
+                return 0
             wants_codex = any(isinstance(item, dict) and item.get("agent") == "codex" for item in plan["sessions"])
             if wants_codex:
                 if args.action == "write":
@@ -535,13 +676,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.action == "verify" and args.name.endswith(".json"):  # tabs opened without a layout, as in Herdr
         try:
             plan = json.loads(Path(args.name).read_text(encoding="utf-8-sig"))
-            if not [(item["name"], item["prompt_file"]) for item in plan["sessions"]]:
+            if not [(item["name"], item["cwd"], item.get("resume") or item["prompt_file"]) for item in plan["sessions"]]:
                 raise ValueError("it lists no sessions")
         except (OSError, ValueError, LookupError, TypeError) as exc:
             print(f"error: can't read the plan: {exc!r}", file=sys.stderr)
             return 2
         try:
-            return 0 if verify(plan, running()) else 1
+            good = verify(plan, running())
+            return 0 if record_ids(plan, running()) and good else 1
         except (HerdrError, KeyError, TypeError, OSError, ValueError) as exc:
             print(f"error: cannot verify Herdr sessions: {exc}", file=sys.stderr)
             return 1
@@ -557,7 +699,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: {path} is missing, isn't mine, or was changed since I wrote it", file=sys.stderr)
         return 2
     if args.action == "verify":
-        return 0 if verify(plan, running()) else 1
+        good = verify(plan, running())
+        return 0 if record_ids(plan, running()) and good else 1
     if args.action == "clean":
         path.unlink()
         print(f"removed: {path}")
