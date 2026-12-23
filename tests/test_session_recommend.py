@@ -295,13 +295,16 @@ def test_cli_journal_takes_a_packet_with_an_outcome_or_only_a_prompt(extra):
     assert stop.value.code == 2
 
 
-def test_cli_says_when_a_waiting_question_cannot_be_confirmed(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("asked_at, live_at", [(77, None), (None, 77)])
+def test_cli_says_when_a_waiting_question_cannot_be_confirmed(tmp_path, monkeypatch, capsys, asked_at, live_at):
     monkeypatch.setattr(watch, "alive", lambda pid, started=None: True)
     monkeypatch.setattr(rec, "load_watch", lambda: watch)
     sessions = tmp_path / "sessions"
-    write_session(sessions, updated=None)  # still waiting, but nothing identifies the question
-    (tmp_path / "p.json").write_text(json.dumps(prompt()), encoding="utf-8")
-    (tmp_path / "k.json").write_text(json.dumps(pack()), encoding="utf-8")
+    write_session(sessions, updated=live_at)  # still waiting, but nothing identifies the question
+    asked = pack()
+    asked["identity"]["status_updated_at"] = asked_at
+    (tmp_path / "p.json").write_text(json.dumps(prompt(status_updated_at=asked_at)), encoding="utf-8")
+    (tmp_path / "k.json").write_text(json.dumps(asked), encoding="utf-8")
     for command in (["packet", "--prompt", str(tmp_path / "p.json")], ["fresh", "--packet", str(tmp_path / "k.json")]):
         assert rec.main(["--sessions-dir", str(sessions), *command]) == 4
         out = capsys.readouterr().out

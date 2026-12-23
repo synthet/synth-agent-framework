@@ -3,7 +3,8 @@
 reviewer's rows and the decider's pick, detect a stale question, and journal the outcome.
 
   classify --prompt P              eligible options, or the reason the owner must answer (no decider call)
-  packet --prompt P                bounded evidence packet for the reviewer and Jev; refuses an escalated or stale prompt
+  packet --prompt P                bounded evidence packet for the reviewer and Jev; refuses an escalated,
+                                   stale or unconfirmed prompt
   check-rows --packet K --rows R   the reviewer's rows: one per eligible option, no missing facts, else ask_user
   check-choice --packet K --choice C
                                    the decider's pick must be an eligible option id or ask_user

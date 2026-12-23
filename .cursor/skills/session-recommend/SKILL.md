@@ -57,8 +57,8 @@ python <skill-dir>/scripts/recommend.py packet --prompt <prompt.json> > <packet.
 `classify` exits 1 with a reason when the user must answer: `permission`, `hard_risk:<class>` (secrets, permission
 policy, protected git operations, deletes, releases and merges, uploads, opaque commands), `unsupported_wait` (an
 empty or unknown wait kind), `free_form`, `single_option`, `no_eligible_option` or `too_many_options`. "Don't ask
-again" and "always allow" options are never eligible, nor are free-text entries. Report an escalation as "needs you: <reason>" and journal it. Don't argue with
-the gate or reword the question to get past it.
+again" and "always allow" options are never eligible, nor are free-text entries. Report an escalation as "needs you:
+<reason>" and journal it. Don't argue with the gate or reword the question to get past it.
 
 An escalated question has no packet, so journal it from the prompt file, whether `classify` or `packet` refused it:
 
@@ -73,7 +73,7 @@ session-watch is missing), or when it doesn't escalate. Report the first two as 
 
 `packet` exits 4 with a reason. `stale`: the session no longer waits on this question, so say so and move on.
 `unconfirmed`: it still waits, but a status timestamp is missing, so the script can't tell which question is open.
-Report that as "needs you: can't confirm the question", never as gone.
+Report that as "needs you: can't confirm the question", never as gone. There is no packet yet, so don't journal it.
 
 For a confirmed question, `packet` classifies again with what the session's own state file says it waits for, so a
 permission prompt can't pass as a question even if the prompt file says otherwise. If nothing escalates, it prints
