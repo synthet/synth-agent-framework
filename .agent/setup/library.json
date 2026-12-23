@@ -1114,6 +1114,14 @@
       "family": "agent-ops"
     },
     {
+      "id": "session-wrapup",
+      "source": ".claude/skills/session-wrapup",
+      "pack": "global",
+      "global": false,
+      "projects": [],
+      "family": "agent-ops"
+    },
+    {
       "id": "session-watch",
       "source": ".claude/skills/session-watch",
       "pack": "global",

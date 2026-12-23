@@ -18,12 +18,18 @@ spec.loader.exec_module(fanout)
 
 
 REAL_RUNNING = fanout.running
+ID = "339c11f0-2ac6-4593-9a52-56262ee1eb87"
 
 
 @pytest.fixture(autouse=True)
 def no_real_sessions(monkeypatch):
     """The sessions open on this PC must not change a result."""
     monkeypatch.setattr(fanout, "running", lambda: [])
+
+
+@pytest.fixture(autouse=True)
+def no_real_record(monkeypatch, tmp_path):
+    monkeypatch.setenv("SESSION_ORCHESTRATOR_DIR", str(tmp_path / "record"))
 
 
 @pytest.fixture
@@ -457,6 +463,7 @@ def test_codex_verify_matches_herdr_checkout_and_foreground_prompt(plan, tmp_pat
     }])
     argv = ["codex", "--", Path(item["prompt_file"]).read_text(encoding="utf-8")]
     monkeypatch.setattr(fanout, "herdr_json", lambda *args: {"foreground": {"argv": argv}})
+    monkeypatch.setattr(fanout, "codex_id", lambda *args: ID)
     path = save(tmp_path, plan)
     assert fanout.main(["verify", path]) == 0
     assert "received the whole prompt" in capsys.readouterr().out
@@ -501,3 +508,91 @@ def test_herdr_app_errors_are_raised(monkeypatch):
         monkeypatch.setattr(fanout.subprocess, "run", lambda *a, done=done, **k: done)
         with pytest.raises(fanout.HerdrError, match=expected):
             fanout.herdr_app("ls")
+
+
+def test_verify_saves_the_ids_and_saved_prints_how_to_reopen(plan, tmp_path, monkeypatch, capsys):
+    live = [{"name": "gallery", "sessionId": ID, "status": "idle"}]
+    monkeypatch.setattr(fanout, "running", lambda: live)
+    monkeypatch.setattr(fanout, "first_message", lambda *args: "Finish gallery. Start read-only.")
+    path = save(tmp_path, plan)
+    assert fanout.main(["verify", path]) == 1  # engine has no id yet
+    assert "engine | no session id yet" in capsys.readouterr().out
+    fanout.main(["verify", path])  # the same again adds nothing
+    assert len(fanout.record_file().read_text(encoding="utf-8").splitlines()) == 1
+    capsys.readouterr()
+    assert fanout.main(["saved"]) == 0
+    assert "runs now" in capsys.readouterr().out
+    live.clear()
+    fanout.main(["saved"])
+    line = capsys.readouterr().out
+    assert f"gallery | {ID} | {plan['sessions'][0]['cwd']} | claude --resume {ID}" in line
+
+
+def test_saved_keeps_the_newest_entry_and_skips_a_broken_line():
+    fanout.remember("fanout", [{"name": "old", "session_id": ID, "cwd": "/a"}])
+    with fanout.record_file().open("a", encoding="utf-8") as record:
+        record.write("half a li\n")
+    fanout.remember("wrapup", [{"name": "new", "session_id": ID, "cwd": "/a", "log": "/private.md"}])
+    (entry,) = fanout.saved()
+    assert (entry["name"], entry["source"], entry["agent"]) == ("new", "wrapup", "claude") and "log" not in entry
+
+
+def test_a_saved_conversation_can_be_reopened(plan, tmp_path, herdr, monkeypatch):
+    fake = herdr()
+    monkeypatch.setattr(fanout, "conversation", lambda *args: True)
+    for item, agent in zip(plan["sessions"], ("claude", "codex")):
+        del item["prompt_file"]
+        item.update(resume=ID if agent == "claude" else ID.replace("339c", "44ad"), agent=agent)
+    monkeypatch.setattr(fanout, "herdr_sessions", lambda: [])
+    one, two = (item["resume"] for item in plan["sessions"])
+    assert fanout.main(["herdr", save(tmp_path, plan), "--shell", "pwsh"]) == 0
+    assert [made["argv"][3] for _, made in fake.made] == [f"claude --resume {one}", f"codex resume {two}"]
+
+
+def test_a_conversation_that_runs_is_never_opened_twice(plan, tmp_path, herdr, monkeypatch, capsys):
+    fake = herdr()
+    monkeypatch.setattr(fanout, "conversation", lambda *args: True)
+    item = {"name": "gallery", "cwd": plan["sessions"][0]["cwd"], "resume": ID}
+    live = [{"name": "x", "sessionId": ID, "cwd": item["cwd"], "status": "idle"}]
+    assert "already runs" in errors({"name": "back", "sessions": [item]}, live=live)
+    assert "in the plan twice" in errors({"name": "back", "sessions": [item, {**item, "name": "again"}]})
+    monkeypatch.setattr(fanout, "running", lambda: live)
+    assert fanout.main(["herdr", save(tmp_path, {"name": "back", "sessions": [item]})]) == 0
+    assert not fake.made and "skipped: gallery" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("change, words", [
+    ({"resume": "latest; rm x"}, "full session id"), ({"resume": ID, "prompt_file": "/a.md"}, "without a"),
+    ({"resume": ID}, "no saved conversation"),
+])
+def test_a_bad_resume_entry_is_refused(plan, monkeypatch, change, words):
+    monkeypatch.setattr(fanout, "conversation", lambda *args: False)
+    item = {"name": "gallery", "cwd": plan["sessions"][0]["cwd"], **change}
+    assert words in errors({"name": "back", "sessions": [item]})
+
+
+def test_codex_id_needs_the_same_folder_and_prompt(tmp_path):
+    day = tmp_path / "2026" / "12" / "22"
+    day.mkdir(parents=True)
+    lines = [{"payload": {"id": ID, "cwd": str(tmp_path)}}, {"payload": {"role": "developer", "content": [{"text": "Do it"}]}},
+             {"payload": {"role": "user", "content": [{"text": "Do  it\n"}]}}]
+    (day / f"rollout-2026-12-22T10-00-00-{ID}.jsonl").write_text("\n".join(map(json.dumps, lines)), encoding="utf-8")
+    assert fanout.codex_id(str(tmp_path), "Do it", tmp_path) == ID
+    assert fanout.codex_id(str(tmp_path), "Other", tmp_path) is None
+    assert fanout.codex_id(str(day), "Do it", tmp_path) is None
+
+
+def test_the_window_can_be_synth_mux(monkeypatch):
+    def answer(program, install, *args):
+        if program == "herdr-app":
+            raise fanout.HerdrError("no window")
+        return {"by": program, "args": args}
+
+    monkeypatch.setattr(fanout, "herdr_json", answer)
+    assert fanout.herdr_app("do", "x") == {"by": "synth-mux", "args": ("do", "x")}
+
+
+def test_a_known_id_without_a_folder_changes_nothing():
+    fanout.remember("fanout", [{"name": "old", "session_id": ID, "cwd": "/a"}])
+    fanout.remember("wrapup", [{"session_id": ID}])
+    assert [entry["cwd"] for entry in fanout.saved()] == ["/a"]
