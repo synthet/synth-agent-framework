@@ -148,7 +148,7 @@ def test_a_tab_without_an_id_is_named(herdr, capsys):
 def test_all_closes_only_the_empty_ones_and_saves_the_ids_first(herdr, tmp_path):
     herdr.add("gallery")
     herdr.add("engine", status={"app": "claude-code", "state": "working"})
-    herdr.add("elsewhere", machine="zephyr")
+    herdr.add("elsewhere", machine="pc2")
     app, seen = spaces.fanout.herdr_app, []
     spaces.fanout.herdr_app = lambda *args: (args[0] == "do" and seen.append(spaces.fanout.saved()), app(*args))[1]
     try:
@@ -196,7 +196,7 @@ def test_a_shell_that_survives_is_reported(herdr, capsys):
 def test_a_shared_name_another_machine_and_no_choice_are_refused(herdr):
     herdr.add("gallery")
     herdr.add("gallery")
-    herdr.add("engine", machine="zephyr")
+    herdr.add("engine", machine="pc2")
     assert spaces.main(["close", "gallery"]) == 2 and spaces.main(["close", "engine"]) == 2
     with pytest.raises(SystemExit):
         spaces.main(["close"])

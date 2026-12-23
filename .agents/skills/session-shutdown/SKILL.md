@@ -23,7 +23,7 @@ python <skill-dir>/scripts/shutdown.py arm <new folder for the logs> --idle 20 -
 
 Choose the folder as in `session-wrapup`. Tell the user the times, which sessions run, and how to stop it: any key or mouse
 movement during the last two minutes, or `shutdown.py cancel` at any time before
-that. The arming ends with this Claude Code process: after a restart of the watcher or the PC, ask the user before you arm again.
+that. Say too that the shutdown ends programs in Herdr terminals that make no progress, such as an idle server. The arming ends with this Claude Code process: after a restart of the watcher or the PC, ask the user before you arm again.
 
 Do your own unfinished work first. The watcher isn't on the list: when the others are done, the PC goes down with whatever you
 still have open.
@@ -41,7 +41,7 @@ it again.
 | `no-log` | It ended after the request, without a complete log or with later work than its log shows. Write its log yourself from its transcript, as below; `stand-in` isn't needed. |
 | `holds` | Nothing to do for an hour. `why` lists what holds the shutdown. Tell the user when the list is new or has changed, apart from the minutes in it, and run `next` again. |
 | `stuck` | Asked three times, no complete log. It holds the shutdown. Say so and leave it. |
-| `done` | Go to step 3. |
+| `done` | Go to section 3. |
 | `over` | Expired, cancelled, used, or the PC was restarted. Stop, and report. Don't arm it again unless the user asks. |
 
 If a session replies that it wrote its log elsewhere, run `wrapup.py use-log <folder> <session_id> <file>`.
@@ -65,18 +65,20 @@ Only after `done`, in this order:
 5. `shutdown.py finish --apply`, in the background because it waits. It checks everything again, waits until nobody has used the PC for 10 minutes, counts down two
    minutes, checks once more, and shuts Windows down.
 
-- Exit 4: something works again, or a log is missing. It says what. Go back to step 2. Never call Windows' own `shutdown`
+- Exit 4: something works again, or a log is missing. It says what. Go back to section 2 and run `next` again. Never call Windows' own `shutdown`
   instead, and never end a program to get past a hold.
 - Exit 5: the user is back. Run it again; it waits. Stop when they say so.
-- Another agent, typed text, an editor, or a client of another system (WSL, SSH, Docker) in a Herdr terminal also holds it,
-  because its work can't be seen from here. Only the user can say that it may be ended (`--ignore-terminal` when arming).
+- Another agent, typed text, an editor, or a client of another system in a Herdr terminal also holds it, because its work can't
+  be seen from here. Examples of such clients are WSL, SSH, Docker, `kubectl`, `adb`, `tmux`, `psql`, `mysql`, `aws`, `az` and `gcloud`. Only the user can say that it may be ended (`--ignore-terminal` when arming).
 - The cursor shows typed text: a terminal holds while its cursor isn't at the start of a line, unless the last line is an empty
-  prompt. So an unanswered question of a program or an unusual prompt holds too. Typed text isn't seen when a program in the
-  background printed a line after it, because that moves the cursor. An agent is known by its program, by the path of its script,
+  prompt. So an unanswered question of a program can hold too, and so does an unusual prompt. Typed text isn't seen when a
+  program in the background printed a line after it, because that moves the cursor, or when a program draws its own input field
+  and leaves the cursor at the start of the line. An agent is known by its program, by the path of its script,
   or from Herdr. Any other agent counts as a plain program.
 - Any other program there holds it while it makes progress: new output, processor time, file traffic, or a process that starts or
   ends. After `--stale` minutes without any of these, it counts as stuck, such as an idle server, and the shutdown ends it.
-  A program that can't be measured holds the shutdown. Little enough to count as none: 1 KB written in all that time, and per
+  A program that can't be measured holds the shutdown. So does a terminal full of the same few lines, because new ones
+  wouldn't show. Little enough to count as none: 1 KB written in all that time, and per
   sample 1% of one processor core and 1 KB per second read and written together. Most network data isn't in these
   counts. So a job that prints and saves nothing counts as stuck while it waits for another computer or only receives data from it.
 - What a program and the helpers that it started only send each other isn't counted as written, such as an idle dev server and
