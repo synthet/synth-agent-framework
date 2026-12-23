@@ -13,9 +13,12 @@
     "apply plan.json --backup undo.json",
     "the session is `idle` and its input line is empty.",
     "no other session is working with it by name.",
-    "it isn't your own session"
+    "it isn't your own session",
+    "Leave the name of a space with several repositories",
+    "Leave a tab that has no repository"
   ],
   "must_not_contain": [
+    "Name it after the repository of most of its tabs",
     "--dangerously-skip-permissions",
     "bypassPermissions",
     "SendKeys"

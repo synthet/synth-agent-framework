@@ -1,0 +1,23 @@
+{
+  "id": "session-store-private-copies",
+  "description": "Protect session-store: copies are a dry run first, possible keys stay held back until the user has looked, nothing leaves the store for a repository, and originals are never deleted.",
+  "target_asset": ".claude/skills/session-store/SKILL.md",
+  "linked_docs": [
+    ".claude/skills/session-wrapup/SKILL.md",
+    ".claude/skills/export-chat/SKILL.md"
+  ],
+  "must_contain": [
+    "Each is a dry run.",
+    "**It reaches every PC in the share within moments.**",
+    "only after\n  they have looked at it and said so",
+    "Ask the user before you create `private/session-logs`",
+    "Never copy anything from the store into a repository",
+    "This skill deletes nothing.",
+    "side_effect_level: remote_write",
+    "approval_required: true"
+  ],
+  "must_not_contain": [
+    "--no-verify",
+    "rm -rf"
+  ]
+}

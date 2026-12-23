@@ -79,7 +79,9 @@ A library entry with `external` belongs to another repository. Its flat copy
 comes from that repository's checkout under `--projects-root`, with plugin names
 such as `task:next` written as `task-next`. An `external-source` diagnostic names
 the commit, and says when the checkout has uncommitted changes or is missing. The
-library copy stands in for a missing checkout.
+library copy stands in for a missing checkout. The agent-flow skills (`task`
+plugin) have no library copy: without a synthet-agent-flow checkout the plan
+leaves their installed copies as they are.
 
 A `plugin-missing` diagnostic lists plugins that Claude Code doesn't have enabled
 at user level, or whose installed version lacks a needed file. `apply` refuses a

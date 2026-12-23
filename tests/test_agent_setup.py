@@ -706,6 +706,18 @@ def test_library_marks_skills_the_task_plugin_ships():
     assert entry.get('plugin') == 'task'
 
 
+def test_synthet_agent_flow_is_the_only_source_of_its_skills():
+    # scf-kkxwt: the framework keeps no copy of a skill synthet-agent-flow owns, in any tree.
+    root = Path(__file__).resolve().parents[1]
+    library = json.loads((root / '.agent/setup/library.json').read_text(encoding='utf-8'))
+    owned = [e for e in library['skills'] if e.get('external', {}).get('repo') == 'synthet-agent-flow']
+    assert {e['id'] for e in owned} >= {'agent-flow', 'task-next', 'task-work', 'task-complete', 'task-request-review'}
+    for entry in owned:
+        assert entry['plugin'] == 'task' and entry['external']['source'].startswith('plugin/skills/')
+        for tree in ('.claude/skills', '.agents/skills', '.cursor/skills'):
+            assert not (root / tree / entry['id']).exists(), f"{tree}/{entry['id']}"
+
+
 def test_reviewed_adoptions_name_library_skills_once():
     library = json.loads((Path(__file__).resolve().parents[1] / '.agent/setup/library.json').read_text(encoding='utf-8'))
     ids = {e['id'] for e in library['skills']}

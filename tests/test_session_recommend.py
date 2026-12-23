@@ -143,6 +143,15 @@ def test_same_question_needs_the_same_waiting_state():
     assert not rec.same_question(prompt(), None)
 
 
+@pytest.mark.parametrize("prompt_at, live_at", [(None, 77), (77, None), (None, None), ("", "")])
+def test_a_missing_status_timestamp_is_never_the_same_question(prompt_at, live_at):
+    p = prompt(status_updated_at=prompt_at)
+    row = live(status_updated_at=live_at)
+    assert not rec.same_question(p, row)
+    del p["status_updated_at"], row["status_updated_at"]
+    assert not rec.same_question(p, row)
+
+
 def write_session(folder, status="waiting", updated=77, waiting="input needed"):
     folder.mkdir(exist_ok=True)
     item = {"pid": 11, "sessionId": "s-1", "cwd": str(folder), "name": "gallery", "status": status,
@@ -230,6 +239,60 @@ def test_cli_journal_then_report(tmp_path, capsys):
     capsys.readouterr()
     assert rec.main(common + ["report", "--days", "1"]) == 0
     assert json.loads(capsys.readouterr().out) == {"stale": 1}
+
+
+def journal_prompt(tmp_path, monkeypatch, question, waiting="input needed"):
+    """Run "journal --prompt" against a live session that waits for `waiting`; exit code and the rows written."""
+    monkeypatch.setattr(watch, "alive", lambda pid, started=None: True)
+    monkeypatch.setattr(rec, "load_watch", lambda: watch)
+    write_session(tmp_path / "sessions", waiting=waiting)
+    (tmp_path / "p.json").write_text(json.dumps(question), encoding="utf-8")
+    code = rec.main(["--sessions-dir", str(tmp_path / "sessions"), "--journal-dir", str(tmp_path / "j"),
+                     "journal", "--prompt", str(tmp_path / "p.json")])
+    return code, [json.loads(line) for path in (tmp_path / "j").glob("*.jsonl")
+                  for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_cli_journals_an_escalated_prompt_without_a_packet(tmp_path, monkeypatch):
+    asked = prompt(question="Publish the release to npm?", options=["Yes", "No"])
+    code, rows = journal_prompt(tmp_path, monkeypatch, asked)
+    assert code == 0 and len(rows) == 1
+    row = rows[0]
+    assert row["outcome"] == "escalated:hard_risk:release" and row["eligible"] == [] and row["choice"] is None
+    # The same digests a packet for this question would give, and no raw text.
+    same = rec.journal_row(rec.packet(asked, live(), projects=tmp_path, git=lambda cwd: ""), "stale")
+    assert [row[k] for k in ("session", "prompt", "question")] == [same[k] for k in ("session", "prompt", "question")]
+    assert row["evidence"] == same["evidence"][:1]
+    text = json.dumps(row)
+    assert not any(raw in text for raw in ("Publish", "npm", "Yes", "gallery", "s-1", "line"))
+
+
+def test_cli_journals_the_live_permission_wait(tmp_path, monkeypatch):
+    code, rows = journal_prompt(tmp_path, monkeypatch, prompt(), waiting="permission prompt")
+    assert code == 0 and [(r["outcome"], r["eligible"]) for r in rows] == [("escalated:permission", [])]
+
+
+def test_cli_refuses_to_journal_a_prompt_that_does_not_escalate(tmp_path, monkeypatch, capsys):
+    assert journal_prompt(tmp_path, monkeypatch, prompt()) == (1, [])
+    assert "--packet" in capsys.readouterr().err
+
+
+def test_cli_journals_an_escalation_without_session_watch(tmp_path, monkeypatch):
+    (tmp_path / "p.json").write_text(json.dumps(prompt(options=[])), encoding="utf-8")
+    monkeypatch.setattr(rec, "load_watch", lambda: None)
+    assert rec.main(["--journal-dir", str(tmp_path / "j"), "journal", "--prompt", str(tmp_path / "p.json")]) == 0
+    assert rec.report(tmp_path / "j", 1) == {"escalated:free_form": 1}
+
+
+@pytest.mark.parametrize("extra", [
+    [], ["--packet", "k.json"], ["--prompt", "p.json", "--packet", "k.json", "--outcome", "stale"],
+    ["--prompt", "p.json", "--outcome", "escalated:permission"], ["--prompt", "p.json", "--choice", "o1"],
+    ["--prompt", "p.json", "--provider", "jev"], ["--prompt", "p.json", "--confidence", "0"],
+])
+def test_cli_journal_takes_a_packet_with_an_outcome_or_only_a_prompt(extra):
+    with pytest.raises(SystemExit) as stop:
+        rec.main(["journal", *extra])
+    assert stop.value.code == 2
 
 
 def test_secret_pattern_matches_session_fanout():

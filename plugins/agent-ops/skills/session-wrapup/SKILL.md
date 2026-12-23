@@ -21,6 +21,7 @@ live at that moment. It doesn't cover commits, pushes, merges, deletions or answ
 which sessions are meant. Show the list before the messages go out.
 
 Pick a new folder for the logs that git ignores, or one outside every repository. They are private: never commit them.
+Pick a local one, not the synced share: the share gets the finished copy in step 6.
 
 ## 2. Ask for the logs
 
@@ -92,6 +93,8 @@ python <skill-dir>/scripts/spaces.py close <id> <id>      # only these; --all fo
 2. `python <skill-dir>/scripts/wrapup.py summary <folder> --headline "<one sentence>"` writes `summary.md`. Run it after the
    closing, because it records which sessions are closed. Run it again when that changes.
 3. Read it through. Fix facts that you checked and found outdated, and mark them as checked. Remove any secret.
+4. If the user keeps such records in a synced share, copy the folder there with `agent-ops:session-store`: `store.py wrapup <folder>` and
+   `store.py ids`. The other PCs can then find it.
 
 "Unsaved work" comes from git. It lists the checkout of every session, and other checkouts of the same repositories that hold
 unsaved work, which can be someone else's.
