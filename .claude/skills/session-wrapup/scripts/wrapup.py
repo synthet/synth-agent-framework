@@ -121,7 +121,9 @@ def add(folder: Path, plan: dict, row: dict) -> dict:
         item = {"name": row["name"], "session_id": row["session_id"], "cwd": row["cwd"], "log": str(log), "own": False}
         plan["sessions"].append(item)
     item["asked"] = time.time()
-    item.pop("stand_in", None)
+    item["late"] = 120  # nobody is there to notice work after the log, so less of it is accepted
+    for key in ("stand_in", "by_watcher"):
+        item.pop(key, None)
     return item
 
 
@@ -193,8 +195,10 @@ def judge(item: dict, row: Optional[dict], started: float) -> dict:
         why = f"it still works ({row['status']})" + (f"; {problem}" if problem else "")
     elif problem is None:
         since = row["status_updated_at"]
-        if str(since).isdigit() and int(str(since)) / 1000 - Path(item["log"]).stat().st_mtime > LATE:
+        if str(since).isdigit() and int(str(since)) / 1000 - Path(item["log"]).stat().st_mtime > item.get("late", LATE):
             why = "it did more after its log: ask it to update the log"
+    if why is None and item.get("by_watcher"):
+        why = "its log was written for it while it waited, and it went on since: ask it for a log"
     if item["own"]:
         return {**state, "state": "own session", "ready": True, "why": "closes last, by the user or from a terminal of its own"}
     return {**state, "state": "not ready" if why else "can be closed", "ready": why is None, "why": why}

@@ -10,9 +10,11 @@
   cancel              disarm
 
 Events of next: ask (send "message" to the session), question (it waits for the user: write its log for it), close (its log is
-complete), stuck (asked three times, still no log), done (all wrapped up), over (expired, cancelled or used).
+complete), no-log (it ended without one: write its log for it), stuck (asked three times, still no log), holds (nothing to do before the
+timeout: this holds the shutdown), done (all wrapped up), over (expired, cancelled or used).
 
-One watcher per PC. An armed shutdown works once, only until its expiry, and not after a restart of the PC. finish refuses while
+One watcher per PC. An armed shutdown works once, only until its expiry, and only in the Claude Code process that armed it, so not
+after a restart of the PC or of the watcher. finish refuses while
 any session, agent or program still works, and any key or mouse movement during the countdown stops it. No program is forced to
 close. The script sends nothing, answers nothing and closes no session. Shutting down needs Windows.
 Exit 0: done. Exit 2: wrong usage, or not armed. Exit 3: timeout. Exit 4: something holds the shutdown. Exit 5: the user is back.
@@ -21,19 +23,21 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
-import ctypes
 import importlib.util
 import json
 import os
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Optional, Sequence
 
+WINDOWS = os.name == "nt"
 ASKS = 3  # requests for a log before the session counts as stuck
 AWAY = 600.0  # seconds without keyboard or mouse before the countdown starts
 COUNTDOWN = 120.0
+QUIET = 120.0  # seconds in which nothing may have been written to the conversation of a finished session
 
 
 def load(skill: str, script: str):
@@ -63,14 +67,6 @@ def state_file() -> Path:
     return fanout.record_file().with_name("shutdown.json")
 
 
-def boot_time() -> float:
-    if os.name != "nt":
-        return 0.0
-    ticks = ctypes.WinDLL("kernel32").GetTickCount64
-    ticks.restype = ctypes.c_ulonglong
-    return time.time() - ticks() / 1000
-
-
 def save(path: Path, data: dict) -> None:
     """Replace the file in one step, so that a reader never sees half of it."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -86,12 +82,31 @@ def read_state() -> Optional[dict]:
         return None
 
 
+def take(arming: Optional[str] = None) -> Optional[dict]:
+    """Remove the state file in one step, so that either a cancel or the shutdown gets it, never both.
+
+    With an arming id, a different arming is left in place. None: there was nothing to take.
+    """
+    state = read_state()
+    if state is None or (arming and state["id"] != arming):
+        return None
+    taken = state_file().with_name(f"shutdown-taken-{uuid.uuid4().hex}.json")
+    try:
+        os.replace(state_file(), taken)
+    except FileNotFoundError:
+        return None
+    state = json.loads(taken.read_text(encoding="utf-8"))
+    if arming and state["id"] != arming:  # armed again in between: put the new one back
+        os.replace(taken, state_file())
+        return None
+    taken.unlink()
+    return state
+
+
 def over(state: dict) -> Optional[str]:
     """Why this watch can't be used any more. None: it is armed."""
-    if state.get("ended"):
-        return state["ended"]
-    if abs(boot_time() - state["boot"]) > 120:
-        return "the PC was restarted since it was armed"
+    if not watch.alive(state["pid"], state["started"]):  # a restart of the PC ends the process, also with Fast Startup
+        return "the watcher or the PC was restarted since it was armed"
     if time.time() >= state["expires"]:
         return "it has expired"
     return None
@@ -100,7 +115,7 @@ def over(state: dict) -> Optional[str]:
 def armed() -> dict:
     state = read_state()
     if state is None:
-        raise NotArmed("nothing is armed on this PC")
+        raise NotArmed("nothing is armed on this PC: cancelled, used, or never armed")
     if state["session"] != os.environ.get("CLAUDE_CODE_SESSION_ID"):
         raise NotArmed("another session is the watcher")
     return state
@@ -118,6 +133,7 @@ def arm(args: argparse.Namespace) -> dict:
     own, folder = os.environ.get("CLAUDE_CODE_SESSION_ID"), args.dir.absolute()
     rows = watch.rows()
     mine = [row for row in rows if row["session_id"] == own]
+    process = next((item for item in watch.running() if item.get("sessionId") == own), {})
     if not own or len(mine) != 1:
         raise NotArmed("run this inside the Claude Code session that will be the watcher")
     old = read_state()
@@ -127,9 +143,9 @@ def arm(args: argparse.Namespace) -> dict:
         raise NotArmed(f"git would pick up files in {folder}: use an ignored folder, or one outside the repository")
     plan = wrapup.start(folder, [], [], mine, own)
     fanout.remember("wrapup", plan["sessions"])
-    state = {"dir": str(folder), "session": own, "boot": boot_time(), "armed": time.time(),
+    state = {"id": uuid.uuid4().hex, "dir": str(folder), "session": own, "pid": mine[0]["pid"], "started": process.get("procStart"),
              "expires": time.time() + args.hours * 3600, "idle": args.idle * 60, "stale": args.stale * 60,
-             "shutdown": not args.no_shutdown, "ignore": args.ignore_terminal, "ended": None}
+             "shutdown": not args.no_shutdown, "ignore": args.ignore_terminal}
     save(state_file(), state)
     return state
 
@@ -145,8 +161,15 @@ def quiet_since(session_id: str, projects: Optional[Path] = None) -> float:
 
 
 def look(state: dict, plan: dict, rows: Sequence[dict]) -> list:
-    """The events for the sessions as they are now. Each is reported once per state of the session."""
+    """The events for the sessions as they are now. A request for a log is repeated after the idle time, the rest reported once."""
     events, items = [], {item["session_id"]: item for item in plan["sessions"]}
+    live = {row["session_id"] for row in rows}
+    for item in plan["sessions"]:
+        problem = None if item["own"] or item["session_id"] in live else wrapup.read_log(item, plan["started"])[1]
+        if problem and "no-log" not in item.get("told", []):
+            item.setdefault("told", []).append("no-log")
+            events.append({"event": "no-log", "name": item["name"], "session_id": item["session_id"], "cwd": item["cwd"],
+                           "log": item["log"], "why": f"it has ended: {problem}"})
     for row in rows:
         age, status, item = row["age_seconds"], row["status"], items.get(row["session_id"])
         if row["session_id"] == state["session"] or age is None:
@@ -160,14 +183,18 @@ def look(state: dict, plan: dict, rows: Sequence[dict]) -> list:
         elif status == "waiting" and age >= state["stale"]:
             kind = "question"
         elif (status == "idle" and age >= state["idle"]) or (status == "shell" and age >= state["stale"]):
+            if item and time.time() - item["asked"] < state["idle"]:
+                continue  # it had no time to react yet
             kind = "ask" if not item or item.get("asks", 0) < ASKS else "stuck"
         mark = [kind, None if kind == "stuck" else row["status_updated_at"]]
-        if kind is None or (item and mark in item.get("told", [])):
+        if kind is None or (item and kind != "ask" and mark in item.get("told", [])):
             continue
         if kind in ("ask", "question"):
             item = wrapup.add(Path(state["dir"]), plan, row)
             item["asks"] = item.get("asks", 0) + (kind == "ask")
-        item.setdefault("told", []).append(mark)  # type: ignore[union-attr]
+            item["by_watcher"] = kind == "question"
+        if kind != "ask":
+            item.setdefault("told", []).append(mark)  # type: ignore[union-attr]
         event = {"event": kind, "name": row["name"], "session_id": row["session_id"], "cwd": row["cwd"], "log": item["log"]}
         if kind == "ask":
             event["message"] = wrapup.message(item)
@@ -180,19 +207,21 @@ def look(state: dict, plan: dict, rows: Sequence[dict]) -> list:
 def next_events(state: dict, timeout: float, interval: float) -> list:
     deadline = time.monotonic() + timeout
     while True:
-        now = read_state() or {**state, "ended": "it was cancelled"}
-        if now["session"] != state["session"] or over(now):
-            return [{"event": "over", "why": over(now) or "another session is the watcher now"}]
+        now = read_state()
+        if now is None or now["id"] != state["id"] or over(now):
+            why = "it was cancelled or used" if now is None else over(now) if now["id"] == state["id"] else "it was armed again"
+            return [{"event": "over", "why": why}]
         plan = read_plan(now)
         events = look(now, plan, watch.rows())
         if events:
             fanout.remember("wrapup", plan["sessions"])
             save_plan(now, plan)
             return events
-        if not holds(now, plan):
+        found = holds(now, plan)
+        if not found:
             return [{"event": "done", "dir": now["dir"], "shutdown": now["shutdown"]}]
         if time.monotonic() >= deadline:
-            return []
+            return [{"event": "holds", "why": found}]
         time.sleep(interval)
 
 
@@ -217,14 +246,14 @@ def stand_in(state: dict, who: str) -> dict:
 # --- What holds the shutdown ----------------------------------------------------------------------------------------
 
 
-def hidden_sessions(folder: Optional[Path] = None) -> list:
-    """Live sessions that watch.py leaves out, because they have no tab: scripted and background ones."""
-    shown, found = {item.get("pid") for item in watch.running(folder)}, []
+def hidden_sessions(shown: set, folder: Optional[Path] = None) -> list:
+    """Live sessions beside the ones shown: scripted and background ones, and any that couldn't be read before."""
+    found = []
     for path in sorted((folder or watch.sessions_dir()).glob("*.json")):
         try:
             item = json.loads(path.read_text(encoding="utf-8"))
             if item["pid"] not in shown and watch.alive(int(item["pid"]), item.get("procStart")):
-                found.append(f"a session without a tab runs: {item.get('name') or item.get('sessionId')} ({item.get('cwd')})")
+                found.append(f"another session runs: {item.get('name') or item.get('sessionId')} ({item.get('cwd')})")
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             found.append(f"a session file can't be read: {path.name}")
     return found
@@ -262,7 +291,14 @@ def holds(state: dict, plan: dict) -> list:
         judged = wrapup.judge(item, row, plan["started"])
         if not judged["ready"]:
             found.append(f"session {row['name']}: {judged['why']}")
-    found += hidden_sessions()
+        elif time.time() - quiet_since(row["session_id"]) < (state["idle"] if item.get("stand_in") else QUIET):
+            found.append(f"session {row['name']}: something, such as a subagent, still writes in it")
+    live = {row["session_id"] for row in rows}
+    for item in plan["sessions"]:
+        problem = None if item["own"] or item["session_id"] in live else wrapup.read_log(item, plan["started"])[1]
+        if problem:
+            found.append(f"session {item['name']} has ended, but {problem}")
+    found += hidden_sessions({row["pid"] for row in rows})
     return found or terminals(state["ignore"])  # reading the terminals takes seconds, so only when the rest is clear
 
 
@@ -303,8 +339,8 @@ def user_away(seconds: float, timeout: float, interval: float = 5.0) -> bool:
 def finish(state: dict, apply: bool, timeout: float) -> int:
     def problems() -> list:
         now = read_state()
-        if now is None or now["session"] != state["session"] or over(now):
-            return [f"not armed: {over(now) if now else 'cancelled'}"]
+        if now is None or now["id"] != state["id"] or over(now):
+            return ["this arming was cancelled, used or replaced, or its watcher was restarted"]
         plan = read_plan(now)
         return holds(now, plan) or unfinished(now, plan)
 
@@ -315,9 +351,9 @@ def finish(state: dict, apply: bool, timeout: float) -> int:
     if not state["shutdown"]:
         print("everything is wrapped up. No shutdown was asked for.")
         if apply:
-            save(state_file(), {**state, "ended": "it is finished"})
+            take(state["id"])
         return 0
-    if os.name != "nt" or watch.idle_seconds() is None:
+    if not WINDOWS or watch.idle_seconds() is None:
         print("not now: this script can't tell here whether the user is away, so it doesn't shut down")
         return 4
     if not apply:
@@ -341,7 +377,9 @@ def finish(state: dict, apply: bool, timeout: float) -> int:
     if (watch.idle_seconds() or 0) < COUNTDOWN:
         print("the user is back: not shut down")
         return 5
-    save(state_file(), {**state, "ended": "it was used"})  # first, so that a resumed watcher can't do it again
+    if take(state["id"]) is None:  # the last step before the end: a cancel that came first wins, and it can't run twice
+        print("not now: it was cancelled or armed again")
+        return 4
     code = power_off()
     print("shutting down" if code == 0 else f"Windows refused the shutdown (exit {code}); arm it again to retry")
     return 0 if code == 0 else 4
@@ -352,7 +390,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     actions = parser.add_subparsers(dest="action", required=True)
     first = actions.add_parser("arm")
     first.add_argument("dir", type=Path)
-    first.add_argument("--idle", type=float, default=15, help="minutes a session must be idle (default 15)")
+    first.add_argument("--idle", type=float, default=20, help="minutes a session must be idle (default 20)")
     first.add_argument("--stale", type=float, default=45, help="minutes for a session with a background command or an open question (default 45)")
     first.add_argument("--hours", type=float, default=14, help="hours until it expires (default 14, at most 48)")
     first.add_argument("--no-shutdown", action="store_true", help="wrap up only, leave the PC on")
@@ -365,7 +403,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     last = actions.add_parser("finish")
     last.add_argument("--apply", action="store_true", help="shut down; without it only the checks run")
     for action in (waiter, last):
-        action.add_argument("--timeout", type=float, default=3 * 3600, help="seconds (default 3 hours)")
+        action.add_argument("--timeout", type=float, default=3600, help="seconds (default 1 hour)")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # a pipe on Windows can't print every name otherwise
         if hasattr(stream, "reconfigure"):
@@ -378,11 +416,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"armed until {time.strftime('%Y-%m-%d %H:%M', time.localtime(state['expires']))}; logs in {state['dir']}")
             return 0
         if args.action == "cancel":  # any session, and the user in a terminal, may stop it
-            state = read_state()
-            if state and not over(state):
-                save(state_file(), {**state, "ended": "it was cancelled"})
-            print("nothing is armed now")
-            return 0
+            if take():
+                print("cancelled")
+                return 0
+            print("nothing is armed. A shutdown that has begun can't be stopped here.")
+            return 2
         if args.action == "status":
             state = read_state()
             why = over(state) if state else "nothing was armed"
@@ -395,7 +433,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.action == "next":
             events = next_events(state, args.timeout, args.interval)
             print(json.dumps(events, indent=2))
-            return 0 if events else 3
+            return 3 if events[0]["event"] == "holds" else 0
         if over(state):
             raise NotArmed(str(over(state)))
         if args.action == "stand-in":
