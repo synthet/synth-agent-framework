@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -894,6 +895,72 @@ class NeverChanged(Applying):  # AC-11
                 self.assertEqual(out["results"][0]["result"], "refused", (work.name, actions))
                 self.assertIn("not safe to update", out["results"][0]["reason"])
         self.assertEqual([fingerprint(w) for w in works], before)
+
+
+class Helper(unittest.TestCase):
+    """The fast_forward.py that was found can be older than this script."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.old = CODE["fast_forward"].replace("WRITE_TIMEOUT", "OLD_TIMEOUT")
+        self.assertNotEqual(self.old, CODE["fast_forward"])
+
+    def put(self, folder: Path, name: str, text: str) -> Path:
+        (folder / "scripts").mkdir(parents=True)
+        (folder / "scripts" / name).write_text(text, encoding="utf-8")
+        return folder / "scripts" / name
+
+    def run_installed(self, *args):
+        """Run a copy of this skill that is installed as a plugin, with a home folder of its own."""
+        script = self.market / "cross-pc/0.9.4/skills/update-checkouts/scripts/update_checkouts.py"
+        spec = importlib.util.spec_from_file_location("installed", script)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        err, launched = io.StringIO(), mock.Mock(side_effect=AssertionError("a PC was contacted"))
+        with mock.patch.object(Path, "home", lambda: self.tmp / "home"), \
+                mock.patch.object(module, "launch", launched), mock.patch.object(module, "targets", return_value=[]), contextlib.redirect_stderr(err), \
+                contextlib.redirect_stdout(io.StringIO()):
+            status = module.main(list(args))
+        launched.assert_not_called()
+        return status, err.getvalue()
+
+    def install(self) -> Path:
+        self.market = self.tmp / "market"
+        skills = self.market / "cross-pc/0.9.4/skills"
+        self.put(skills / "update-checkouts", "update_checkouts.py", CODE["update_checkouts"])
+        self.put(skills / "repo-inventory", "repo_inventory.py", CODE["repo_inventory"])
+        return self.put(self.tmp / "home/.claude/skills/fast-forward", "fast_forward.py", self.old)
+
+    def test_an_old_user_copy_is_refused_before_any_pc_is_contacted(self):
+        used = self.install()
+        for args in (("check",), ("apply", "--plan", str(self.tmp / "none.json"), "--approve", "x")):
+            status, said = self.run_installed(*args)
+            self.assertEqual(status, 2, said)
+            self.assertIn(f"{used} is too old", said)
+            self.assertIn("lacks WRITE_TIMEOUT", said)
+            self.assertIn("git plugin", said)
+            self.assertNotIn("Other copies", said)
+
+    def test_the_message_says_which_of_several_copies_was_used(self):
+        user = self.install()
+        plugin = self.put(self.market / "git/0.5.9/skills/fast-forward", "fast_forward.py", self.old)
+        status, said = self.run_installed("check")
+        self.assertEqual(status, 2)
+        self.assertIn(f"{plugin} is too old", said)
+        self.assertIn(f"Other copies, not used: {user}.", said)
+
+    def test_a_current_plugin_wins_over_an_old_user_copy(self):
+        self.install()
+        self.put(self.market / "git/0.5.9/skills/fast-forward", "fast_forward.py", self.old)
+        self.put(self.market / "git/0.5.11/skills/fast-forward", "fast_forward.py", CODE["fast_forward"])
+        self.assertEqual(self.run_installed("check"), (0, ""))
+
+    def test_the_list_of_needs_is_complete(self):
+        used = set(re.findall(r"\bff\.([A-Za-z_]\w*)", CODE["update_checkouts"]))
+        self.assertEqual(sorted(used), sorted(uc.FF_NEEDS))
+        uc.require_current(ff)
 
 
 class Targets(unittest.TestCase):

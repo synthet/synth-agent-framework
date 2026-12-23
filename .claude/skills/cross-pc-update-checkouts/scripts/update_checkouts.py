@@ -66,6 +66,11 @@ WHOLE_PC = "(whole PC)"
 CODEX_MINUTES = 30
 # Agents that keep no record of a running session's folder. Only a warning is possible.
 UNPLACED_AGENTS = {"codex", "agy", "antigravity", "cursor", "cursor-agent", "gemini", "grok"}
+# What this script uses from fast_forward.py. WRITE_TIMEOUT is the newest: a copy that has it also has the tracker-ff row
+# and the fetch that keeps local-only tags.
+FF_NEEDS = ("GitError", "SCHEMA", "SCHEMA_VERSION", "WRITE_TIMEOUT", "_kill_tree", "apply_plan", "build_plan", "execute",
+            "fetch_all", "inventory_repo", "merge_ff", "worktrees")
+FF_PLUGIN = "0.5.11"  # the first version of the git plugin with all of them
 
 
 class UsageError(Exception):
@@ -455,8 +460,9 @@ def work(ri, ff, options: dict) -> dict:
 
 # ---------------------------------------------------------------- the program sent to a PC
 
-def sibling(name: str, script: str, plugin: str) -> Path:
-    """A helper from another skill: next to this one, in the plugin that ships it, or installed for the user."""
+def copies(name: str, script: str, plugin: str) -> list[Path]:
+    """Every copy of a helper from another skill, best first: next to this one, in the plugin that ships it, or
+    installed for the user."""
     skills = Path(__file__).resolve().parents[2]
     places = [skills / name, skills.parent.parent / plugin / "skills" / name]  # a repository's plugins/<plugin>/
     # An installed plugin: <marketplace>/<plugin>/<version>/skills. The newest version wins.
@@ -464,10 +470,25 @@ def sibling(name: str, script: str, plugin: str) -> Path:
     places += [p / name for p in sorted(versions, reverse=True, key=lambda p: [
         int(x) if x.isdigit() else -1 for x in p.parent.name.split(".")])]
     places += [Path.home() / base / "skills" / name for base in (".claude", ".agents")]
-    for folder in places:
-        if (folder / "scripts" / script).is_file():
-            return folder / "scripts" / script
-    raise UsageError(f"{script} not found: this skill needs the {name} skill ({plugin} plugin) on this PC")
+    return [folder / "scripts" / script for folder in places if (folder / "scripts" / script).is_file()]
+
+
+def sibling(name: str, script: str, plugin: str) -> Path:
+    found = copies(name, script, plugin)
+    if not found:
+        raise UsageError(f"{script} not found: this skill needs the {name} skill ({plugin} plugin) on this PC")
+    return found[0]
+
+
+def require_current(ff) -> None:
+    """Refuse a fast_forward.py that is older than this script. It would also be sent to every peer."""
+    missing = [name for name in FF_NEEDS if not hasattr(ff, name)]
+    if not missing:
+        return
+    found = [str(p) for p in copies("fast-forward", "fast_forward.py", "git")] or ["fast_forward.py"]
+    others = f" Other copies, not used: {', '.join(found[1:])}." if found[1:] else ""
+    raise UsageError(f"{found[0]} is too old for this skill (it lacks {', '.join(missing)}); nothing ran.{others} "
+                     f"Install or update the git plugin on this PC: it needs version {FF_PLUGIN} or later")
 
 
 def load(name: str, source: str) -> types.ModuleType:
@@ -882,6 +903,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         code = sources()
         ri, ff = load("repo_inventory", code["repo_inventory"]), load("fast_forward", code["fast_forward"])
+        require_current(ff)
         try:
             inv_cfg = ri.load_config()
             depth = int(inv_cfg.get("depth", 2))
