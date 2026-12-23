@@ -8,6 +8,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-wrapup` is the counterpart of `session-fanout`: it asks each running Claude Code session on this PC to pause and write a
+  work log, closes the finished ones through `session-restart`, and writes one private summary with open work, questions,
+  unsaved changes and resume commands. A session without a complete log, or one that waits for the user, stays open
+  (scf-fwdgt). agent-ops 0.8.17.
 - `session-names` names a tab and its session `<project>-<topic>`, for example `gallery-crop-fix`, because lists of sessions
   don't show the space. `names.py list` reports a tab whose first word doesn't fit its repository; a usual short name is
   still accepted (scf-eag8g). agent-ops 0.8.16.

@@ -144,4 +144,7 @@ Don't type into tabs when the layout works: keys go to whatever has focus. When 
 Give the table again with each session's state, what you left out and why, and what waits for the user. With paired
 PCs, send the peers the final list. If an overlap shows up later, tell both sessions and let the user decide.
 
+To end the sessions again with a work log from each and one summary, use `session-wrapup`. Its summary is a good start for the
+next fan-out.
+
 Evaluation prompts: [references/evaluation.md](references/evaluation.md).
