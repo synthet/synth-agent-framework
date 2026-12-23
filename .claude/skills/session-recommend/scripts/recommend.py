@@ -7,7 +7,8 @@ reviewer's rows and the decider's pick, detect a stale question, and journal the
   check-rows --packet K --rows R   the reviewer's rows: one per eligible option, no missing facts, else ask_user
   check-choice --packet K --choice C
                                    the decider's pick must be an eligible option id or ask_user
-  fresh --packet K                 exit 0 while the same question is still open, exit 4 when it is stale
+  fresh --packet K                 exit 0 while the same question is still open, exit 4 when it is stale or
+                                   can't be confirmed
   journal --packet K --outcome O [--choice C] [--provider P] [--confidence X]
                                    append one bounded row (no raw text) to the day's journal
   journal --prompt P               the same for a question classify or packet escalated, which has no packet
@@ -17,7 +18,8 @@ Prompt file (JSON, written by the agent from "watch.py read" in Herdr, or "watch
   {"session_id": "...", "status_updated_at": 1797543947559, "waiting_for": "input needed",
    "question": "Which report?", "options": ["Short", "Full", "Type something."], "screen": "<last screen lines>"}
 
-This script never sends input to a session. Exit 1: refused or escalated. Exit 2: wrong usage. Exit 4: stale.
+This script never sends input to a session. Exit 1: refused or escalated. Exit 2: wrong usage. Exit 4: stale, or
+the question can't be confirmed; the output says which.
 Standard library only.
 """
 from __future__ import annotations
@@ -189,14 +191,23 @@ def live_row(session_id: str, sessions: Optional[Path]) -> Optional[dict]:
     return None
 
 
-def same_question(prompt: dict, live: Optional[dict]) -> bool:
-    """Still the same open question. A missing status timestamp on either side never matches."""
+STALE = "the session is no longer waiting on this question"
+UNCONFIRMED = "the session still waits, but a status timestamp is missing, so the script can't confirm the question"
+
+
+def question_state(prompt: dict, live: Optional[dict]) -> Optional[str]:
+    """None while the same question is open, else STALE, or UNCONFIRMED when a status timestamp is missing."""
     if not live or not live.get("candidate"):
-        return False
+        return STALE
     then, now = prompt.get("status_updated_at"), live.get("status_updated_at")
     if then in (None, "") or now in (None, ""):
-        return False
-    return str(now) == str(then)
+        return UNCONFIRMED
+    return None if str(now) == str(then) else STALE
+
+
+def same_question(prompt: dict, live: Optional[dict]) -> bool:
+    """Still the same open question. A missing status timestamp on either side never matches."""
+    return question_state(prompt, live) is None
 
 
 def packet(prompt: dict, live: dict, projects: Optional[Path] = None, git=git_status) -> dict:
@@ -373,8 +384,10 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if args.command == "packet":
         prompt = dict(read_json(args.prompt))  # type: ignore[arg-type]
         live = live_row(str(prompt.get("session_id")), sessions)
-        if not same_question(prompt, live):
-            print(json.dumps({"stale": True, "reason": "the session is no longer waiting on this question"}))
+        state = question_state(prompt, live)
+        if state:
+            print(json.dumps({"stale": True, "reason": STALE} if state == STALE
+                             else {"unconfirmed": True, "reason": UNCONFIRMED + "; the owner must answer"}))
             return 4
         # What the session waits for comes from its own state file, never from the prompt file.
         prompt["waiting_for"] = live.get("waiting_for")  # type: ignore[union-attr]
@@ -394,11 +407,14 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         prompt = dict(read_json(args.prompt))  # type: ignore[arg-type]
         try:
             live = live_row(str(prompt.get("session_id")), sessions)
-        except MissingWatch:  # the prompt file's own verdict is still worth a row
-            live = None
+            state = question_state(prompt, live)
+        except MissingWatch as error:  # the prompt file's own verdict is still worth a row
+            live, state = None, f"can't confirm the question: {error}"
         reason, asked = escalation_pack(prompt, live)
         if reason is None:
-            print("not journaled: this question does not escalate; build its packet and use --packet", file=sys.stderr)
+            why = "stale: " + STALE if state == STALE else state
+            why = why or "this question does not escalate; build its packet and use --packet"
+            print("not journaled: " + why, file=sys.stderr)
             return 1
         print(append_journal(journal_row(asked, "escalated:" + reason), journal_dir(args.journal_dir)))
         return 0
@@ -415,10 +431,14 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         return 0 if verdict["verdict"] == "ok" else 1
     if args.command == "fresh":
         identity = pack.get("identity", {})  # type: ignore[union-attr]
-        if same_question(identity, live_row(str(identity.get("session_id")), sessions)):
+        state = question_state(identity, live_row(str(identity.get("session_id")), sessions))
+        if state is None:
             print("fresh")
             return 0
-        print("stale: the session moved on; discard this result and journal it as stale")
+        if state == UNCONFIRMED:
+            print(f"unconfirmed: {UNCONFIRMED}; the owner must answer, journal it as ask_user:unconfirmed")
+        else:
+            print("stale: the session moved on; discard this result and journal it as stale")
         return 4
     if args.command == "journal":
         try:
