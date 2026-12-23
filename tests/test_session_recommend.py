@@ -295,6 +295,45 @@ def test_cli_journal_takes_a_packet_with_an_outcome_or_only_a_prompt(extra):
     assert stop.value.code == 2
 
 
+@pytest.mark.parametrize("asked_at, live_at", [(77, None), (None, 77)])
+def test_cli_says_when_a_waiting_question_cannot_be_confirmed(tmp_path, monkeypatch, capsys, asked_at, live_at):
+    monkeypatch.setattr(watch, "alive", lambda pid, started=None: True)
+    monkeypatch.setattr(rec, "load_watch", lambda: watch)
+    sessions = tmp_path / "sessions"
+    write_session(sessions, updated=live_at)  # still waiting, but nothing identifies the question
+    asked = pack()
+    asked["identity"]["status_updated_at"] = asked_at
+    (tmp_path / "p.json").write_text(json.dumps(prompt(status_updated_at=asked_at)), encoding="utf-8")
+    (tmp_path / "k.json").write_text(json.dumps(asked), encoding="utf-8")
+    for command in (["packet", "--prompt", str(tmp_path / "p.json")], ["fresh", "--packet", str(tmp_path / "k.json")]):
+        assert rec.main(["--sessions-dir", str(sessions), *command]) == 4
+        out = capsys.readouterr().out
+        assert "can't confirm" in out and "owner" in out
+        assert "stale" not in out and "no longer" not in out and "moved on" not in out
+
+
+@pytest.mark.parametrize("state, says", [
+    ({"updated": None}, "can't confirm"), ({"updated": 90}, "stale"), ({"status": "busy", "updated": 90}, "stale"),
+])
+def test_cli_journal_says_why_a_passing_prompt_was_not_matched(tmp_path, monkeypatch, capsys, state, says):
+    monkeypatch.setattr(watch, "alive", lambda pid, started=None: True)
+    monkeypatch.setattr(rec, "load_watch", lambda: watch)
+    write_session(tmp_path / "sessions", waiting="permission prompt", **state)
+    (tmp_path / "p.json").write_text(json.dumps(prompt()), encoding="utf-8")
+    assert rec.main(["--sessions-dir", str(tmp_path / "sessions"), "--journal-dir", str(tmp_path / "j"),
+                     "journal", "--prompt", str(tmp_path / "p.json")]) == 1
+    error = capsys.readouterr().err
+    assert says in error and "not escalate" not in error and not (tmp_path / "j").exists()
+
+
+def test_cli_journal_cannot_confirm_a_passing_prompt_without_session_watch(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(rec, "load_watch", lambda: None)
+    (tmp_path / "p.json").write_text(json.dumps(prompt()), encoding="utf-8")
+    assert rec.main(["--journal-dir", str(tmp_path / "j"), "journal", "--prompt", str(tmp_path / "p.json")]) == 1
+    error = capsys.readouterr().err
+    assert "can't confirm" in error and "session-watch" in error and "not escalate" not in error
+
+
 def test_secret_pattern_matches_session_fanout():
     path = ROOT / ".claude/skills/session-fanout/scripts/fanout.py"
     spec_ = importlib.util.spec_from_file_location("fanout_for_recommend", path)

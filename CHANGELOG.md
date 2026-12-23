@@ -444,6 +444,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `session-recommend` says that it can't confirm a question when a status timestamp or session-watch is missing, and leaves
+  it to the user, instead of saying that the session moved on or that the question doesn't escalate (scf-9pf3o).
+  agent-ops 0.8.23.
 - `session-recommend` can journal a question that the user must answer. `journal --prompt` takes the reason from the classify
   verdict and writes digests with no eligible options; before, `journal` needed a packet, which such a question never gets
   (scf-fu1s1). agent-ops 0.8.19.
