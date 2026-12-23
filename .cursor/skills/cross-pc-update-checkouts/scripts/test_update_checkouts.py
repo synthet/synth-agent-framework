@@ -186,6 +186,14 @@ class States(Base):  # AC-6
         self.assertIn("main is checked out in another worktree", r["reason"])
         self.assertNotIn("merged", r["reason"])
 
+    def test_merged_branch_says_when_there_is_no_local_default_branch(self):
+        work = self.repo("lone")
+        g(work, "switch", "-q", "-c", "topic")
+        g(work, "branch", "-q", "-D", "main")
+        r = self.one("lone")
+        self.assertEqual(r["state"], uc.PERSON)
+        self.assertIn("on topic: no local main branch", r["reason"])
+
     def test_tags_that_exist_only_here_survive_the_fetch(self):
         for name, key, value in (("global-like", "fetch.pruneTags", "true"), ("remote", "remote.origin.pruneTags", "true"),
                                  ("refspec", "remote.origin.fetch", "+refs/tags/*:refs/tags/*")):

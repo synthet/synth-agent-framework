@@ -8,7 +8,8 @@ Commands:
       progress, tracked changes split into real and line-ending-only edits, untracked or ignored files the incoming
       commits would overwrite (each compared with the incoming blob, path-aware), a stale-build hint and a
       digest of the git configuration files. --fetch runs "git fetch --prune --no-prune-tags origin" first (in parallel,
-      no prompts, per-repo timeout); that is the only write. --gh asks gh whether the current branch's
+      no prompts, per-repo timeout); that is the only write. A repository whose remote.origin.fetch writes outside
+      refs/remotes/ isn't fetched: --prune would delete local-only tags or branches. --gh asks gh whether the current branch's
       exact head was merged into the default branch as a PR (squash merges).
   plan [--repo DIR]... [--fetch] [--gh] [--out FILE] [--json]
       Rule-based actions per repository, each with its reason:
@@ -20,7 +21,7 @@ Commands:
                     the snapshot and the database, import both sides' tickets, ff, export, compare every ticket
         switch      the current branch is merged and the tree is clean: switch to the (advanced) default
         needs-human anything else (diverged, local commits, overlap, different untracked file, occupied
-                    default branch, operation in progress, fetch timeout or auth), never executed
+                    default branch, operation in progress, fetch timeout, auth or refused), never executed
   apply --plan FILE [--backup-dir DIR] [--receipt FILE]
       Runs only ff, ff-ref, archive-ff, tracker-ff and switch rows. Before each repository it re-reads the evidence
       (HEAD, default and origin SHAs, holder, tracked changes, collision hashes) and refuses a stale row. It reads with the plan's --timeout.
@@ -560,9 +561,22 @@ def tracker_preview(top: Path, rec: dict, timeout: float) -> dict:
             shutil.rmtree(box, ignore_errors=True)
 
 
+def fetch_target(repo) -> str | None:
+    """Where the fetch setting writes outside refs/remotes/, or None. With --prune, git deletes the refs there that
+    origin doesn't have: local-only tags, and local branches. --no-prune-tags doesn't stop that."""
+    cp = run(["git", *GIT_CFG, "config", "--get-all", "remote.origin.fetch"], repo)
+    targets = [spec.partition(":")[2].strip() for spec in cp.stdout.split("\n")]
+    return next((t for t in targets if t and not t.startswith("refs/remotes/")), None)
+
+
 def fetch_all(paths: list[str], timeout: float) -> dict[str, dict]:
     def one(p: str) -> tuple[str, dict]:
         try:
+            target = fetch_target(p)
+            if target:
+                why = f"not fetched: the setting remote.origin.fetch writes to {target}, not only to remote-tracking " \
+                      "refs, so --prune could delete refs that exist only here"
+                return p, {"ok": False, "refused": why, "error": why}
             before = rev(p, "refs/remotes/origin/HEAD")
             cp = run(["git", *GIT_CFG, "fetch", "--prune", "--no-prune-tags", "origin"], p, timeout, read_only=False)
             if cp.returncode != 0:
@@ -582,7 +596,7 @@ def plan_repo(rec: dict) -> list[dict]:
     if rec.get("error"):
         return human(f"inventory failed: {rec['error']}")
     if rec.get("fetch") and not rec["fetch"].get("ok"):
-        return human(f"fetch failed: {rec['fetch'].get('error')}")
+        return human(rec["fetch"].get("refused") or f"fetch failed: {rec['fetch'].get('error')}")
     d = rec.get("default")
     if not d or not rec.get("origin_sha"):
         return human("no origin default branch found (origin/HEAD, main or master)")
