@@ -431,6 +431,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `session-recommend` can journal a question that the user must answer. `journal --prompt` takes the reason from the classify
+  verdict and writes digests with no eligible options; before, `journal` needed a packet, which such a question never gets
+  (scf-fu1s1). agent-ops 0.8.19.
 - `session-recommend` never treats a question as the same one when its status timestamp is missing. Two missing timestamps used
   to match, so an old recommendation could pass as fresh (scf-8lhf2). agent-ops 0.8.18.
 - The Gemini review commands and agents pass `antigravity` to `run_subagent`, which rejects `gemini`. `cross-pc-sync`,

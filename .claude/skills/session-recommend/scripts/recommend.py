@@ -10,6 +10,7 @@ reviewer's rows and the decider's pick, detect a stale question, and journal the
   fresh --packet K                 exit 0 while the same question is still open, exit 4 when it is stale
   journal --packet K --outcome O [--choice C] [--provider P] [--confidence X]
                                    append one bounded row (no raw text) to the day's journal
+  journal --prompt P               the same for a question classify or packet escalated, which has no packet
   report [--days N]                counts by outcome and escalation reason
 
 Prompt file (JSON, written by the agent from "watch.py read" in Herdr, or "watch.py status --json" and a screenshot):
@@ -283,6 +284,23 @@ def journal_row(pack: dict, outcome: str, choice=None, provider=None, confidence
     }
 
 
+def escalation_pack(prompt: dict, live: Optional[dict]) -> tuple[Optional[str], dict]:
+    """The reason the owner must answer, and what journal_row needs of a question that never got a packet.
+
+    The prompt file is classified first, as "classify" does. If it passes, the live wait kind decides, as in "packet".
+    """
+    reason = classify(prompt)["escalate"]
+    if reason is None and same_question(prompt, live):
+        reason = classify({**prompt, "waiting_for": live.get("waiting_for")})["escalate"]  # type: ignore[union-attr]
+    return reason, {
+        "session": {"name": cap((live or {}).get("name"), 200)},
+        "identity": {"session_id": prompt.get("session_id"), "status_updated_at": prompt.get("status_updated_at")},
+        "question": cap(prompt.get("question"), MAX_QUESTION),
+        "options": [],
+        "evidence": [{"ref": "screen", "digest": digest(tail(prompt.get("screen"), MAX_SCREEN))}],
+    }
+
+
 def append_journal(row: dict, folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"journal-{row['time'][:10].replace('-', '')}.jsonl"
@@ -327,8 +345,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     choice.add_argument("--choice", required=True)
     sub.add_parser("fresh").add_argument("--packet", required=True)
     entry = sub.add_parser("journal")
-    entry.add_argument("--packet", required=True)
-    entry.add_argument("--outcome", required=True)
+    source = entry.add_mutually_exclusive_group(required=True)
+    source.add_argument("--packet")
+    source.add_argument("--prompt", help="an escalated question: the outcome comes from its classify verdict")
+    entry.add_argument("--outcome", help="required with --packet")
     entry.add_argument("--choice")
     entry.add_argument("--provider")
     entry.add_argument("--confidence", type=float)
@@ -367,6 +387,23 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if args.command == "report":
         print(json.dumps(report(journal_dir(args.journal_dir), args.days), indent=2, sort_keys=True))
         return 0
+    if args.command == "journal" and args.prompt:
+        if any(x is not None for x in (args.outcome, args.choice, args.provider, args.confidence)):
+            parser.error("journal --prompt records the classify verdict: leave out --outcome, --choice, --provider "
+                         "and --confidence")
+        prompt = dict(read_json(args.prompt))  # type: ignore[arg-type]
+        try:
+            live = live_row(str(prompt.get("session_id")), sessions)
+        except MissingWatch:  # the prompt file's own verdict is still worth a row
+            live = None
+        reason, asked = escalation_pack(prompt, live)
+        if reason is None:
+            print("not journaled: this question does not escalate; build its packet and use --packet", file=sys.stderr)
+            return 1
+        print(append_journal(journal_row(asked, "escalated:" + reason), journal_dir(args.journal_dir)))
+        return 0
+    if args.command == "journal" and args.outcome is None:
+        parser.error("journal --packet needs --outcome")
     pack = read_json(args.packet)
     if args.command == "check-rows":
         verdict = check_rows(pack, read_json(args.rows))  # type: ignore[arg-type]
