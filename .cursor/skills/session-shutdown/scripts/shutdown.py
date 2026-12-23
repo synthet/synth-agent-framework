@@ -32,7 +32,6 @@ import datetime
 import functools
 import hashlib
 import importlib.util
-import itertools
 import json
 import os
 import re
@@ -399,24 +398,40 @@ def measure(address: str, table: dict) -> Optional[dict]:
     return {"names": sorted(names - SHELLS), "cwd": (item.get("foreground") or {}).get("cwd") or item.get("cwd"), "programs": programs,
             "cpu": sum(u[0] for u in used), "traffic": sum(u[1] for u in used),  # type: ignore[index]
             "io": {str(pid): u[2:] for pid, u in zip(programs, used)},  # type: ignore[index]
+            "helpers": helpers(programs, table),
             "screen": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()}
 
 
-def saved(first: dict, now: dict) -> int:
-    """Bytes written since then, without what two programs only sent each other.
+def helpers(programs: list, table: dict) -> dict:
+    """The programs that each program started itself. Not those of a shell: they work side by side, and it can carry their results."""
+    found: dict = {}
+    for pid in programs:
+        above = table[pid][0]
+        if above in programs and table[above][1] not in SHELLS:
+            found.setdefault(str(above), []).append(str(pid))
+    return found
 
-    A dev server and its helper can ping each other all night: each reads exactly what the other writes, and nothing else.
-    What one of the two wrote and the other didn't read went elsewhere, such as to a file, so that counts.
+
+def alike(one: int, other: int) -> bool:
+    return abs(one - other) <= 64 + max(one, other) // 50  # the counts of two programs are read a moment apart
+
+
+def saved(first: dict, now: dict, started: dict) -> int:
+    """Bytes written since then, without what a program and the helpers it started only sent each other.
+
+    A dev server and its helpers can ping each other all night: it reads exactly what they write, and they read what it writes.
+    What one side wrote and the other didn't read went elsewhere, such as to a file, so that counts. When a program reads as
+    much as it writes, everything counts: it can also pass on a file that its helper saves.
     """
     moved = {pid: [new - old for old, new in zip(first[pid], now[pid])] for pid in now}
-    alone, elsewhere = dict(moved), 0
-    for one, other in itertools.combinations(moved, 2):
-        (read, wrote), (read_back, wrote_back) = moved[one], moved[other]
-        if one in alone and other in alone and wrote and wrote_back:
-            if abs(wrote - read_back) <= 64 + wrote // 50 and abs(wrote_back - read) <= 64 + wrote_back // 50:  # read a moment apart
-                del alone[one], alone[other]
-                elsewhere += max(wrote - read_back, 0) + max(wrote_back - read, 0)
-    return elsewhere + sum(wrote for _, wrote in alone.values())
+    total, matched = sum(wrote for _, wrote in moved.values()), set()
+    for pid, below in started.items():
+        (read, wrote), (read_below, wrote_below) = moved[pid], map(sum, zip(*(moved[helper] for helper in below)))
+        if (read and wrote and alike(wrote, read_below) and alike(read, wrote_below) and not alike(read, wrote)
+                and not matched & {pid, *below}):
+            matched |= {pid, *below}
+            total -= min(wrote, read_below) + min(wrote_below, read)
+    return total
 
 
 def progressed(before: dict, now: dict, seconds: float) -> bool:
@@ -428,7 +443,7 @@ def progressed(before: dict, now: dict, seconds: float) -> bool:
     if before["programs"] != now["programs"] or before["screen"] != now["screen"]:
         return True
     first = before["first"]
-    if saved(first["io"], now["io"]) > WRITTEN:
+    if saved(first["io"], now["io"], now["helpers"]) > WRITTEN:
         return True
     known = before["time"] - first["time"]
     for key, rate in (("cpu", CPU_SHARE), ("traffic", TRAFFIC)):

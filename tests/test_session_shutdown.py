@@ -429,12 +429,12 @@ def test_scripted_sessions_and_unreadable_files_are_seen(tmp_path):
 def program(tmp_path, monkeypatch):
     """One Herdr terminal with a program in it, and a clock that the test moves. "busy" of session-wrapup is the real one."""
     now = {"time": 1_000_000.0, "text": "listening", "cpu": 5.0, "bytes": 1000, "written": 0, "io": None, "names": {10: "pwsh", 11: "node"}, "agent": None,
-           "attached": True, "column": 7}
+           "attached": True, "column": 7, "parents": {}}
     monkeypatch.setattr(down.time, "time", lambda: now["time"])
     monkeypatch.setattr(down.watch, "program_path", lambda name: "hc")
     monkeypatch.setattr(down.watch, "rows", lambda *a: [])
     monkeypatch.setattr(down.watch, "add_terminals", lambda rows: rows)
-    monkeypatch.setattr(down.spaces, "processes", lambda: {pid: (10 if pid > 10 else 1, name) for pid, name in now["names"].items()})
+    monkeypatch.setattr(down.spaces, "processes", lambda: {pid: (now["parents"].get(pid, 10 if pid > 10 else 1), name) for pid, name in now["names"].items()})
     monkeypatch.setattr(down.spaces, "attached", lambda shell: set(now["names"]) if now["attached"] else None)
     monkeypatch.setattr(down, "cursor_column", lambda root: now["column"])
     monkeypatch.setattr(down, "usage", lambda pid: now["cpu"] and (now["cpu"] / len(now["names"]), now["bytes"] / len(now["names"]),
@@ -442,7 +442,7 @@ def program(tmp_path, monkeypatch):
 
     def hc(action, *args):
         if action == "ls":
-            return {"terminals": [{"address": "t4", "where": "gallery / server"}, {"address": "zephyr/t1"}]}
+            return {"terminals": [{"address": "t4", "where": "gallery / server"}, {"address": "pc2/t1"}]}
         return {"text": now["text"]} if action == "read" else {"pid": 10, "status": now["agent"], "cwd": "D:/gallery"}
 
     monkeypatch.setattr(down.spaces, "hc", hc)
@@ -498,26 +498,37 @@ def test_a_slow_job_that_saves_its_results_holds(program):
     assert held == []
 
 
-def test_two_programs_that_only_ping_each_other_are_stuck(program):
-    after(program, 0, names={10: "pwsh", 11: "node", 12: "esbuild"}, io={10: (0, 0), 11: (0, 0), 12: (0, 0)})
-    for n in range(1, 140):  # as measured on an idle Vite 7 server: 46 bytes a second
-        held = after(program, 1 / 3, io={10: (0, 0), 11: (660 * n, 260 * n), 12: (260 * n, 660 * n)})
-    assert held == []
-
-
-@pytest.mark.parametrize("worker", [(260, 720), (9000, 660), (260, 60)])
-def test_a_helper_that_also_reads_or_saves_files_holds(program, worker):
-    read, wrote = worker
-    after(program, 0, names={10: "pwsh", 11: "node", 12: "python"}, io={10: (0, 0), 11: (0, 0), 12: (0, 0)})
+def exchange(program, parents, moved, names=None):
+    """What holds after 46 minutes in which each program reads and writes "moved" bytes per sample of 20 seconds."""
+    names = {10: "pwsh"} | (names or {pid: "node" if pid == 11 else "esbuild" for pid in moved if pid != 10})
+    after(program, 0, names=names, parents=parents, io={pid: (0, 0) for pid in names})
     for n in range(1, 140):
-        assert after(program, 1 / 3, io={10: (0, 0), 11: (660 * n, 260 * n), 12: (read * n, wrote * n)})
+        held = after(program, 1 / 3, io={pid: tuple(n * size for size in moved.get(pid, (0, 0))) for pid in names})
+    return held
 
 
-def test_results_saved_beside_many_messages_hold(program):
-    """The more two programs send each other, the less a small file shows. It still counts in full."""
-    after(program, 0, names={10: "pwsh", 11: "node", 12: "esbuild"}, io={10: (0, 0), 11: (0, 0), 12: (0, 0)})
-    for n in range(1, 140):  # 2 KB a sample to the helper, and 20 bytes to a file
-        assert after(program, 1 / 3, io={10: (0, 0), 11: (6000 * n, 2020 * n), 12: (2000 * n, 6000 * n)})
+@pytest.mark.parametrize("parents, moved", [
+    ({12: 11}, {11: (660, 260), 12: (260, 660)}),  # as measured on an idle Vite 7 server
+    ({12: 11, 13: 11}, {11: (1320, 520), 12: (260, 660), 13: (260, 660)}),  # tsx with Vite 7: two helpers of one program
+    ({11: 14, 12: 11, 13: 11}, {14: (0, 0), 11: (1320, 520), 12: (260, 660), 13: (260, 660)}),  # started by "tsx watch"
+])
+def test_a_server_that_only_exchanges_messages_with_its_helpers_is_stuck(program, parents, moved):
+    assert exchange(program, parents, moved) == []
+
+
+@pytest.mark.parametrize("parents, moved", [
+    ({12: 11}, {11: (660, 260), 12: (260, 720)}),  # the helper also saves something
+    ({12: 11}, {11: (660, 260), 12: (9000, 660)}),  # it also reads files
+    ({12: 11}, {11: (660, 260), 12: (260, 60)}),  # the program reads more than its helper sends
+    ({12: 11}, {11: (6000, 2020), 12: (2000, 6000)}),  # 20 bytes a sample go to a file, beside many messages
+    ({12: 11, 13: 11}, {11: (1320, 540), 12: (260, 660), 13: (260, 660)}),
+    ({12: 11}, {11: (1200, 1200), 12: (1200, 1200)}),  # reads a file, and its helper writes as much to another one
+    ({}, {11: (660, 260), 12: (260, 660)}),  # two programs that the shell started, as in a pipeline
+    ({}, {11: (1200, 1200), 12: (1200, 1200)}),
+    ({}, {10: (660, 260), 11: (260, 660)}),  # PowerShell itself carries what a program writes into a file or pipeline
+])
+def test_messages_hide_no_work(program, parents, moved):
+    assert exchange(program, parents, moved)
 
 
 def test_a_file_that_another_program_holds_for_a_moment_is_still_replaced(tmp_path, monkeypatch):
