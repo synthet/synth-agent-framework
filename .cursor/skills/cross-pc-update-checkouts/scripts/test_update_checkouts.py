@@ -470,8 +470,8 @@ class Applying(Base):
             code = uc.main([*args, "--json"])
         return code, {"error": out.getvalue()} if code == 2 else json.loads(out.getvalue())
 
-    def check(self) -> str:
-        return self.main("check", "--plan-out", str(self.plan))[1]["approval_code"]
+    def check(self, *args) -> str:
+        return self.main("check", "--plan-out", str(self.plan), *args)[1]["approval_code"]
 
     def apply(self, code: str, *args) -> tuple[int, dict]:
         """(exit code, {"pc:folder": (result, reason)})"""
@@ -587,6 +587,17 @@ class ApplyPlan(Applying):  # AC-9
         self.assertEqual(uc.choose(plan, ["me:app"]), {"me": {"/src/app"}})
         with self.assertRaises(uc.UsageError):
             uc.choose(plan, ["me:APP"])
+
+    def test_the_last_evidence_read_uses_the_limit_of_the_check(self):
+        self.repo("late", behind=1)
+        code, given, real = self.check("--timeout", "240"), [], ff.inventory_repo
+
+        def inventory(path, timeout=60, *rest):
+            given.append(timeout)
+            return real(path, timeout, *rest)
+        with mock.patch.object(ff, "inventory_repo", inventory):
+            self.assertEqual(self.apply(code)[1]["me:late"][0], uc.UPDATED)
+        self.assertEqual(set(given), {240})
 
     def test_a_plan_never_rests_on_a_pull_request_lookup(self):
         self.repo("late", behind=1)
