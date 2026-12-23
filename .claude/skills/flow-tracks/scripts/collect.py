@@ -50,6 +50,7 @@ IN_FLIGHT = build_tracks.IN_FLIGHT
 MAX_ROWS = 15
 PR_LIMIT = 100
 MOST_PRS = 1600
+SEARCH_LIMIT = 1000  # the most that GitHub's search returns
 SHARE_CONFIG = Path("~/.config/cross-pc-mail.json")
 SESSION_LOGS = Path("private") / "session-logs"
 SNAPSHOT = ".agent-flow/tickets.jsonl"
@@ -128,7 +129,10 @@ def canonical(key: str) -> str:
     """Follow a GitHub rename: an old remote URL still works for git, but names a different key."""
     if not key.startswith("github.com/"):
         return key
-    data, _ = run_json(["gh", "repo", "view", key.removeprefix("github.com/"), "--json", "nameWithOwner"])
+    slug = key.removeprefix("github.com/")
+    data, _ = run_json(["gh", "repo", "view", slug, "--json", "nameWithOwner"])
+    if data is None:  # another quota than the one above, and it follows renames too
+        data, _ = run_json(["gh", "api", f"repos/{slug}", "--jq", "{nameWithOwner: .full_name}"])
     return f"github.com/{data['nameWithOwner']}".lower() if data else key
 
 
@@ -774,10 +778,14 @@ def direct_commits(clone: Path, base: str, since: datetime, authors: list[str], 
 
 
 def published_tickets(clone: Path, base: str) -> dict[str, dict]:
-    """Tickets in the snapshot on the default branch as of the last fetch, in the shape of "agent-flow list"."""
-    out, _ = run(["git", "show", f"{base}:{SNAPSHOT}"], clone)
+    """Tickets in the snapshot on the default branch as of the last fetch."""
+    return snapshot_rows(run(["git", "show", f"{base}:{SNAPSHOT}"], clone)[0])
+
+
+def snapshot_rows(lines: str | None) -> dict[str, dict]:
+    """The tickets of a snapshot file, in the shape of "agent-flow list"."""
     rows = {}
-    for line in (out or "").splitlines():
+    for line in (lines or "").splitlines():
         try:
             t = json.loads(line)
         except (ValueError, RecursionError):
@@ -832,6 +840,45 @@ def for_tracks(repo: dict, tickets: dict[str, dict], prs: dict, all_merged: Sequ
             rows[id_]["merged_pr"] = n
     return {"name": repo["name"], "tickets": rows, "branches": kept, "commits": commits, "base": base,
             "prs": [{**pr, "state": state} for state in ("open", "merged") for pr in prs.get(state, [])]}
+
+
+def without_checkout(known: set[str], names: set[str], login: str, since: datetime, now: datetime) -> tuple[list[dict], list[dict]]:
+    """The user's pull requests in repositories that have no checkout here, with the tickets the user's own ones publish."""
+    found: dict[str, dict[str, list[dict]]] = {}
+    unread = []
+    for state, wanted in (("open", ["--state", "open"]), ("merged", ["--merged", "--merged-at", f">={since.date().isoformat()}"])):
+        rows, err = run_json(["gh", "search", "prs", "--author", login, *wanted, "--limit", str(SEARCH_LIMIT), "--json",
+                              "number,title,body,url,createdAt,updatedAt,closedAt,isDraft,repository"])
+        if rows is None or len(rows) >= SEARCH_LIMIT:
+            unread.append({"source": f"{state} pull requests in repositories without a checkout",
+                           "reason": err if rows is None else f"only the first {SEARCH_LIMIT} were read"})
+        for pr in rows or []:
+            slug = pr.pop("repository")["nameWithOwner"]
+            closed, pr["headRefName"] = pr.pop("closedAt", None), ""  # the search doesn't tell the branch
+            if f"github.com/{slug}".lower() in known or (state == "merged" and (when(closed) or since) < since):
+                continue
+            pr |= {"mergedAt": closed} if state == "merged" else {
+                "checks": "not read", "mergeable": "unknown", "stale": (when(pr.get("updatedAt")) or since) < since}
+            found.setdefault(slug, {"open": [], "merged": []})[state].append(pr)
+
+    def tickets(slug: str) -> dict[str, dict]:
+        if slug.partition("/")[0].lower() != login.lower():
+            return {}  # someone else's repository: only the user's pull requests matter
+        return snapshot_rows(run(["gh", "api", f"repos/{slug}/contents/{SNAPSHOT}", "-H", "Accept: application/vnd.github.raw"])[0])
+
+    with ThreadPoolExecutor(6) as pool:
+        published = dict(zip(found, pool.map(tickets, found)))
+    short = Counter(slug.rpartition("/")[2] for slug in found)
+    repos = []
+    for slug, prs in found.items():
+        name = slug.rpartition("/")[2]
+        name = slug if name in names or short[name] > 1 else name
+        # Without the branch, the ticket a pull request is for stands in its title or comes first in its "Refs" line.
+        named = [{**pr, "headRefName": next(iter(build_tracks.ids_in(pr["title"]) or build_tracks.ids_in(" ".join(
+            build_tracks.REFS.findall(pr.get("body") or "")))), "")} for pr in prs["merged"] if not build_tracks.BOOKKEEPING.match(pr["title"])]
+        repos.append({"name": name, "path": f"github.com/{slug}".lower(), "folders": [], "prs": prs,
+                      "work": for_tracks({"name": name}, published[slug], prs, named, [], [], "main", since, now)})
+    return repos, unread
 
 
 def own_authors(path: Path, login: str | None) -> list[str]:
@@ -954,6 +1001,19 @@ def collect(repo: dict, since: datetime, now: datetime, with_prs: bool, login: s
 
 
 # ------------------------------------------------------------------ digest
+
+def gather_unread(results: list[dict], unread: list[dict]) -> None:
+    """One cause can keep a source unread in many repositories, such as a spent quota. Say it once, with their names."""
+    causes: dict[tuple, list[dict]] = {}
+    for r in results:
+        for u in r["unread"]:
+            causes.setdefault((u["source"], u["reason"]), []).append(r)
+    for (source, reason), found in causes.items():
+        if len(found) > 2:
+            unread.append({"source": f"{source} in {len(found)} repositories ({', '.join(r['name'] for r in found)})", "reason": reason})
+            for r in found:
+                r["unread"] = [u for u in r["unread"] if (u["source"], u["reason"]) != (source, reason)]
+
 
 def leftovers(r: dict) -> str:
     stale = len((r.get("tracker") or {}).get("stale_in_flight", []))
@@ -1133,6 +1193,10 @@ def render(data: dict, level: tuple, only: str | None) -> str:
         out.append("sessions left out: " + ", ".join(f"{n} {kind}" for kind, n in data["sessions_left_out"].items() if n))
     out.append(f"other PCs: {data['other_pcs']}")
     out += [f"NOT ACCOUNTED FOR: {gap}" for gap in data["gaps"]]
+    missing = [u["source"] for r in data["repositories"] for u in r["unread"]] + [u["source"] for u in data["unread"]]
+    if missing:
+        out.append(f"INCOMPLETE: {len(missing)} sources could not be read, see \"Unread\" or the repository's line: "
+                   + cut("; ".join(missing), 2 * width))
 
     going = [t for t in tracks if t["stage"] != "finished" or level == LEVELS[0]]
     finished = [t for t in tracks if t not in going]
@@ -1197,6 +1261,9 @@ def render(data: dict, level: tuple, only: str | None) -> str:
     out += ["", "## Repositories"]
     for r in repos:
         out += repository_line(r)
+    if data["without_checkout"]:
+        out.append("no checkout here, only pull requests and published tickets read: " + ", ".join(
+            f"{r['name']} ({r['merged']} merged, {r['open']} open)" for r in data["without_checkout"]))
     if data["quiet"]:
         out.append("quiet: " + ", ".join(data["quiet"]))
     rows("Unread", [f"{u['source']}: {u['reason']}" for u in data["unread"]])
@@ -1267,6 +1334,14 @@ def main(argv: list[str] | None = None) -> int:
         if r["name"] in twice:  # two owners' repositories, or two folders, with one name
             r["name"] = r["work"]["name"] = min(keys[r["path"]]).removeprefix("github.com/")
 
+    others: list[dict] = []
+    if args.all and login:  # a folder or a repository named by the user is all they asked for
+        others, missing = without_checkout({k for ks in keys.values() for k in ks}, {r["name"] for r in results}, login, since, now)
+        unread += missing
+        keys |= {r["path"]: {r["path"]} for r in others}
+
+    gather_unread(results, unread)
+
     share, shared, other_pcs = None if args.no_sessions else find_share(args.share), [], "not read (--no-sessions)"
     if share:
         shared, missing = read_share(share, since)
@@ -1276,9 +1351,9 @@ def main(argv: list[str] | None = None) -> int:
                      "saved sessions read from the share: " + ", ".join(f"{host} {n}" for host, n in sorted(hosts.items())))
     elif not args.no_sessions:
         other_pcs = "no synced share is set up, so only this PC's sessions are known"
-    rows, left_out = track_sessions(results, keys, sessions or [], shared, bool(args.all or roots))
+    rows, left_out = track_sessions(results + others, keys, sessions or [], shared, bool(args.all or roots))
     gaps: list[str] = []
-    built = build_tracks.build([r["work"] for r in results], rows, gaps.append)
+    built = build_tracks.build([r["work"] for r in results + others], rows, gaps.append)
     left_out["untitled"] = built.pop("untitled_sessions")
     for r in results:
         for row in (*r["work"]["tickets"].values(), *(r.get("prs") or {}).get("open", []), *(r.get("prs") or {}).get("merged", [])):
@@ -1291,6 +1366,7 @@ def main(argv: list[str] | None = None) -> int:
         "counted": "everyone" if args.everyone else "you",
         "repositories": [r for r in results if r["active"]],
         "quiet": sorted(r["name"] + leftovers(r) for r in results if not r["active"]),
+        "without_checkout": [{"name": r["name"], "merged": len(r["prs"]["merged"]), "open": len(r["prs"]["open"])} for r in others],
         "unread": unread, "other_pcs": other_pcs, "sessions_left_out": dict(left_out), "gaps": gaps, **built,
     }
     print(json.dumps(data, indent=1, ensure_ascii=False, default=sorted) if args.json else digest(data, args.track, args.full))

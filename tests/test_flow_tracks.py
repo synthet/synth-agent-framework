@@ -411,10 +411,11 @@ def test_collector_runs_only_reading_commands(tmp_path, tools, capsys):
     assert collect.main(["--all", "--repo", str(repo)]) == 0
     assert "x-aaaaa: Title x-aaaaa [in_progress" in capsys.readouterr().out
     seen = {tuple(c[:3]) if c[0] != "git" else tuple(c[:2]) for c in calls}
-    assert seen <= {("git", "rev-parse"), ("git", "config"), ("git", "log"), ("git", "for-each-ref"), ("git", "worktree"),
+    assert not any(c[:2] == ["gh", "api"] and {"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input"} & set(c) for c in calls)
+    assert seen <= {("gh", "api", "repos/acme/tracked"), ("git", "rev-parse"), ("git", "config"), ("git", "log"), ("git", "for-each-ref"), ("git", "worktree"),
                     ("git", "--no-optional-locks"), ("git", "show"),
                     ("agent-flow", "workspaces", "list"), ("agent-flow", "list", "--all"),
-                    ("gh", "repo", "view"), ("gh", "api", "user"), ("gh", "pr", "list")}
+                    ("gh", "repo", "view"), ("gh", "api", "user"), ("gh", "pr", "list"), ("gh", "search", "prs")}
     assert all("--get" in c for c in calls if c[:2] == ["git", "config"])
     assert all(c[2] == "list" for c in calls if c[:2] == ["git", "worktree"])
     assert all(c[2] == "status" for c in calls if c[1] == "--no-optional-locks")
@@ -737,6 +738,49 @@ def test_the_digest_is_shortened_to_fit_and_a_track_prints_in_full(tmp_path, too
     assert "Step 250" in capsys.readouterr().out
     assert collect.main(["--repo", str(repo), "--no-prs", "--track", "nothing like it"]) == 0
     assert "no track or session matches" in capsys.readouterr().out
+
+
+def test_all_also_finds_pull_requests_in_repositories_without_a_checkout(tmp_path, tools, capsys):
+    replies, calls = tools
+    repo = make_repo(tmp_path / "widget", "https://github.com/me/widget.git")
+
+    def found(slug: str, number: int, title: str, **extra) -> dict:
+        return {"number": number, "title": title, "body": "", "createdAt": RECENT, "updatedAt": RECENT, "closedAt": None,
+                "isDraft": False, "repository": {"nameWithOwner": slug}, **extra}
+
+    replies["api user"] = {"login": "me"}
+    replies["workspaces list"] = {"workspaces": []}
+    replies["pr list"] = []
+    replies["search prs --author me --state open"] = [found("me/brand", 2, "feat: more marks"), found("me/widget", 9, "has a checkout")]
+    replies["search prs --author me --merged"] = [
+        found("me/brand", 1, "feat(icons): first marks", body="Refs x-aaaa1", closedAt=RECENT),
+        found("me/brand", 3, "fix: before the period", closedAt=OLD), found("other/widget", 4, "fix: upstream", closedAt=RECENT)]
+    replies["repos/me/brand/contents"] = ticket("x-aaaa1", "in_progress")  # one line of the published snapshot
+    data = report(capsys, "--all", "--repo", str(repo))
+    assert data["without_checkout"] == [{"name": "brand", "merged": 1, "open": 1}, {"name": "other/widget", "merged": 1, "open": 0}]
+    steps = {(s["repo"], s["title"]): s for t in data["tracks"] for s in t["steps"]}
+    assert steps["brand", "Title x-aaaa1"]["state"] == "landed"
+    assert steps["brand", "feat: more marks"]["state"] == "review"
+    assert ("other/widget", "fix: upstream") in steps and not any(repo == "widget" and "checkout" in title for repo, title in steps)
+    assert data["account"]["merged PRs"]["collected"] == data["account"]["open PRs"]["collected"] + 1 == 2 and data["gaps"] == []
+    assert not any("repos/other/" in " ".join(c) for c in calls)
+    assert collect.main(["--all", "--repo", str(repo)]) == 0
+    assert "no checkout here, only pull requests and published tickets read: brand (1 merged, 1 open)" in capsys.readouterr().out
+    calls.clear()
+    assert report(capsys, "--repo", str(repo))["without_checkout"] == []
+    assert not any(c[:2] == ["gh", "search"] for c in calls)
+
+
+def test_one_cause_that_hits_many_repositories_is_said_once(tmp_path, tools, capsys):
+    replies, _ = tools
+    for name in ("a", "b", "c"):
+        make_repo(tmp_path / "src" / name, f"https://github.com/me/{name}.git")
+    replies["api repos/me/a "] = {"nameWithOwner": "me/renamed"}  # "gh repo view" fails, and the other quota still answers
+    assert collect.main(["--root", str(tmp_path / "src")]) == 0
+    out = capsys.readouterr().out
+    assert out.count("gh not installed") == 2  # the login, and the pull requests of all three
+    assert "INCOMPLETE: 2 sources could not be read" in out and "pull requests in 3 repositories (" in out
+    assert "renamed (" in out
 
 
 def test_local_sessions_outside_every_repository_show_in_a_wide_recap(tmp_path, tools, capsys):
