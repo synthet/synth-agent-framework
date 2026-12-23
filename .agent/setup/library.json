@@ -1106,6 +1106,14 @@
       "family": "agent-ops"
     },
     {
+      "id": "session-restart",
+      "source": ".claude/skills/session-restart",
+      "pack": "global",
+      "global": false,
+      "projects": [],
+      "family": "agent-ops"
+    },
+    {
       "id": "session-watch",
       "source": ".claude/skills/session-watch",
       "pack": "global",

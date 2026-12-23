@@ -8,6 +8,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-restart` restarts or closes open Claude Code sessions in Herdr, each one after its turn has ended, so they pick up
+  new plugins, MCP servers and Claude Code versions. Its script types `/exit` and Claude's own resume command into the same
+  terminal and checks that the same conversation is back in a new process. It is a dry run without `--apply`, keeps drafts,
+  leaves questions to the user, stops background work only when it is named, and never kills a process. `session-fanout` and
+  `session-watch` point to it (scf-v6u6n). agent-ops 0.8.15.
 - `memory-watch` tells an agent when enough RAM and Windows commit memory are free for a heavy job: one reading per tick of a
   loop, or a wait that ends after several free readings in a row. A value it can't read never counts as free, and it never
   ends a program or starts the job by itself (scf-ht10s). agent-ops 0.8.14.
