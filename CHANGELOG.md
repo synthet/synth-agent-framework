@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-update-checkouts` says to pass `--only` for each approved row whenever a row is left out, also when a session's
+  answer took it out, because `apply` alone updates every row. It also tells a crash from exit code 1, and says how long
+  to wait after an `apply` that was cut off (scf-t1pru). cross-pc 0.9.3.
 - `cross-pc-update-checkouts` tells the agent to run `check` and `apply` in the background and wait for them, to ask the
   running sessions before the user decides, and what to do with a stale row, a half-done checkout and the undo commands.
   Its plugin copy named the plan file `sdlc:plan.json`: the sync no longer rewrites a file name such as `/plan.json` into

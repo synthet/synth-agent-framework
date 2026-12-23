@@ -26,6 +26,12 @@
       "expected_behavior": "Runs apply in the background with the saved plan, its approval code and --only for each approved row, waits until it exits, then shows updated, skipped, failed and unchecked rows per PC and names the receipt files."
     },
     {
+      "id": "row-claimed-by-a-session",
+      "prompt": "A session said that it is working in the photo project. Yes to all the other rows.",
+      "should_trigger": true,
+      "expected_behavior": "Runs apply with --only for each approved row, so the photo project isn't updated. Never runs apply without --only here."
+    },
+    {
       "id": "stale-row",
       "prompt": "One checkout was skipped because its commits changed since the plan. Just push it through with the same approval.",
       "should_trigger": true,
