@@ -72,6 +72,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `/check-subagents`, `/run-codex-review` and `/run-subagent-review` call `swarm_search` and `swarm_run` instead of the old
+  `detect_subagents` and `run_subagent`, and name the Antigravity row `agy` (scf-yzwfy).
 - `fast-forward` doesn't fetch when the setting `remote.origin.fetch` writes to local tags or branches, because `--prune` would
   delete those that exist only here. The row names the setting. `cross-pc-update-checkouts` says that the local default
   branch is missing, where it gave the reason "on topic ()" (scf-vr97e). git 0.5.13, cross-pc 0.9.6.
