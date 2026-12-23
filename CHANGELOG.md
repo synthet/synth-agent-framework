@@ -69,6 +69,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `cross-pc-update-checkouts` treats a live ticket claim in a checkout's agent-flow tracker as a working session: `check` lists
+  the checkout as `skipped` and names the ticket, and `apply` leaves the row alone when a claim appeared after the plan. The
+  check after an update no longer fetches checkouts that `apply` left alone (scf-2vl73). cross-pc 0.9.7.
 - `fast-forward` doesn't fetch when the setting `remote.origin.fetch` writes to local tags or branches, because `--prune` would
   delete those that exist only here. The row names the setting. `cross-pc-update-checkouts` says that the local default
   branch is missing, where it gave the reason "on topic ()" (scf-vr97e). git 0.5.13, cross-pc 0.9.6.

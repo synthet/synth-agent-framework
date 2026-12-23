@@ -39,7 +39,7 @@ hours. A call that times out loses the table, and on this PC it can cut a merge 
 Ask the owner, unless they have just asked for a check of the other PCs. Say what it does there:
 
 - It starts Python on the peer over SSH, with the program on stdin. Nothing is installed.
-- It runs `git fetch --prune --no-prune-tags origin` in each checkout without a live session. That updates
+- It runs `git fetch --prune --no-prune-tags origin` in each checkout without a live session or claim. That updates
   remote-tracking refs, and removes those whose branch is gone from origin. It can add tags, but deletes none.
 - A checkout that is behind and has only a changed agent-flow snapshot gets a rehearsed ticket import, in a temporary
   folder that is deleted afterwards. Reading the tracker database can leave `flow.db-wal` and `flow.db-shm` beside it.
@@ -52,7 +52,7 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
 | `current` | On the default branch and level with origin, after a fetch that worked |
 | `safe to update` | `fast_forward.py` has an action that loses nothing and ends on the default branch |
 | `needs a person` | Local commits, diverged, overlapping edits, an unmerged branch, a detached HEAD, no `origin`, and so on |
-| `skipped` | An agent session works in the checkout or one of its linked worktrees. It isn't fetched either |
+| `skipped` | An agent session works in the checkout or one of its linked worktrees, or a ticket in its agent-flow tracker is claimed. It isn't fetched either |
 | `not checked` | The PC, the folder or the fetch failed. Nothing is known: never report it as current |
 
 - A PC that can't be reached, or where Python or the session list can't be read, is one `not checked` row. The other
@@ -65,8 +65,11 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
 ## Live sessions: what it can't see
 
 - **Claude Code** records every running session's folder, so those are reliable. A session that works outside its own
-  folder isn't recognised, even when it holds a live ticket claim in another checkout's tracker. That is why step 2
-  of an update asks the running sessions. One that runs in a parent folder gives a warning.
+  folder is recognised only by a ticket claim (next point). That is why step 2 of an update asks the running sessions.
+  One that runs in a parent folder gives a warning.
+- **Ticket claims:** a ticket in the checkout's agent-flow tracker whose claim hasn't run out counts as a working session,
+  wherever that session runs. The reason names the ticket and its owner. A claim can come from another PC through the
+  ticket snapshot, and your own claim counts too. If the tracker can't be read, the checkout isn't `safe to update`.
 - **Codex** counts when its session log changed in the last 30 minutes. An idle Codex session isn't seen.
 - **Other agents** (Cursor, Antigravity, Gemini, Grok) record no folder. If one runs, that PC gets a warning.
   Repeat the warning to the user before anyone updates a checkout there.
@@ -102,13 +105,13 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
 
 `apply` handles one checkout at a time on each PC, and different PCs at the same time. Just before each one it reads the
 evidence again and leaves the row alone when the commits, branch, changed files, git configuration or sessions differ from
-the plan. Changed files are compared by name and status. Contents are compared for the ticket snapshot and for untracked
+the plan, or a ticket was claimed there since. Changed files are compared by name and status. Contents are compared for the ticket snapshot and for untracked
 files that the update would replace. Other local edits stay in place.
 
 | Result | Meaning |
 |---|---|
 | `updated` | A fresh fetch shows the checkout at the approved commit or later. If origin has moved on, the reason says so |
-| `skipped` | Left alone: a session works there, something changed since the plan, or the row wasn't selected |
+| `skipped` | Left alone: a session works there, a ticket is claimed there, something changed since the plan, or the row wasn't selected |
 | `failed` | It stopped with an error, or origin's history was rewritten meanwhile. The reason says what moved. Show it with its receipt; don't retry before a new check |
 | `unchecked` | No result came back, or it couldn't be compared again. It may have changed: check again later |
 
