@@ -234,14 +234,17 @@ def transcript(session_id: str, cwd: str, projects: Optional[Path] = None) -> Pa
 
 
 def not_repeatable(argv: Sequence[object]) -> Optional[str]:
-    """An option in the command that started Claude which this script won't type again. Quoted text isn't searched."""
+    """An option in the command that started Claude which this script won't type again."""
     text = " ".join(str(word) for word in argv)
     hit = ONLY_THE_USER.search(text)
     if hit:
         return hit.group(0)
-    start = re.search(r"\bclaude(?:\.exe)?\b([^'\"(;|&]*)", text)
-    options = re.findall(r"(?<!\S)--?[A-Za-z][\w-]*", start.group(1)) if start else []
-    return next((name for name in options if name not in OPTIONS | HARMLESS), None)
+    text = re.sub(r"\([^)]*\)", " ", text)  # a command in brackets, such as (Get-Content -Raw ...), has options of its own
+    words = [word.strip("'\"") for word in re.findall(r"'[^']*'|\"[^\"]*\"|[^\s'\"]+", text)]
+    names = [re.split(r"[/\\]", word)[-1].lower() for word in words]
+    start = next((i for i, name in enumerate(names) if name in ("claude", "claude.exe")), len(words))
+    options = [word.split("=")[0] for word in words[start:] if re.match(r"--?[A-Za-z]", word)]
+    return next((option for option in options if option not in OPTIONS | HARMLESS), None)
 
 
 def shell_stays(process: dict) -> bool:
@@ -334,6 +337,7 @@ def leave(item: dict, started: Optional[object], patterns: Sequence[str]) -> Non
         return not watch.alive(item["pid"], started)
 
     until(lambda: ended() or tasks_in_dialog(screen(terminal)) is not None, 20)
+    limit, cancelled = time.monotonic() + PATIENCE, False
     while not ended() and (tasks := tasks_in_dialog(screen(terminal))) is not None:
         records = watch.herdr("hc", "get", terminal, "--json").get("records") or {}
         if not tasks or not named(tasks, records, patterns):
@@ -341,15 +345,16 @@ def leave(item: dict, started: Optional[object], patterns: Sequence[str]) -> Non
             if until(lambda: input_line(screen(terminal)) is not None, 5) is None:
                 raise Broken("background work runs, and the exit dialog didn't close with Esc")
             raise Left("background work that no --stop-task names: " + "; ".join(tasks or ["(empty list)"]))
-        if enter(terminal, lambda lines: tasks_in_dialog(lines) == tasks, PATIENCE):
-            item["stopped_tasks"] = tasks
+        if enter(terminal, lambda lines: tasks_in_dialog(lines) == tasks, limit - time.monotonic()):
+            item["stopped_tasks"], cancelled = tasks, False
             until(ended, 30)
             break
-        if tasks_in_dialog(screen(terminal)) == tasks:
+        cancelled = True  # by the user, unless the session ends in a moment or the dialog is still there
+        if tasks_in_dialog(screen(terminal)) == tasks or time.monotonic() >= limit:
             raise Broken("its exit dialog is open, and the keyboard was in use: answer it in the tab")
-    if not ended():
-        if input_line(screen(terminal)) not in (None, "/exit"):
-            raise Left("it didn't end, and shows its normal input line: the exit was probably cancelled in the tab")
+    if not until(ended, 30):  # a busy PC can end it late, so only a dialog that was seen and closed is a cancelled exit
+        if cancelled and input_line(screen(terminal)) not in (None, "/exit"):
+            raise Left("its exit dialog was closed in the tab")
         raise Broken("it didn't end after /exit: look at its tab")
 
 
@@ -375,7 +380,7 @@ def reopen(item: dict, back: Callable) -> None:
         raise Broken("its terminal didn't settle at an empty shell prompt, or was in use")
     command = resume_command(screen(terminal), item["session_id"])
     if command is None:
-        raise Broken("Claude printed no resume command for it")
+        raise Broken("Claude printed no resume command for it; it may have moved to the background (claude agents)")
     item["resume"] = command
     if not safe_to_type(command):
         raise Broken("it was started with options that only the user may repeat")
@@ -515,6 +520,9 @@ def run(jobs: Sequence[dict], folder: Optional[Path], record: Path, timeout: flo
                     report(job, f"not finished before the timeout ({state})")
                 return 3
             time.sleep(interval)
+    for job in jobs:
+        if job.get("left") and job.get("touched") and raw(job["session_id"], folder) is None:
+            report(job, f"has ended after all; reopen with: {job['resume']}")
     return 4 if any(job.get("left") for job in jobs) else 0
 
 

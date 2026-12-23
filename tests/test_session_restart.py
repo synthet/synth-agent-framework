@@ -554,13 +554,15 @@ def one_task_ends(fake):
 
 
 @pytest.mark.parametrize("act, code, text", [
-    (user_exits, 0, "closed"), (user_stays, 4, "the exit was probably cancelled in the tab"), (one_task_ends, 0, "closed"),
+    (user_exits, 0, "closed"), (user_stays, 4, "its exit dialog was closed in the tab"), (one_task_ends, 0, "closed"),
 ])
 def test_the_user_answers_the_exit_dialog(fake, monkeypatch, capsys, act, code, text):
     fake.tasks = ["shell · python watch_next.py", "shell · python watch_next.py --again"]
     fake.set_state("shell")
     fake.now += 60
-    since = busy_keyboard(fake, monkeypatch, lambda f: f.dialog, act)
+    looks = iter(range(3))  # the script has seen the dialog before the user answers it
+    since = busy_keyboard(fake, monkeypatch, lambda f: f.dialog and next(looks, None) is None, act)
+    monkeypatch.setattr(watch, "idle_seconds", lambda: 60.0 if since and fake.now > since[0] + 600 else 0.0 if fake.dialog else 60.0)
     monkeypatch.setattr(fake, "press", (lambda original: lambda t, *k: original(t, *k) or restart.time.sleep(0))(fake.press))
     assert go(fake, "--close", "worker", "--stop-task", "worker=watch_next.py") == code
     assert text in capsys.readouterr().out
@@ -569,7 +571,9 @@ def test_the_user_answers_the_exit_dialog(fake, monkeypatch, capsys, act, code, 
 
 @pytest.mark.parametrize("command, option", [
     ("claude --mcp-config x.json", "--mcp-config"), ("claude --add-dir ../lib", "--add-dir"),
-    ("claude --agent my_agent", "--agent my_"), ("claude -n worker --model opus 'read --help'", None),
+    ("claude --agent my_agent", "--agent my_"), ("& 'claude' '--mcp-config' 'x.json'", "--mcp-config"),
+    ("& 'claude' --add-dir=../lib", "--add-dir"), ("claude -n w 'do it' --mcp-config x.json", "--mcp-config"),
+    ("claude -n w (Get-Content -Raw x.md) --add-dir ../lib", "--add-dir"), ("C:\\bin\\claude.exe --ide", "--ide"), ("claude -n worker --model opus 'read --help'", None),
     ("claude -n worker (Get-Content -Raw -LiteralPath 'C:/x.md')", None), ("& 'claude'", None),
 ])
 def test_start_options_that_cannot_be_repeated(command, option):
@@ -602,3 +606,48 @@ def test_waiting_for_a_pause_ends_when_the_session_is_back(fake, monkeypatch):
     with pytest.raises(restart.Broken, match="reopened in the tab"):
         restart.reopen({"terminal": "t1", "session_id": ID, "name": "worker"}, lambda: fake.now > start + 60)
     assert fake.now - start < 70 and fake.keys == []
+
+
+@pytest.mark.parametrize("delay, code", [(25, 0), (45, 0), (70, 1)])
+def test_a_slow_exit_is_never_called_left_open(fake, monkeypatch, capsys, delay, code):
+    ends, original = [], fake.end
+    monkeypatch.setattr(fake, "end", lambda: ends.append(fake.now + delay))
+
+    def sleep(seconds):
+        fake.now += seconds
+        if ends and fake.now >= ends[0]:
+            ends.clear()
+            original()
+            fake.write()
+    monkeypatch.setattr(restart.time, "sleep", sleep)
+    assert go(fake) == code
+    captured = capsys.readouterr()
+    assert "left open" not in captured.out
+    assert ("restarted" in captured.out) if code == 0 else ("still runs: look at its tab" in captured.err)
+
+
+def test_a_session_that_ends_after_it_was_left_open_is_reported(fake, capsys):
+    other = second(fake, draft="mine")
+
+    def on_key(_key):
+        if fake.running and other.running:
+            other.end()
+            other.write()
+    fake.on_key = on_key
+    assert go(fake, "--restart", "helper", "--restart", "worker") == 4
+    assert f"helper | has ended after all; reopen with: claude --resume {OTHER}" in capsys.readouterr().out
+
+
+def test_a_dialog_that_keeps_changing_does_not_hold_the_run(fake, monkeypatch):
+    fake.tasks = ["shell · watch_next.py 0"]
+    fake.set_state("shell")
+    fake.now += 60
+    start = fake.now
+    monkeypatch.setattr(watch, "idle_seconds", lambda: 0.0 if fake.dialog else 60.0)
+
+    def sleep(seconds):
+        fake.now += seconds
+        fake.tasks = [f"shell · watch_next.py {int(fake.now)}"]
+    monkeypatch.setattr(restart.time, "sleep", sleep)
+    assert go(fake, "--close", "worker", "--stop-task", "worker=watch_next.py") == 1
+    assert fake.now - start < restart.PATIENCE + 120
