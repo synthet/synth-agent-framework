@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-store` keeps exported chats, `session-wrapup` folders and session ids of every PC in the private `session-logs` folder of
+  the synced share, and finds them there: `store.py exports`, `wrapup`, `ids` and `find`. Dry run by default; originals stay.
+  `session-wrapup`, `session-fanout` and `export-chat` point to it (scf-i3l3r). agent-ops 0.8.20.
 - `session-wrapup` is the counterpart of `session-fanout`: it asks each running Claude Code session on this PC to pause and write a
   work log, closes the finished ones through `session-restart`, closes the Herdr spaces that then hold only idle shells
   (`spaces.py`), and writes one private summary with open work, questions,
@@ -71,7 +74,7 @@ All notable changes to this framework are documented here. The format follows
 
 - `session-names` leaves the name of a space that holds several repositories, because any one name would be wrong for the
   other tabs. It names the repositories and offers to move tabs out. It also leaves a tab or space without a repository,
-  such as a shell in the home folder (scf-lqsln). agent-ops 0.8.20.
+  such as a shell in the home folder (scf-lqsln). agent-ops 0.8.22.
 - `fast-forward --gh` counts a branch as merged only when its pull request was merged into the default branch. Before, a pull
   request into another feature branch was enough for a `switch` row. `apply` now reads the evidence with the plan's
   `--timeout`, so a slow ticket rehearsal isn't refused as changed. `cross-pc-update-checkouts` passes that limit on and
