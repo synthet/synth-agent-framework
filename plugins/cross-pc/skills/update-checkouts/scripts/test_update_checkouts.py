@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -343,6 +344,75 @@ class Sessions(Base):  # AC-8
 
     def test_the_real_process_list_has_this_process(self):
         self.assertIn(os.getpid(), uc.processes())
+
+
+def claim(work: Path, ticket: str = "t-9", minutes: float | None = 30, where: str = "db", owner: str = "agent:x") -> None:
+    """Write a claim that runs out in that many minutes, as agent-flow does. None: a ticket without a claim."""
+    folder, end = work / ".agent-flow", None if minutes is None else time.time() + minutes * 60
+    folder.mkdir(exist_ok=True)
+    if where == "db":
+        with contextlib.closing(sqlite3.connect(folder / "flow.db")) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, owner TEXT, lease_until INTEGER)")
+            db.execute("INSERT OR REPLACE INTO tickets VALUES (?, ?, ?)", (ticket, owner, end and int(end * 1000)))
+    else:
+        text = end and time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(end))
+        with open(folder / "tickets.jsonl", "a", encoding="utf-8") as out:
+            out.write(json.dumps({"id": ticket, "version": 1, "owner": owner, "lease_until": text}) + "\n")
+
+
+class Claims(Base):
+    """A session can hold a ticket of one checkout while it runs in another folder."""
+
+    def test_a_live_claim_is_skipped_and_not_fetched(self):
+        for where in ("db", "snapshot"):
+            with self.subTest(where):
+                work = self.repo(where, behind=1)
+                before = g(work, "rev-parse", "origin/main")
+                claim(work, where=where)
+                r = self.one(where)
+                self.assertEqual(r["state"], uc.SKIPPED)
+                self.assertIn("t-9 by agent:x", r["reason"])
+                self.assertEqual(g(work, "rev-parse", "origin/main"), before)
+
+    def test_an_expired_claim_and_a_free_ticket_do_not_count(self):
+        for name, minutes in (("expired", -1), ("free", None)):
+            for where in ("db", "snapshot"):
+                with self.subTest((name, where)):
+                    work = self.repo(f"{name}-{where}", behind=1)
+                    claim(work, minutes=minutes, where=where)
+                    self.assertEqual(self.one(work.name)["state"], uc.SAFE)
+
+    def test_the_database_is_newer_than_the_snapshot(self):
+        released, taken = self.repo("released", behind=1), self.repo("taken", behind=1)
+        claim(released, where="snapshot")
+        claim(released, minutes=None)
+        claim(taken, minutes=None, where="snapshot")
+        claim(taken)
+        self.assertEqual(self.one("released")["state"], uc.SAFE)
+        self.assertEqual(self.one("taken")["state"], uc.SKIPPED)
+
+    def test_a_claim_that_starts_during_the_check(self):
+        work, real = self.repo("late", behind=1), ff.fetch_all
+
+        def fetch_all(*args):
+            claim(work)
+            return real(*args)
+        with mock.patch.object(ff, "fetch_all", fetch_all):
+            self.assertEqual(self.one("late")["state"], uc.SKIPPED)
+
+    def test_a_claim_that_runs_out_during_the_check_still_has_a_row(self):
+        self.repo("late", behind=1)
+        with mock.patch.object(uc, "claimed", side_effect=["a ticket is claimed here: t-9 by agent:x", None]):
+            self.assertEqual(self.one("late")["state"], uc.SKIPPED)
+
+    def test_an_unreadable_tracker_is_never_safe(self):
+        for name, behind, state in (("late", 1, uc.PERSON), ("level", 0, uc.CURRENT)):
+            folder = self.repo(name, behind) / ".agent-flow"
+            folder.mkdir()
+            (folder / "flow.db").write_text("not a database, but long enough to be read as one", encoding="utf-8")
+            r = self.one(name)
+            self.assertEqual(r["state"], state, r)
+            self.assertEqual("tracker can't be read" in r["reason"], state == uc.PERSON)
 
 
 def local_python(shell=None):
@@ -693,6 +763,39 @@ class ApplySessions(Applying):  # AC-8
         tickets = [json.loads(x) for x in (work / ".agent-flow/tickets.jsonl").read_text().splitlines()]
         self.assertIn(("t-a", 2), {(x["id"], x["version"]) for x in tickets})
 
+    def test_a_ticket_that_was_claimed_after_the_plan(self):
+        work = self.repo("late", behind=1)
+        (work / ".git/info/exclude").write_text(".agent-flow/\n", encoding="utf-8")
+        code = self.check()
+        claim(work)
+        with mock.patch.object(ff, "fetch_all", side_effect=AssertionError("fetched")):
+            self.assert_left(code, work, "t-9 by agent:x")
+
+    def test_a_ticket_that_is_claimed_during_the_last_evidence_read(self):
+        work = self.repo("late", behind=1)
+        (work / ".git/info/exclude").write_text(".agent-flow/\n", encoding="utf-8")
+        code, real, reads = self.check(), ff.inventory_repo, []
+
+        def inventory(*args):
+            reads.append(1)
+            if len(reads) == 2:
+                claim(work)
+            return real(*args)
+        with mock.patch.object(ff, "inventory_repo", inventory):
+            result, reason = self.apply(code)[1]["me:late"]
+        self.assertEqual(result, uc.LEFT, reason)
+        self.assertIn("t-9 by agent:x", reason)
+        self.assertFalse(self.level(work))
+
+    def test_a_claim_from_another_pc_does_not_stop_a_ticket_import(self):
+        self.tracked()
+        seed, self.where.name = self.tmp / "seeds" / "tracked", "me"
+        claim(seed, "t-far", where="snapshot")
+        g(seed, "commit", "-qam", "claim on another PC")
+        g(seed, "push", "-q", "origin", "main")
+        self.assertEqual(self.apply(self.check())[1]["me:tracked"][0], uc.UPDATED)
+        self.assertEqual(self.one("tracked")["state"], uc.SKIPPED)  # from now on it counts here too
+
     def test_a_second_session_in_the_same_parent_folder(self):
         work = self.repo("late", behind=1)
         self.session(self.root)
@@ -930,8 +1033,8 @@ class Helper(unittest.TestCase):
         (folder / "scripts" / name).write_text(text, encoding="utf-8")
         return folder / "scripts" / name
 
-    def run_installed(self, *args):
-        """Run a copy of this skill that is installed as a plugin, with a home folder of its own."""
+    def run_installed(self, *args, pcs=({"pc": "peer", "ssh": "peer", "roots": ["src"], "python": None},)):
+        """Run a copy of this skill that is installed as a plugin, with a home folder of its own. Contacting a PC fails."""
         script = self.market / "cross-pc/0.9.4/skills/update-checkouts/scripts/update_checkouts.py"
         spec = importlib.util.spec_from_file_location("installed", script)
         assert spec is not None and spec.loader is not None
@@ -939,8 +1042,9 @@ class Helper(unittest.TestCase):
         spec.loader.exec_module(module)
         err, launched = io.StringIO(), mock.Mock(side_effect=AssertionError("a PC was contacted"))
         with mock.patch.object(Path, "home", lambda: self.tmp / "home"), \
-                mock.patch.object(module, "launch", launched), mock.patch.object(module, "targets", return_value=[]), contextlib.redirect_stderr(err), \
-                contextlib.redirect_stdout(io.StringIO()):
+                mock.patch.object(module, "launch", launched), \
+                mock.patch.object(module, "targets", return_value=list(pcs)), \
+                contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
             status = module.main(list(args))
         launched.assert_not_called()
         return status, err.getvalue()
@@ -974,7 +1078,7 @@ class Helper(unittest.TestCase):
         self.install()
         self.put(self.market / "git/0.5.9/skills/fast-forward", "fast_forward.py", self.old)
         self.put(self.market / "git/0.5.11/skills/fast-forward", "fast_forward.py", CODE["fast_forward"])
-        self.assertEqual(self.run_installed("check"), (0, ""))
+        self.assertEqual(self.run_installed("check", pcs=()), (0, ""))
 
     def test_the_list_of_needs_is_complete(self):
         used = set(re.findall(r"\bff\.([A-Za-z_]\w*)", CODE["update_checkouts"]))

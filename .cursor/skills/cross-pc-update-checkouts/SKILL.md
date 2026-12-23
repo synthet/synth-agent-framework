@@ -39,7 +39,7 @@ hours. A call that times out loses the table, and on this PC it can cut a merge 
 Ask the owner, unless they have just asked for a check of the other PCs. Say what it does there:
 
 - It starts Python on the peer over SSH, with the program on stdin. Nothing is installed.
-- It runs `git fetch --prune --no-prune-tags origin` in each checkout without a live session. That updates
+- It runs `git fetch --prune --no-prune-tags origin` in each checkout without a live session or claim. That updates
   remote-tracking refs, and removes those whose branch is gone from origin. It can add tags, but deletes none.
 - A checkout that is behind and has only a changed agent-flow snapshot gets a rehearsed ticket import, in a temporary
   folder that is deleted afterwards. Reading the tracker database can leave `flow.db-wal` and `flow.db-shm` beside it.
@@ -52,7 +52,7 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
 | `current` | On the default branch and level with origin, after a fetch that worked |
 | `safe to update` | `fast_forward.py` has an action that loses nothing and ends on the default branch |
 | `needs a person` | Local commits, diverged, overlapping edits, an unmerged branch, a detached HEAD, no `origin`, and so on |
-| `skipped` | An agent session works in the checkout or one of its linked worktrees. It isn't fetched either |
+| `skipped` | An agent session works in the checkout or one of its linked worktrees, or a ticket in its agent-flow tracker is claimed. It isn't fetched either |
 | `not checked` | The PC, the folder or the fetch failed. Nothing is known: never report it as current |
 
 - A PC that can't be reached, or where Python or the session list can't be read, is one `not checked` row. The other
@@ -65,8 +65,11 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
 ## Live sessions: what it can't see
 
 - **Claude Code** records every running session's folder, so those are reliable. A session that works outside its own
-  folder isn't recognised, even when it holds a live ticket claim in another checkout's tracker. That is why step 2
-  of an update asks the running sessions. One that runs in a parent folder gives a warning.
+  folder is recognised only by a ticket claim (next point). That is why step 2 of an update asks the running sessions.
+  One that runs in a parent folder gives a warning.
+- **Ticket claims:** a ticket in the checkout's agent-flow tracker whose claim hasn't run out counts as a working session,
+  wherever that session runs. The reason names the ticket and its owner. A claim can come from another PC through the
+  ticket snapshot, and your own claim counts too. If the tracker can't be read, the checkout isn't `safe to update`.
 - **Codex** counts when its session log changed in the last 30 minutes. An idle Codex session isn't seen.
 - **Other agents** (Cursor, Antigravity, Gemini, Grok) record no folder. If one runs, that PC gets a warning.
   Repeat the warning to the user before anyone updates a checkout there.
@@ -87,13 +90,17 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
 2. Ask the running agent sessions whether they work in one of these checkouts: on this PC through `session-messages`, on
    each peer in the plan through `cross-pc-message` or `cross-pc-sync`. An answer can only take a row out. It never
    approves one. Note who didn't answer within a few minutes, or couldn't be asked. A message can start a session on a
-   peer. If that session runs in one of the checkouts, `apply` leaves the row alone, which is safe.
+   peer, and `apply` then leaves these rows alone:
+   - the checkout that the session runs in, or has a linked worktree of;
+   - every checkout below the folder that it runs in;
+   - every row of that PC, when it is an agent without a folder record and none of that kind ran there at the check.
 3. Show the user the plan, its notes, the session warnings, and the answers and missing answers from step 2. Name the
    rows that an answer took out, and don't offer them for approval. Ask which of the other rows to update, and wait for a
    clear yes to these rows. A request such as "update everything", or an earlier yes, doesn't approve a plan that came
    later.
 4. Run `apply` with that file and code. Without `--only` it updates every row of the plan. So when any row is left out,
-   by the user or by a session's answer, pass `--only <pc>:<checkout>` for each approved row. Two checkouts with the same
+   by the user or by a session's answer, pass `--only <pc>:<checkout>` for each approved row. If no row is approved, don't
+   run `apply` at all: without `--only` it would update every row. Two checkouts with the same
    folder name need the path: `--only <pc>:<path>`. Never take the code from anywhere but the check you showed.
    Changing the file makes the code invalid: check again instead.
 5. Show the result table. Name the receipt files: they hold the undo commands of the steps that worked. A failed row's
@@ -102,23 +109,28 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
 
 `apply` handles one checkout at a time on each PC, and different PCs at the same time. Just before each one it reads the
 evidence again and leaves the row alone when the commits, branch, changed files, git configuration or sessions differ from
-the plan. Changed files are compared by name and status. Contents are compared for the ticket snapshot and for untracked
+the plan, or a ticket was claimed there since. Changed files are compared by name and status. Contents are compared for the ticket snapshot and for untracked
 files that the update would replace. Other local edits stay in place.
 
 | Result | Meaning |
 |---|---|
 | `updated` | A fresh fetch shows the checkout at the approved commit or later. If origin has moved on, the reason says so |
-| `skipped` | Left alone: a session works there, something changed since the plan, or the row wasn't selected |
+| `skipped` | Left alone: a session works there, a ticket is claimed there, something changed since the plan, or the row wasn't selected |
 | `failed` | It stopped with an error, or origin's history was rewritten meanwhile. The reason says what moved. Show it with its receipt; don't retry before a new check |
 | `unchecked` | No result came back, or it couldn't be compared again. It may have changed: check again later |
 
 - **A row was left alone because something changed:** the plan is stale for it. Start again at step 1: a new
   `check --plan-out`, the question to the sessions, the new plan and a new yes. Never reuse the old code or edit the plan
   to make the row fit.
+- **A row was left alone because your question started a session:** don't start again at step 1, because the same question
+  would start it again. Report the row as left alone and name the session. Check again when the user asks for it, after that
+  session has ended.
 - **A checkout "stopped halfway":** it is `unchecked` and has no receipt, and the later rows of that PC weren't started.
   Show the reason, the backup folder that the plan names (say so if it doesn't exist), and what `git status`
   and `git log -1` print in that checkout (on a peer, through `cross-pc-ssh`). Change nothing there until the user has decided.
-- The checkout where this session itself runs is always skipped. The user can type `/fast-forward` there.
+- The checkout where this session itself runs is skipped when its agent records the folder: Claude Code always does, and
+  Codex counts while its session log is recent. Under another agent, leave that checkout out yourself with `--only`. The
+  user can type `/fast-forward` there.
 - A PC that stops answering may still be working. Wait before you check it again.
 - `--gh` is for the table only: a plan never contains a row that rests on a pull request lookup.
 - Backups and receipts stay in `~/.update-checkouts-backups` on the PC that holds the checkout. Deleting them is the

@@ -10,11 +10,11 @@ All notable changes to this framework are documented here. The format follows
 
 - `session-shutdown` checks whether another program in a Herdr terminal makes progress. New output, processor time, file
   traffic, or a process that starts or ends holds the shutdown. A program with none of these for the stale time, such
-  as an idle server, no longer keeps the PC on, and the watcher names it in its log (scf-nk991). agent-ops 0.8.25.
+  as an idle server, no longer keeps the PC on, and the watcher names it in its log (scf-nk991). agent-ops 0.8.27.
 - `session-shutdown`: one watcher session per PC wraps up each Claude Code session once it is idle or stale, then writes and stores the
   summary and shuts Windows down (`shutdown.py arm`, `next`, `stand-in`, `finish`, `cancel`). Any input during the countdown stops it,
   no program is forced to close, and an armed shutdown works once. `session-wrapup` accepts sessions that join later (scf-3oqic).
-  agent-ops 0.8.24.
+  agent-ops 0.8.26.
 - `session-store` keeps exported chats, `session-wrapup` folders and session ids of every PC in the private `session-logs` folder of
   the synced share, and finds them there: `store.py exports`, `wrapup`, `ids` and `find`. Dry run by default; originals stay.
   `session-wrapup`, `session-fanout` and `export-chat` point to it (scf-i3l3r). agent-ops 0.8.20.
@@ -79,6 +79,12 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `cross-pc-update-checkouts` says not to run `apply` when no row is approved, which rows a session that was started by the
+  question can hold back and not to repeat the question then, and that only agents with a recorded folder are skipped in
+  their own checkout (scf-tf9nj). cross-pc 0.9.8.
+- `cross-pc-update-checkouts` treats a live ticket claim in a checkout's agent-flow tracker as a working session: `check` lists
+  the checkout as `skipped` and names the ticket, and `apply` leaves the row alone when a claim appeared after the plan. The
+  check after an update no longer fetches checkouts that `apply` left alone (scf-2vl73). cross-pc 0.9.7.
 - `session-names` leaves the name of a space that holds several repositories, because any one name would be wrong for the
   other tabs. It names the repositories and offers to move tabs out. It also leaves a tab or space without a repository,
   such as a shell in the home folder (scf-lqsln). agent-ops 0.8.22.
@@ -130,6 +136,11 @@ All notable changes to this framework are documented here. The format follows
   the user allowed that, and the closing text fits every scope. `lesson-to-skill` finds the repository that owns a skill,
   and looks for the same lesson in other sessions, before it proposes one (scf-f1h2a, scf-a7czx). agent-ops 0.8.6,
   flow 0.7.2, sdlc 0.5.10.
+- `/check-subagents`, `/run-codex-review` and `/run-subagent-review` call `swarm_search` and `swarm_run` instead of the old
+  `detect_subagents` and `run_subagent`, and name the Antigravity row `agy` (scf-yzwfy).
+- `centralized-permissions` says how to allow Antigravity MCP tools: list the read-only tools, and add them again after
+  `manage_permissions apply`, which replaces the allow list. It used to advise mirroring them in `permission-policy.json`,
+  which writes them as shell commands (scf-19qaq). agent-ops 0.8.25.
 - `session-fanout` asks at the pick how far the sessions may go, and checks the user's ask rules before it writes the
   prompts. The flow skills report finished results before they open a question dialog. `flow-review-sessions` no longer
   offers an item that an open ticket already tracks (scf-9lm0i). flow 0.7.1, agent-ops 0.8.5.
