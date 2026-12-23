@@ -434,6 +434,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `session-recommend` can journal a question that the user must answer. `journal --prompt` takes the reason from the classify
+  verdict and writes digests with no eligible options; before, `journal` needed a packet, which such a question never gets
+  (scf-fu1s1). agent-ops 0.8.19.
+- `session-recommend` never treats a question as the same one when its status timestamp is missing. Two missing timestamps used
+  to match, so an old recommendation could pass as fresh (scf-8lhf2). agent-ops 0.8.18.
 - The Gemini review commands and agents pass `antigravity` to `run_subagent`, which rejects `gemini`. `cross-pc-sync`,
   `subagent-review` and `managing-python-dependencies` no longer carry stale notes.
 - `flow-resume` reads Claude Code `/export` text files again. Current exports mark assistant turns with `●`, not `⏺`,
@@ -474,6 +479,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Removed
 
+- The framework no longer carries copies of the agent-flow skills (agent-flow, task-complete, task-land, task-loop,
+  task-next, task-plan, task-request-review, task-review, task-status, task-triage, task-work) or their `.agents` and
+  `.cursor` mirrors. synthet-agent-flow is their only source: the library already points at its `plugin/skills/`, so
+  the installer builds flat copies from that checkout, and without it keeps installed copies as they are. The eval
+  fixture that read the framework copies goes too; the plugin text still meets it (scf-kkxwt).
 - The aggregate `agent-workflow` Claude plugin: the marketplace lists the family plugins instead, and `.claude/.claude-plugin/plugin.json` is gone. Cursor still installs `.cursor` as one plugin. `flow` 0.5.3 picks up the rewritten cross-family references.
 
 ## [0.5.0] — 2026-11-04
