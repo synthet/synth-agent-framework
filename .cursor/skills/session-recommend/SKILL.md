@@ -55,9 +55,10 @@ python <skill-dir>/scripts/recommend.py packet --prompt <prompt.json> > <packet.
 ```
 
 `classify` exits 1 with a reason when the user must answer: `permission`, `hard_risk:<class>` (secrets, permission
-policy, protected git operations, deletes, releases and merges, uploads, opaque commands), `free_form`,
-`single_option`, `no_eligible_option` or `too_many_options`. "Don't ask again" and "always allow" options are never
-eligible, nor are free-text entries. Report an escalation as "needs you: <reason>" and journal it. Don't argue with
+policy, protected git operations, deletes, releases and merges, uploads, opaque commands), `unsupported_wait` (an
+empty or unknown wait kind), `free_form`, `single_option`, `no_eligible_option` or `too_many_options`. "Don't ask
+again" and "always allow" options are never eligible, nor are free-text entries.
+Report an escalation as "needs you: <reason>" and journal it. Don't argue with
 the gate or reword the question to get past it.
 
 An escalated question has no packet, so journal it from the prompt file, whether `classify` or `packet` refused it:
@@ -67,11 +68,16 @@ python <skill-dir>/scripts/recommend.py journal --prompt <prompt.json>
 ```
 
 The script takes `escalated:<reason>` from its own verdict, so don't pass an outcome. It writes digests only, with no
-eligible options, and exits 1 without a row when the question doesn't escalate.
+eligible options. If the prompt file passes `classify`, only the live session can show the escalation. The command then
+exits 1 without a row, and says why, when the question is stale, when it can't be confirmed (a status timestamp or
+session-watch is missing), or when it doesn't escalate. Report the first two as the script words them.
 
-`packet` exits 4 when the session no longer waits on this question (stale: say so and move on). It classifies again
-with what the session's own state file says it waits for, so a permission prompt can't pass as a question even if the
-prompt file says otherwise. Otherwise it prints
+`packet` exits 4 with a reason. `stale`: the session no longer waits on this question, so say so and move on.
+`unconfirmed`: it still waits, but a status timestamp is missing, so the script can't tell which question is open.
+Report that as "needs you: can't confirm the question", never as gone. There is no packet yet, so don't journal it.
+
+For a confirmed question, `packet` classifies again with what the session's own state file says it waits for, so a
+permission prompt can't pass as a question even if the prompt file says otherwise. If nothing escalates, it prints
 a bounded packet: the session's goal (name and first request), the question, the eligible options as `o1`, `o2`, ...,
 the screen excerpt and `git status`, with secret-shaped text redacted. Nothing from another session goes in.
 
@@ -104,11 +110,12 @@ final pick was made. Jev is a paid external service: send only the packet, which
 ## 6. Check it is still the same question, then report
 
 ```bash
-python <skill-dir>/scripts/recommend.py fresh --packet <packet.json>   # exit 4: stale
+python <skill-dir>/scripts/recommend.py fresh --packet <packet.json>   # exit 4: stale or unconfirmed
 python <skill-dir>/scripts/recommend.py journal --packet <packet.json> --outcome recommended --choice o2 --provider jev --confidence 0.8
 ```
 
-A stale result is discarded and journaled as `stale`, never reported as advice. Outcomes are `recommended`,
+A stale result is discarded and journaled as `stale`, never reported as advice. An unconfirmed one is discarded too:
+report "needs you: can't confirm the question" and journal it as `ask_user:unconfirmed`. Outcomes are `recommended`,
 `ask_user:<reason>`, `escalated:<reason>` and `stale`. The journal holds digests and ids, no question or screen
 text, under `~/.claude/session-orchestrator/`. `recommend.py report --days 7` counts outcomes.
 

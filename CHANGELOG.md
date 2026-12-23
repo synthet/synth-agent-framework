@@ -129,6 +129,11 @@ All notable changes to this framework are documented here. The format follows
   the user allowed that, and the closing text fits every scope. `lesson-to-skill` finds the repository that owns a skill,
   and looks for the same lesson in other sessions, before it proposes one (scf-f1h2a, scf-a7czx). agent-ops 0.8.6,
   flow 0.7.2, sdlc 0.5.10.
+- `/check-subagents`, `/run-codex-review` and `/run-subagent-review` call `swarm_search` and `swarm_run` instead of the old
+  `detect_subagents` and `run_subagent`, and name the Antigravity row `agy` (scf-yzwfy).
+- `centralized-permissions` says how to allow Antigravity MCP tools: list the read-only tools, and add them again after
+  `manage_permissions apply`, which replaces the allow list. It used to advise mirroring them in `permission-policy.json`,
+  which writes them as shell commands (scf-19qaq). agent-ops 0.8.25.
 - `session-fanout` asks at the pick how far the sessions may go, and checks the user's ask rules before it writes the
   prompts. The flow skills report finished results before they open a question dialog. `flow-review-sessions` no longer
   offers an item that an open ticket already tracks (scf-9lm0i). flow 0.7.1, agent-ops 0.8.5.
@@ -450,6 +455,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `session-recommend` says that it can't confirm a question when a status timestamp or session-watch is missing, and leaves
+  it to the user, instead of saying that the session moved on or that the question doesn't escalate (scf-9pf3o).
+  agent-ops 0.8.23.
 - `session-recommend` can journal a question that the user must answer. `journal --prompt` takes the reason from the classify
   verdict and writes digests with no eligible options; before, `journal` needed a packet, which such a question never gets
   (scf-fu1s1). agent-ops 0.8.19.
