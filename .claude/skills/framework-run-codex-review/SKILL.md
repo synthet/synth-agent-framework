@@ -20,31 +20,30 @@ Examples:
 ## Steps
 
 1. Apply skill **`subagent-review`**.
-2. Optionally call **`detect_subagents`** if not done recently; confirm codex `mode: exec`.
+2. Optionally call **`swarm_search`**; confirm the `codex` row has `available: true`.
 3. Collect workspace-relative **files** from `@` paths.
-4. Call **`run_subagent`**:
+4. Call **`swarm_run`**:
 
 ```json
 {
-  "agent": "codex",
+  "harnesses": ["codex"],
   "task": "<user task>",
   "files": ["..."],
   "mode": "review",
-  "allowWrites": false,
   "dryRun": false
 }
 ```
 
 Set `"dryRun": true` when the user said "dry run".
 
-5. Read **`outputFile`** under `.agent-runs/`; summarize findings with severity labels.
+5. Read the output in **`outputDir`**; summarize findings with severity labels.
 6. Do **not** apply file changes automatically.
 
 ## Guardrails
 
 - Never `allowWrites: true` (v0.1).
 - No secrets in `task` or `extraContext`.
-- If codex unavailable, report detection notes and stop.
+- If `codex` is unavailable, report its `notes` and stop.
 
 ## Related
 
