@@ -6,6 +6,7 @@ join two tracks: one session often works on several. Whatever fits nowhere is li
 """
 from __future__ import annotations
 
+import itertools
 import re
 from datetime import datetime
 
@@ -22,8 +23,12 @@ KINDS = ("tickets", "pull requests", "branches", "sessions")
 # What a ticket id looks like: a prefix and five characters, with a digit where only the text could tell.
 BRANCH_ID = re.compile(r"^af/([a-z][a-z0-9]*-[a-z0-9]{5})(?![a-z0-9])", re.I)
 TEXT_ID = re.compile(r"(?<![\w/-])([a-z][a-z0-9]*-(?=[a-z]*[0-9])[a-z0-9]{5})(?![\w-])", re.I)
-BETWEEN = re.compile(r"[\s,;&+`*#()\[\]]*(?:and\b)?[\s,;&+`*#()\[\]]*")  # what separates the ids of one list
-REFS = re.compile(r"\b(?:refs?|closes?|fix(?:es)?|resolves?)\b[:\s]+(.{0,200})", re.I)
+REFS = re.compile(r"\b(?:refs?|closes?|fix(?:es)?|resolves?)\b[:\s]+(?=(.{0,400}))", re.I | re.S)
+# What can stand between a "Refs" and its ids, one piece at a time. Anything else ends the list, so prose names no ticket.
+FILLER = re.compile(r"[,;]\s*|[ \t&+`*#\[\]/]+|(?:and|the|agent-flow|tickets?|epics?|issues?|tasks?)\b|\d+\b|"
+                    r"[a-z][a-z0-9]*-[a-z0-9]{5}(?![\w-])", re.I)
+NOTE = re.compile(r"\]?\([^()\n]*\)")  # "(a note)" or the address of a link
+BULLET = re.compile(r"[-*\u2022][ \t]+")
 
 
 def clip(value: object, limit: int | None) -> str:
@@ -46,15 +51,22 @@ class Ids:
         return list(dict.fromkeys(i for m in self.pattern.finditer(value) if (i := m[1].lower()) in self.known))
 
     def listed(self, text: str) -> list[str]:
-        """The ids of the list a text starts with: "a, b and c. Follow-up: d" names three."""
-        found, end = [], None
-        for m in self.pattern.finditer(text) if self.pattern else ():
-            if m[1].lower() not in self.known:
-                continue
-            if end is not None and not BETWEEN.fullmatch(text[end:m.start(1)]):
+        """The ids of the list a text starts with: "a (note), b and c. Follow-up: d" names three."""
+        if not self.pattern:
+            return []
+        if BULLET.match(text):
+            lines = itertools.takewhile(BULLET.match, text.splitlines())
+            return [i for line in lines for i in self.listed(line[2:].lstrip())[:1]]
+        found, at = [], 0
+        while at < len(text):
+            id_ = self.pattern.match(text, at)
+            if id_ and id_[1].lower() in self.known:
+                found.append(id_[1].lower())
+                at = id_.end(1)
+            elif part := (found and NOTE.match(text, at)) or FILLER.match(text, at) or (not found and re.compile(r"\(").match(text, at)):
+                at = part.end()
+            else:
                 break
-            found.append(m[1].lower())
-            end = m.end(1)
         return found
 
     def all_of(self, pr: dict) -> list[str]:
@@ -79,11 +91,12 @@ class Ids:
     def unknown(self, pr: dict) -> str | None:
         """The ticket a pull request names when no tracker here holds it: nobody here can tell whether it was reviewed."""
         if named := BRANCH_ID.match(pr.get("headRefName") or ""):
-            return None if named[1].lower() in self.known else named[1].lower()
+            known = named[1].lower() in self.known or named[1].partition("-")[0].lower() in TYPES  # af/fix-login-page
+            return None if known else named[1].lower()
         if self.of_pr(pr):
             return None
-        text = " ".join(m[1] for m in REFS.finditer(pr.get("body") or ""))
-        return next((m[1].lower() for m in TEXT_ID.finditer(text)), None)
+        text = " ".join(m[1].partition("\n")[0] for m in REFS.finditer(pr.get("body") or ""))
+        return next((i for m in TEXT_ID.finditer(text) if (i := m[1].lower()) not in self.known), None)
 
 
 def area(title: str) -> str:
@@ -217,8 +230,9 @@ class Builder:
                     branch["ticket"] = (t.get("id") or "").lower()
                     if t.get("status") in ("done", "cancelled"):
                         closed = (t.get("closed_at") or t.get("updated_at") or "")[:19]
-                        branch["note"] = ("leftover, its ticket is " + t["status"] if branch["last"][:19] <= closed
-                                          else "leftover, but changed after its ticket was closed")
+                        why = ("leftover, its ticket is " + t["status"] if branch["last"][:19] <= closed
+                               else "leftover, but changed after its ticket was closed")
+                        branch["note"] = "; ".join(filter(None, (why, branch.get("note"))))
                     home["branches"].append(branch)
                 else:
                     self.unplaced["branches"].append(branch)
@@ -339,16 +353,20 @@ class Builder:
     def merged(self, ticket: dict) -> str:
         return self.merged_pr.get(ticket["id"].lower()) or (f"#{ticket['merged_pr']}" if ticket.get("merged_pr") else "")
 
-    def below(self, epic: dict) -> tuple[list[dict], list[dict]]:
-        """An epic's tickets at any depth, and the open epics in it. The tickets of those are tracks of their own."""
-        kids, open_epics, seen, todo = [], [], {epic["id"].lower()}, [epic["id"].lower()]
+    def below(self, epic: dict, seen: set[str] | None = None) -> tuple[list[dict], list[dict]]:
+        """An epic's tickets at any depth, and the epics in it with open work. The tickets of those are tracks of their own."""
+        seen = set() if seen is None else seen
+        kids, open_epics, todo = [], [], [epic["id"].lower()]
+        seen.add(todo[0])
         while todo:
             for k in self.children.get(todo.pop(), []):
                 if k["id"].lower() in seen:
                     continue
                 seen.add(k["id"].lower())
                 if k.get("type") == "epic":
-                    open_epics += [k] * (k["status"] not in ("done", "cancelled"))
+                    inner, deeper = self.below(k, seen)
+                    if k["status"] not in ("done", "cancelled") or deeper or any(t["status"] != "done" for t in inner):
+                        open_epics.append(k)
                     continue
                 kids += [k] * (k["status"] != "cancelled")
                 todo.append(k["id"].lower())
@@ -472,7 +490,7 @@ class Builder:
         elif waiting:
             steps.append(f"{len(waiting)} planned, none ready to start: {waiting[0]['id']} {clip(waiting[0]['title'], 80)}"
                          + (f"; +{len(waiting) - 1} more" if len(waiting) > 1 else ""))
-        steps += [f"epic {e['id']} in it is still open: {clip(e['title'], 80)}" for e in open_epics]
+        steps += [f"epic {e['id']} in it still has open work: {clip(e['title'], 80)}" for e in open_epics]
         if complete and complete["status"] != "done":
             steps.append(f"close the epic {complete['id']}: every ticket is done")
         return steps

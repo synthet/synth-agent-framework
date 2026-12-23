@@ -632,7 +632,7 @@ def unfinished(clone: Path, base: str, since: datetime, authors: list[str], merg
                missed: Callable[[str, str, Path], None]) -> list[dict]:
     """Branches with commits that aren't on the default branch, and working trees with uncommitted changes. A branch
     whose pull request was merged is finished, also after a squash, unless it got commits later."""
-    merged_at = {pr["headRefName"]: (pr["number"], when(pr.get("mergedAt"))) for pr in reversed(merged)}
+    merged_at = {pr["headRefName"]: (pr["number"], when(pr.get("mergedAt")), pr.get("headRefOid")) for pr in reversed(merged)}
     rows: dict[str, dict] = {}
     refs, _ = run(["git", "for-each-ref", f"--no-merged={base}", "--sort=-committerdate",
                    "--format=%(refname)%09%(committerdate:iso-strict)%09%(authoremail)%09%(objectname)", "refs/heads", "refs/remotes/origin"],
@@ -647,17 +647,18 @@ def unfinished(clone: Path, base: str, since: datetime, authors: list[str], merg
             continue
         if remote and authors and not any(a.strip("<>").lower() in email.lower() for a in authors):
             continue
-        number, closed = merged_at.get(name, (None, None))
-        if closed and moment <= closed:
+        number, closed, head = merged_at.get(name, (None, None, None))
+        more = beyond(clone, ref, base, head) if closed else None
+        if closed and (moment <= closed if more is None else not more):
             continue
         ahead, _ = run(["git", "rev-list", "--count", f"{base}..{ref}"], clone)
         pushed, _ = run(["git", "rev-list", "--count", ref, "--not", "--remotes"], clone)
         if name in rows and not int(pushed or 0):
             continue  # the remote branch is newer and holds all of the local one
-        rows[name] = {"name": name, "last": moment.astimezone(UTC).isoformat(), "ahead": int(ahead or 0),
+        rows[name] = {"name": name, "last": moment.astimezone(UTC).isoformat(), "ahead": more or int(ahead or 0),
                       "unpushed": 0 if remote else int(pushed or 0), "uncommitted": 0, "remote": remote, "tip": tip}
         if closed:
-            rows[name]["note"] = f"committed after PR #{number} was merged"
+            rows[name]["note"] = f"committed after PR #{number} was merged" if moment > closed else f"not in PR #{number}, which is merged"
     trees, _ = run(["git", "worktree", "list", "--porcelain"], clone)
     listed = [dict(line.partition(" ")[::2] for line in block.splitlines()) for block in (trees or "").split("\n\n")]
     listed = [facts for facts in listed if "worktree" in facts and Path(facts["worktree"]).is_dir()]
@@ -692,17 +693,32 @@ def detached(clone: Path, base: str, tip: str, since: datetime, merged: Sequence
 
 
 def across_clones(found: list[dict]) -> list[dict]:
-    """The rows of several clones, where a branch can have the same name but other work. What only one clone holds always
-    stays; of the rest, the newest local row counts, or the remote one when no clone has the branch."""
+    """The rows of several clones, where a branch can have the same name but other work. A row is left out only when
+    another one of that name holds all its commits and it has no uncommitted files."""
+    def holds(row: dict, other: dict) -> bool:
+        return row["tip"] == other["tip"] or run(
+            ["git", "merge-base", "--is-ancestor", other["tip"], row["tip"]], Path(row["clone"]))[0] is not None
+
     rows: list[dict] = []
     for name in dict.fromkeys(b["name"] for b in found):
-        same = sorted((b for b in found if b["name"] == name), key=lambda b: b["last"], reverse=True)
-        here = [b for b in same if not b["remote"]]
-        own = [b for b in here if b["unpushed"] or b["uncommitted"]]
-        keep = [b for i, b in enumerate(own) if b["uncommitted"] or not any(
-            o["tip"] == b["tip"] and (o["uncommitted"] or j < i) for j, o in enumerate(own) if j != i)]
-        rows += keep if len(keep) > 1 else [{k: v for k, v in b.items() if k != "clone"} for b in (keep or here or same)[:1]]
+        keep = sorted((b for b in found if b["name"] == name), key=lambda b: (bool(b["uncommitted"]), not b["remote"], b["last"]))
+        for b in list(keep):  # the least telling one first
+            if not b["uncommitted"] and any(holds(o, b) for o in keep if o is not b):
+                keep.remove(b)
+        rows += keep if len(keep) > 1 else [{k: v for k, v in b.items() if k != "clone"} for b in keep]
     return rows
+
+
+def beyond(clone: Path, ref: str, base: str, head: str) -> int | None:
+    """How many commits of a branch a merged pull request did not have, by its last commit. None when that isn't here."""
+    if not head or run(["git", "cat-file", "-e", head + "^{commit}"], clone)[0] is None:
+        return None
+    # A rebased commit is the same change. Comparing changes needs file contents, which a partial clone may lack.
+    for same in (["--cherry-pick"], []):
+        count, _ = run(["git", "rev-list", "--count", *same, "--right-only", f"{head}...{ref}", f"^{base}"], clone)
+        if count is not None:
+            return int(count)
+    return None
 
 
 def direct_commits(clone: Path, base: str, since: datetime, authors: list[str], merged: Sequence[dict]) -> dict[str, str]:

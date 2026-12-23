@@ -1127,3 +1127,82 @@ def test_a_ready_ticket_with_merged_and_open_work_is_continued_not_started():
     mine = [ticket("x-epic1", "in_progress", type="epic"), ticket("x-aaaaa", "ready", parent="x-epic1")]
     track = grouped([raw("app", mine, prs=[pull(7, "feat: a", "af/x-aaaaa-a")], branches=[branch("af/x-aaaaa-b")])])["tracks"][0]
     assert track["next"] == ["finish what is left of x-aaaaa: its PR #7 is merged, but there is more unfinished work"]
+
+
+def push_commits(repo: Path, name: str, *subjects: str) -> None:
+    git(repo, "switch", "-q", "-c", name)
+    for subject in subjects:
+        (repo / subject).write_text(subject, encoding="utf-8")
+        git(repo, "add", subject)
+        commit(repo, f"feat: {subject}")
+    git(repo, "push", "-q", "-u", "origin", name)
+
+
+def test_a_pushed_branch_is_not_hidden_by_files_in_another_clone(tmp_path, tools, capsys):
+    one, two, three = cloned(tmp_path, "one", "two", "three")
+    push_commits(one, "topic", "a", "b")
+    git(two, "switch", "-q", "-c", "topic")
+    (two / "new.py").write_text("x", encoding="utf-8")
+    def rows() -> list[tuple]:
+        found = report(capsys, "--root", str(tmp_path / "src"), "--no-prs")["unplaced"]["branches"]
+        return sorted((b["ahead"], b["uncommitted"], b["remote"], Path(b.get("clone", "")).name) for b in found if b["name"] == "topic")
+    assert rows() == [(0, 1, False, "two"), (2, 0, False, "one")]
+    # A clone that only knows the pushed branch adds nothing, and one row that holds all the work is enough.
+    git(three, "fetch", "-q")
+    assert rows() == [(0, 1, False, "two"), (2, 0, False, "one")]
+    git(two, "fetch", "-q")
+    git(two, "reset", "-q", "--hard", "origin/topic")
+    assert rows() == [(2, 1, False, "")]
+
+
+def test_a_commit_the_merged_pull_request_does_not_have_is_unfinished(tmp_path, tools):
+    repo, = cloned(tmp_path, "widget")
+    push_commits(repo, "topic", "a", "b")
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+    merged = [{"number": 3, "headRefName": "topic", "mergedAt": (NOW + timedelta(hours=1)).isoformat(), "headRefOid": head}]
+    def rows(prs: list[dict]) -> list[tuple]:
+        found = collect.unfinished(repo, "origin/main", SINCE, [], prs, lambda *a: None)
+        return [(b["name"], b["ahead"], b["unpushed"], b.get("note")) for b in found]
+    assert rows(merged) == []
+    commit(repo, "feat: never pushed")
+    assert rows(merged) == [("topic", 1, 1, "not in PR #3, which is merged")]
+    # Without the pull request's last commit here, only the dates can tell.
+    assert rows([{**merged[0], "headRefOid": "0" * 40}]) == []
+    # The same change on another base is the same change.
+    git(repo, "reset", "-q", "--hard", head)
+    git(repo, "commit", "-q", "--amend", "-m", "feat: other words")
+    assert rows(merged) == []
+
+
+def test_a_leftover_branch_says_that_its_commits_never_landed():
+    track = grouped([raw("app", [ticket("x-epic1", "in_progress", type="epic"), ticket("x-aaaaa", "done", parent="x-epic1")],
+                         branches=[branch("af/x-aaaaa-a", note="not in PR #3, which is merged", last=OLD)])])["tracks"][0]
+    assert track["branches"][0]["note"] == "leftover, its ticket is done; not in PR #3, which is merged"
+
+
+@pytest.mark.parametrize("body, expected", [
+    ("Refs x-aaaaa. Closes x-bbbbb", "ab"), ("Refs:\n\n- x-aaaaa: one\n- x-bbbbb: two\n\n- x-ccccc", "ab"),
+    ("Refs x-aaaaa (the form), x-bbbbb", "ab"), ("Closes [x-aaaaa](https://e.com/x-ccccc), [x-bbbbb](https://e.com/b)", "ab"),
+    ("Refs x-aaaaa / x-bbbbb", "ab"), ("Refs x-aaaaa, q-zz9zz, x-bbbbb", "ab"), ("Refs agent-flow ticket `x-aaaaa` and x-bbbbb.", "ab"),
+    ("Refs x-aaaaa,\nx-bbbbb", "ab"), ("Refs x-aaaaa\nx-bbbbb comes later", "a"), ("Refs x-aaaaa. Follow-up: x-bbbbb", "a"),
+    ("This fixes a regression found while testing x-bbbbb", ""), ("Refs #12, x-aaaaa", "a"), ("Refs x-aaaaa (not x-bbbbb)", "a"),
+])
+def test_the_tickets_a_refs_line_lists(body, expected):
+    ids = collect.tracks.Ids({f"x-{c * 5}": {} for c in "abc"})
+    assert ids.all_of({"title": "feat: a", "headRefName": "topic", "body": body}) == [f"x-{c * 5}" for c in expected]
+
+
+def test_only_a_ticket_id_makes_a_review_unknown():
+    unknown = collect.tracks.Ids({"x-ab1cd": {}}).unknown
+    assert unknown({"title": "chore(tracker): publish", "headRefName": "tracker", "body": "Refs x-ab1cd"}) is None
+    assert unknown({"title": "feat: a", "headRefName": "topic", "body": "Refs #12\n\nSee also q-w1rty"}) is None
+    assert unknown({"title": "feat: a", "headRefName": "af/fix-login-page", "body": ""}) is None
+    assert unknown({"title": "feat: a", "headRefName": "af/q-login-page", "body": ""}) == "q-login"
+
+
+def test_open_work_below_a_closed_epic_keeps_the_outer_epic_open():
+    for status, stage in (("ready", "landed, more to do"), ("done", "finished")):
+        mine = [ticket("x-epic1", "in_progress", type="epic"), ticket("x-aaaaa", "done", parent="x-epic1"),
+                ticket("x-epic2", "done", type="epic", parent="x-epic1"), ticket("x-bbbbb", status, parent="x-epic2")]
+        track = next(t for t in grouped([raw("app", mine)])["tracks"] if t["key"] == "x-epic1")
+        assert (track["stage"], any("close the epic" in s for s in track["next"])) == (stage, stage == "finished")
