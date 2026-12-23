@@ -11,7 +11,8 @@ States:
     current           on the default branch and level with origin after a fetch that worked
     safe to update    fast_forward.py has an action that loses nothing and ends on the default branch
     needs a person    anything else, with the reason
-    skipped           a live agent session works in it or in one of its linked worktrees; it isn't fetched either
+    skipped           a live agent session works in it or in one of its linked worktrees, or a ticket in its agent-flow
+                      tracker has a claim that hasn't run out; it isn't fetched either
     not checked       the PC, the folder or the fetch failed, so nothing is known about it
 
 --plan-out also saves the "safe to update" rows with their evidence, and prints the approval code of exactly that file.
@@ -42,11 +43,13 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import datetime
 import hashlib
 import json
 import os
 import re
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -191,6 +194,41 @@ def above(where: list[str], sessions: list[dict]) -> list[str]:
     return sorted(" ".join(f) for f in found if any(p != f[0] and contains(f[0], p) for p in where))
 
 
+class TrackerUnknown(Exception):
+    pass
+
+
+def lease_end(value) -> float:
+    """When a claim runs out, in seconds since 1970. The database has milliseconds, the snapshot a UTC time."""
+    if not value:
+        return 0
+    if isinstance(value, (int, float)):
+        return value / 1000
+    end = datetime.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return (end if end.tzinfo else end.replace(tzinfo=datetime.timezone.utc)).timestamp()
+
+
+def claimed(checkout: str | Path) -> str | None:
+    """The live ticket claims in this checkout's agent-flow tracker, as a reason, or None. A session can hold one while
+    it runs in another folder. Where the database and the snapshot differ, the database is newer."""
+    folder, found = Path(checkout, ".agent-flow"), {}
+    try:
+        if (folder / "tickets.jsonl").is_file():
+            for line in (folder / "tickets.jsonl").read_text(encoding="utf-8").split("\n"):
+                if line.strip():
+                    ticket = json.loads(line)
+                    found[ticket["id"]] = (ticket.get("owner"), lease_end(ticket.get("lease_until")))
+        if (folder / "flow.db").is_file():
+            with contextlib.closing(sqlite3.connect(f"{(folder / 'flow.db').resolve().as_uri()}?mode=ro", uri=True,
+                                                    timeout=10)) as db:
+                for ticket, owner, lease in db.execute("SELECT id, owner, lease_until FROM tickets"):
+                    found[ticket] = (owner, lease_end(lease))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error) as exc:
+        raise TrackerUnknown(f"its ticket tracker can't be read, so a claim could be missed: {type(exc).__name__}: {exc}")
+    live = sorted(f"{ticket} by {owner or 'unknown'}" for ticket, (owner, end) in found.items() if end > time.time())
+    return f"a ticket is claimed here: {', '.join(live)}" if live else None
+
+
 # ---------------------------------------------------------------- one PC (runs on each PC)
 
 def row(folder: str, path: str | None, state: str, reason: str, actions=(), notes=()) -> dict:
@@ -278,9 +316,13 @@ def scan(ri, ff, options: dict) -> dict:
             entries = {k: e for k, e in entries.items() if k in only}
             rows = [row(p, p, NOT_CHECKED, "not found any more") for k, p in only.items() if k not in entries]
 
+        # After an update a claim is no reason to skip: the update can have brought one from another PC.
+        claims = (lambda path: None) if options.get("updated") else claimed
         todo = []
         for e in entries.values():
-            if occupant(e["places"], sessions):
+            with contextlib.suppress(TrackerUnknown):  # only a row that would be safe needs an answer: see below
+                e["claim"] = claims(e["path"])
+            if occupant(e["places"], sessions) or e.get("claim"):
                 continue
             early = before_fetch(ri, e)
             if early:
@@ -310,10 +352,16 @@ def scan(ri, ff, options: dict) -> dict:
         sessions += later
         for e in entries.values():
             who = occupant(e["places"], sessions)
-            if who:
+            state = SKIPPED
+            why = f"a {who['agent']} session works here: {who['name'] or 'unnamed'}" if who else e.get("claim")
+            try:
+                why = why or claims(e["path"])
+            except TrackerUnknown as exc:
+                if any(r["path"] == e["path"] and r["state"] == SAFE for r in planned):
+                    state, why = PERSON, str(exc)
+            if why:
                 rows = [r for r in rows if r["path"] != e["path"]]
-                rows.append(row(e["folder"], e["path"], SKIPPED,
-                                f"a {who['agent']} session works here: {who['name'] or 'unnamed'}"))
+                rows.append(row(e["folder"], e["path"], state, why))
         taken = {r["path"] for r in rows if r["path"]}
         rows += [r for r in planned if r["path"] not in taken]
         by_path = {e["path"]: e for e in entries.values()}
@@ -352,7 +400,15 @@ def refusal(ff, item: dict, options: dict) -> str | None:
         return f"not safe to update: {reason}"
     if [(r["action"], r.get("paths")) for r in now["rows"]] != [(r["action"], r.get("paths")) for r in entry["rows"]]:
         return "the plan for it is a different one now"
-    return session_change(places(entry["repo"], rec["worktrees"]), item, options)
+    return session_change(places(entry["repo"], rec["worktrees"]), item, options) or claim_change(item)
+
+
+def claim_change(item: dict) -> str | None:
+    """Why the ticket claims forbid touching this checkout, or None. The approved plan had no live claim."""
+    try:
+        return claimed(item["entry"]["repo"])
+    except TrackerUnknown as exc:
+        return str(exc)
 
 
 def session_change(where: list[str], item: dict, options: dict) -> str | None:
@@ -379,10 +435,10 @@ def watched(ff, item: dict, options: dict):
     tracker = any(r["action"] == "tracker-ff" for r in item["entry"]["rows"])
 
     def checked_execute(row, now, top, *rest):
-        why = session_change(places(top, now["worktrees"]), item, options)
+        why = session_change(places(top, now["worktrees"]), item, options) or claim_change(item)
         return {"result": "refused", "reason": why} if why else execute(row, now, top, *rest)
 
-    def checked_merge(top, origin):
+    def checked_merge(top, origin):  # claims don't count here: the import can just have brought one from another PC
         why = session_change(places(top, ff.worktrees(top)), item, options) if tracker else None
         if why:
             raise ff.GitError(f"stopped before the merge: {why}")
@@ -849,8 +905,9 @@ def run_apply(plan: dict, chosen: dict[str, set[str]], found: list[dict], code: 
         target = by_name.get(pc["pc"].lower())
         got = apply_pc(target, pc, items, code, plan, budget, grace, kill) if items else {}
         fresh = {"rows": []}
-        if target and items:
-            options = {"depth": depth, "timeout": plan["timeout"], "gh": False, "only": [r["path"] for r in items]}
+        touched = [path for path, r in got.items() if r["result"] != "refused"]
+        if target and touched:  # an empty "only" would mean every checkout
+            options = {"depth": depth, "timeout": plan["timeout"], "gh": False, "only": touched, "updated": True}
             fresh = check_pc(target, code, options, check_timeout, kill)
         whole = next((r for r in fresh["rows"] if r["folder"] == WHOLE_PC), None)
         by_path = {r["path"]: r for r in fresh["rows"]}
