@@ -14,6 +14,8 @@ python <skill-dir>/scripts/fanout.py verify plan.json    # after about 15 second
 
 - The script talks to the window that is open: `herdr-app`, or its fork `synth-mux`, which takes the same commands.
 - One space per group, one tab per session. A space with the group's name is reused. A session without a group gets its own.
+- After it made a new space, it gives the spaces the color of their name (`names.py colors` of `session-names`). A `note:` means
+  that this failed: the sessions run, so only run that command again.
 - The tabs open with `focus` false, so the user's current tab stays in front.
 - It prints each session's terminal, such as `gallery-crop-fix | t9 | gallery`. There is no layout file to clean up.
 - It refuses a tab name that is already there. That tab can hold a session that waits for folder trust, which no session list

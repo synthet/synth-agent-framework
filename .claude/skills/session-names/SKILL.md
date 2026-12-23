@@ -1,11 +1,11 @@
 ---
 name: session-names
-description: "Use when naming or renaming Herdr spaces, tabs and agent sessions on this PC: 'rename my spaces and sessions', 'give the tabs meaningful names', 'which tab is which', 'clean up the tab names', 'the tabs are just 1 and 2', 'tidy up Herdr', 'name this session', or when another skill has to name a new space, tab or session. Holds the naming rules (a space is the repository, a tab and its session share one name made of the project and the topic) and renames existing ones by id, with the old names saved. Not for starting sessions (session-fanout), moving a tab to another space (session-fanout, references/herdr.md), seeing which session waits (session-watch), or renaming a repository, folder or branch."
-capability: "Lists this PC's Herdr spaces and tabs with the repository each works in and the names that break the rules (names.py list), renames the chosen ones by id after saving an undo plan and reads the result back (names.py apply), and gives the steps for /rename in an idle session when the user asked for session names too."
+description: "Use when naming or renaming Herdr spaces, tabs and agent sessions on this PC, or coloring its spaces: 'rename my spaces and sessions', 'give the tabs meaningful names', 'which tab is which', 'clean up the tab names', 'the tabs are just 1 and 2', 'tidy up Herdr', 'name this session', 'same color for a space on every PC', or when another skill has to name a new space, tab or session. Holds the naming rules (a space is the repository, a tab and its session share one name made of the project and the topic, a space's color is computed from its name) and renames existing ones by id, with the old names saved. Not for starting sessions (session-fanout), moving a tab to another space (session-fanout, references/herdr.md), seeing which session waits (session-watch), or renaming a repository, folder or branch."
+capability: "Lists this PC's Herdr spaces and tabs with the repository each works in and the names that break the rules (names.py list), renames the chosen ones by id after saving an undo plan and reads the result back (names.py apply), gives each space in the window the color computed from its name (names.py colors), and gives the steps for /rename in an idle session when the user asked for session names too."
 side_effect_level: local_write
 approval_required: false
 requires_tools: "Herdr (hc and herdr-app), Python 3.9+ (scripts/names.py), git. Optional: gh, to get a repository's current name; session-watch, to match sessions to tabs."
-output_schema: "One table: space, tab, old name, new name; then which sessions were renamed, which were left and why, and the undo file."
+output_schema: "One table: space, tab, old name, new name; which spaces got a new color; then which sessions were renamed, which were left and why, and the undo file."
 risk_class: low
 ---
 
@@ -20,6 +20,7 @@ A name should tell the user what a tab is for without opening it, and mean the s
 | Space | The repository's current name on GitHub. One space per repository | `photo-gallery` | a theme (`Photo`), or an old folder name |
 | Tab | `<project>-<topic>`: two to four lowercase words joined by hyphens, at most 40 characters | `gallery-crop-fix` | `1`, `claude`, `crop-fix`, `af-12xyz` |
 | Session | The same name as its tab, from the start | `claude -n gallery-crop-fix` | a second name for the same work |
+| Space color | Computed from the space's name by `names.py` | the same for `photo-gallery` on every PC | the color Herdr picks, or one picked by hand |
 
 - **Space:** a folder or a git remote can still carry a name from before a rename, and it can differ between PCs. The
   GitHub name doesn't. A repository without a remote uses its folder name.
@@ -29,6 +30,8 @@ A name should tell the user what a tab is for without opening it, and mean the s
 - **Topic:** the result or the subject, not the tool or the step. A ticket id says nothing to a reader, so put it in the
   prompt.
 - **Unique on this PC:** other sessions address a session by its name, and `session-fanout` refuses a tab name that exists.
+- **Color:** it follows from the name alone, so a repository looks the same on every PC, and nobody chooses or stores it. Two names can
+  get similar colors. Don't change the formula to avoid that: it would recolor every space on every PC.
 - **Keep a good name.** Rename when the name is a number or a theme, lacks its project or is wrong for the work, not because
   a better word exists.
 - Names show up in screenshots and shared lists. Leave out private names, people and customers.
@@ -63,6 +66,20 @@ renaming them at the same time.
 5. Leave a tab that has no repository, such as a shell in the home folder, even when the list shows a `problem` for its
    name: there is no project to name it after. The same goes for a space without any repository. Report both as left.
 
+## Color the spaces
+
+```bash
+python <skill-dir>/scripts/names.py colors
+```
+
+- `apply` does this itself when it renamed a space. Run it after a new space was made, or when the user asks for the colors.
+- It needs an open Herdr window. It colors every space that window shows, also those of connected PCs, because each PC keeps
+  its own list of colors. So it has to run once on every PC, after that PC has this version of the skill.
+- Herdr has no command for a color, so the script copies a small mod to `mods/space-colors` in Herdr's settings folder and opens it.
+  The mod closes itself. Never write `shared.json` yourself: the open app overwrites it.
+- It replaces colors that were picked by hand, and prints each old one. Tell the user before the first run.
+- `not colored` means that the window didn't take it. Look at `herdr-app status` for an error of the mod.
+
 ## Rename the sessions too
 
 A tab name and a session name are separate, and only `/rename <name>` inside the session changes the second. When the
@@ -78,5 +95,5 @@ Check that the session list shows the new name before you go on to the next one.
 
 ## Report
 
-Show the old and new names in one table. Then list the sessions you left and why, the `/rename` lines that are the user's to
+Show the old and new names in one table, and say which spaces got a new color. Then list the sessions you left and why, the `/rename` lines that are the user's to
 type, and where the undo file is.

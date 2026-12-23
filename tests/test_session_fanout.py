@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -258,7 +259,11 @@ def test_tabs_of_one_group_sit_together_and_ungrouped_tabs_come_last(plan):
     window = yaml.safe_load(fanout.render(plan, "pwsh"))["windows"][0]
     tabs = [(tab["title"], tab.get("group")) for tab in window["tabs"]]
     assert tabs == [("a", 0), ("c", 0), ("b", 1), ("loose", None)]
-    assert window["tab_groups"] == [{"name": "Photo", "color": "blue"}, {"name": "Agent tools", "color": "green"}]
+    assert window["tab_groups"] == [{"name": "Photo", "color": "green"}, {"name": "Agent tools", "color": "cyan"}]
+    plan["sessions"].reverse()  # a group's color comes from its name, not from its place
+    again = yaml.safe_load(fanout.render(plan, "pwsh"))["windows"][0]["tab_groups"]
+    assert sorted(g["color"] for g in again) == sorted(g["color"] for g in window["tab_groups"])
+    assert {g["name"]: g["color"] for g in again}["Photo"] == "green"
 
 
 @pytest.mark.parametrize("code", [0x27, 0x2018, 0x2019, 0x201A, 0x201B])
@@ -411,10 +416,34 @@ def space(name, *tabs, machine=None):
 def herdr(monkeypatch):
     def install(*spaces):
         fake = FakeHerdr(*spaces)
+        fake.colored = 0
         monkeypatch.setattr(fanout, "herdr_app", fake)
+        monkeypatch.setattr(fanout, "color_spaces", lambda: setattr(fake, "colored", fake.colored + 1))
         return fake
 
     return install
+
+
+def test_new_spaces_get_the_color_of_their_name(plan, tmp_path, herdr):
+    fake = herdr()
+    assert fanout.main(["herdr", save(tmp_path, plan)]) == 0 and fake.colored == 1
+    fake = herdr(space("Photo"))
+    for item in plan["sessions"]:
+        item["group"] = "Photo"
+    assert fanout.main(["herdr", save(tmp_path, plan)]) == 0 and fake.colored == 0  # only new tabs
+
+
+def test_a_color_problem_is_only_reported(monkeypatch, capsys):
+    ran = []
+
+    def run(command, **_):
+        ran.append(command)
+        return SimpleNamespace(returncode=1, stdout="", stderr="error: no window\n")
+
+    monkeypatch.setattr(fanout.subprocess, "run", run)
+    fanout.color_spaces()
+    assert Path(ran[0][1]).is_file() and ran[0][2:] == ["colors"]  # the script of session-names that ships beside this skill
+    assert "the sessions run" in (said := capsys.readouterr().out) and "no window" in said
 
 
 def test_herdr_opens_one_space_per_group_without_taking_focus(plan, tmp_path, herdr, capsys):
