@@ -72,6 +72,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `session-names` leaves the name of a space that holds several repositories, because any one name would be wrong for the
+  other tabs. It names the repositories and offers to move tabs out. It also leaves a tab or space without a repository,
+  such as a shell in the home folder (scf-lqsln). agent-ops 0.8.22.
 - `fast-forward` doesn't fetch when the setting `remote.origin.fetch` writes to local tags or branches, because `--prune` would
   delete those that exist only here. The row names the setting. `cross-pc-update-checkouts` says that the local default
   branch is missing, where it gave the reason "on topic ()" (scf-vr97e). git 0.5.13, cross-pc 0.9.6.
