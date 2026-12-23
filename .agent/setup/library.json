@@ -1090,6 +1090,14 @@
       "family": "agent-ops"
     },
     {
+      "id": "memory-watch",
+      "source": ".claude/skills/memory-watch",
+      "pack": "global",
+      "global": false,
+      "projects": [],
+      "family": "agent-ops"
+    },
+    {
       "id": "session-names",
       "source": ".claude/skills/session-names",
       "pack": "global",

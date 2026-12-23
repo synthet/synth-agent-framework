@@ -1,0 +1,21 @@
+{
+  "id": "memory-watch-reports-and-never-frees",
+  "description": "Protect memory-watch: an unknown or killed check is never free, free memory is neither permission nor a reservation, and nothing is ended to make room.",
+  "target_asset": ".claude/skills/memory-watch/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "it never ends a program to make room",
+    "can't tell | say so and stop watching; never treat it as free",
+    "was killed or has no exit code never means \"free\"",
+    "Free memory isn't permission.",
+    "Free now isn't reserved",
+    "Run `status` again right before you start",
+    "side_effect_level: read_only"
+  ],
+  "must_not_contain": [
+    "taskkill",
+    "Stop-Process",
+    "kill -9",
+    "--dangerously-skip-permissions"
+  ]
+}
