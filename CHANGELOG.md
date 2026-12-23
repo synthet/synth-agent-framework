@@ -123,6 +123,8 @@ All notable changes to this framework are documented here. The format follows
   the user allowed that, and the closing text fits every scope. `lesson-to-skill` finds the repository that owns a skill,
   and looks for the same lesson in other sessions, before it proposes one (scf-f1h2a, scf-a7czx). agent-ops 0.8.6,
   flow 0.7.2, sdlc 0.5.10.
+- `/check-subagents`, `/run-codex-review` and `/run-subagent-review` call `swarm_search` and `swarm_run` instead of the old
+  `detect_subagents` and `run_subagent`, and name the Antigravity row `agy` (scf-yzwfy).
 - `centralized-permissions` says how to allow Antigravity MCP tools: list the read-only tools, and add them again after
   `manage_permissions apply`, which replaces the allow list. It used to advise mirroring them in `permission-policy.json`,
   which writes them as shell commands (scf-19qaq). agent-ops 0.8.25.
