@@ -321,6 +321,13 @@ def test_cancel_during_the_countdown(pc, monkeypatch):
     assert run("finish", "--apply") == 4 and pc.off == 0
 
 
+def test_a_state_file_of_another_version_is_replaced(pc, capsys):
+    down.save(down.state_file(), {"dir": str(pc.dir), "session": OWN, "boot": 1.0, "expires": time.time() + 999})
+    assert run("status") == 2 and run("finish", "--apply") == 2 and pc.off == 0
+    assert [e["event"] for e in events(capsys)[1]] == ["over"]
+    assert run("arm", str(pc.dir)) == 0
+
+
 def test_no_shutdown_leaves_the_pc_on(pc):
     assert run("arm", str(pc.dir), "--no-shutdown") == 0
     summary(pc)

@@ -88,7 +88,7 @@ def take(arming: Optional[str] = None) -> Optional[dict]:
     With an arming id, a different arming is left in place. None: there was nothing to take.
     """
     state = read_state()
-    if state is None or (arming and state["id"] != arming):
+    if state is None or (arming and state.get("id") != arming):
         return None
     taken = state_file().with_name(f"shutdown-taken-{uuid.uuid4().hex}.json")
     try:
@@ -96,7 +96,7 @@ def take(arming: Optional[str] = None) -> Optional[dict]:
     except FileNotFoundError:
         return None
     state = json.loads(taken.read_text(encoding="utf-8"))
-    if arming and state["id"] != arming:  # armed again in between: put the new one back
+    if arming and state.get("id") != arming:  # armed again in between: put the new one back
         os.replace(taken, state_file())
         return None
     taken.unlink()
@@ -105,6 +105,8 @@ def take(arming: Optional[str] = None) -> Optional[dict]:
 
 def over(state: dict) -> Optional[str]:
     """Why this watch can't be used any more. None: it is armed."""
+    if not {"id", "pid", "started"} <= state.keys():
+        return "another version of this script armed it"
     if not watch.alive(state["pid"], state["started"]):  # a restart of the PC ends the process, also with Fast Startup
         return "the watcher or the PC was restarted since it was armed"
     if time.time() >= state["expires"]:
@@ -208,8 +210,8 @@ def next_events(state: dict, timeout: float, interval: float) -> list:
     deadline = time.monotonic() + timeout
     while True:
         now = read_state()
-        if now is None or now["id"] != state["id"] or over(now):
-            why = "it was cancelled or used" if now is None else over(now) if now["id"] == state["id"] else "it was armed again"
+        if now is None or now.get("id") != state.get("id") or over(now):
+            why = "it was cancelled or used" if now is None else over(now) if now.get("id") == state.get("id") else "it was armed again"
             return [{"event": "over", "why": why}]
         plan = read_plan(now)
         events = look(now, plan, watch.rows())
@@ -339,7 +341,7 @@ def user_away(seconds: float, timeout: float, interval: float = 5.0) -> bool:
 def finish(state: dict, apply: bool, timeout: float) -> int:
     def problems() -> list:
         now = read_state()
-        if now is None or now["id"] != state["id"] or over(now):
+        if now is None or now.get("id") != state["id"] or over(now):
             return ["this arming was cancelled, used or replaced, or its watcher was restarted"]
         plan = read_plan(now)
         return holds(now, plan) or unfinished(now, plan)
