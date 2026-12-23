@@ -612,13 +612,17 @@ def test_codex_id_needs_the_same_folder_and_prompt(tmp_path):
 
 
 def test_the_window_can_be_synth_mux(monkeypatch):
+    closed = set()
+
     def answer(program, install, *args):
-        if program == "herdr-app":
+        if program in closed:
             raise fanout.HerdrError("no window")
         return {"by": program, "args": args}
 
     monkeypatch.setattr(fanout, "herdr_json", answer)
-    assert fanout.herdr_app("do", "x") == {"by": "synth-mux", "args": ("do", "x")}
+    assert fanout.herdr_app("do", "x") == {"by": "synth-mux", "args": ("do", "x")}  # also when both are open
+    closed.add("synth-mux")
+    assert fanout.herdr_app("do", "x")["by"] == "herdr-app"
 
 
 def test_a_known_id_without_a_folder_changes_nothing():

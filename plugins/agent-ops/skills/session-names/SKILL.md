@@ -1,10 +1,10 @@
 ---
 name: session-names
-description: "Use when naming or renaming Herdr spaces, tabs and agent sessions on this PC, or coloring its spaces: 'rename my spaces and sessions', 'give the tabs meaningful names', 'which tab is which', 'clean up the tab names', 'the tabs are just 1 and 2', 'tidy up Herdr', 'name this session', 'same color for a space on every PC', or when another skill has to name a new space, tab or session. Holds the naming rules (a space is the repository, a tab and its session share one name made of the project and the topic, a space's color is computed from its name) and renames existing ones by id, with the old names saved. Not for starting sessions (session-fanout), moving a tab to another space (session-fanout, references/herdr.md), seeing which session waits (session-watch), or renaming a repository, folder or branch."
-capability: "Lists this PC's Herdr spaces and tabs with the repository each works in and the names that break the rules (names.py list), renames the chosen ones by id after saving an undo plan and reads the result back (names.py apply), gives each space in the window the color computed from its name (names.py colors), and gives the steps for /rename in an idle session when the user asked for session names too."
+description: "Use when naming or renaming Synth Mux or Herdr spaces, tabs and agent sessions on this PC, or coloring its spaces: 'rename my spaces and sessions', 'give the tabs meaningful names', 'which tab is which', 'clean up the tab names', 'the tabs are just 1 and 2', 'tidy up Synth Mux', 'name this session', 'same color for a space on every PC', or when another skill has to name a new space, tab or session. Holds the naming rules (a space is the repository, a tab and its session share one name made of the project and the topic, a space's color is computed from its name) and renames existing ones by id, with the old names saved. Not for starting sessions (session-fanout), moving a tab to another space (session-fanout, references/herdr.md), seeing which session waits (session-watch), or renaming a repository, folder or branch."
+capability: "Lists this PC's Synth Mux or Herdr spaces and tabs with the repository each works in and the names that break the rules (names.py list), renames the chosen ones by id after saving an undo plan and reads the result back (names.py apply), gives each space in the window the color computed from its name (names.py colors), and gives the steps for /rename in an idle session when the user asked for session names too."
 side_effect_level: local_write
 approval_required: false
-requires_tools: "Herdr (hc and herdr-app), Python 3.9+ (scripts/names.py), git. Optional: gh, to get a repository's current name; session-watch, to match sessions to tabs."
+requires_tools: "herdr-core (hc) with Synth Mux (synth-mux) or Herdr (herdr-app), Python 3.9+ (scripts/names.py), git. Optional: gh, to get a repository's current name; session-watch, to match sessions to tabs."
 output_schema: "One table: space, tab, old name, new name; which spaces got a new color; then which sessions were renamed, which were left and why, and the undo file."
 risk_class: low
 ---
@@ -20,7 +20,7 @@ A name should tell the user what a tab is for without opening it, and mean the s
 | Space | The repository's current name on GitHub. One space per repository | `photo-gallery` | a theme (`Photo`), or an old folder name |
 | Tab | `<project>-<topic>`: two to four lowercase words joined by hyphens, at most 40 characters | `gallery-crop-fix` | `1`, `claude`, `crop-fix`, `af-12xyz` |
 | Session | The same name as its tab, from the start | `claude -n gallery-crop-fix` | a second name for the same work |
-| Space color | Computed from the space's name by `names.py` | the same for `photo-gallery` on every PC | the color Herdr picks, or one picked by hand |
+| Space color | Computed from the space's name by `names.py` | the same for `photo-gallery` on every PC | the color the app picks, or one picked by hand |
 
 - **Space:** a folder or a git remote can still carry a name from before a rename, and it can differ between PCs. The
   GitHub name doesn't. A repository without a remote uses its folder name.
@@ -38,7 +38,10 @@ A name should tell the user what a tab is for without opening it, and mean the s
 
 ## Rename existing ones
 
-Only when the user asks, and only on this PC. Herdr also lists the spaces of connected PCs; a session there may be
+The script works with the Synth Mux window where Synth Mux is installed, also when a Herdr window is open too, and with Herdr
+elsewhere. Both show the same spaces, but each keeps its own colors.
+
+Only when the user asks, and only on this PC. The window also lists the spaces of connected PCs; a session there may be
 renaming them at the same time.
 
 1. `python <skill-dir>/scripts/names.py list` shows each space and tab with its repository and a `problem` when the name
@@ -73,12 +76,12 @@ python <skill-dir>/scripts/names.py colors
 ```
 
 - `apply` does this itself when it renamed a space. Run it after a new space was made, or when the user asks for the colors.
-- It needs an open Herdr window. It colors every space that window shows, also those of connected PCs, because each PC keeps
+- It needs an open window. It colors every space that window shows, also those of connected PCs, because each PC keeps
   its own list of colors. So it has to run once on every PC, after that PC has this version of the skill.
-- Herdr has no command for a color, so the script copies a small mod to `mods/space-colors` in Herdr's settings folder and opens it.
+- There is no command for a color, so the script copies a small mod to `mods/space-colors` in the app's settings folder and opens it.
   The mod closes itself. Never write `shared.json` yourself: the open app overwrites it.
 - It replaces colors that were picked by hand, and prints each old one. Tell the user before the first run.
-- `not colored` means that the window didn't take it. Look at `herdr-app status` for an error of the mod.
+- `not colored` means that the window didn't take it. Look at `synth-mux status` (or `herdr-app status`) for an error of the mod.
 
 ## Rename the sessions too
 

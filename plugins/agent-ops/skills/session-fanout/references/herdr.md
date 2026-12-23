@@ -12,7 +12,7 @@ python <skill-dir>/scripts/fanout.py herdr plan.json     # checks the plan again
 python <skill-dir>/scripts/fanout.py verify plan.json    # after about 15 seconds
 ```
 
-- The script talks to the window that is open: `herdr-app`, or its fork `synth-mux`, which takes the same commands.
+- The script talks to the window that is open: `synth-mux`, or `herdr-app`, from which it was forked and which takes the same commands.
 - One space per group, one tab per session. A space with the group's name is reused. A session without a group gets its own.
 - After it made a new space, it gives the spaces the color of their name (`names.py colors` of `agent-ops:session-names`). A `note:` means
   that this failed: the sessions run, so only run that command again.

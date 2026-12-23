@@ -33,7 +33,7 @@ class FakeHerdr:
         return {"id": ident, "name": name, "terminals": [{"terminal": terminal, "app": "claude-code", "status": "idle"}]}
 
     def __call__(self, program, *args):
-        if (program, args) == ("herdr-app", ("ls",)):
+        if (program, args) == ("synth-mux", ("ls",)):
             self.reads += 1
             self.meanwhile(self.reads)
             return json.loads(json.dumps({"spaces": self.spaces}))
@@ -66,7 +66,8 @@ def herdr(monkeypatch, tmp_path):
     fake.home = tmp_path / "herdr-home"  # never the real one
     fake.home.mkdir()
     (fake.home / "shared.json").write_text(json.dumps({"layout": "main", "space.colors": {"sp1": "ansi6", "gone": "ansi1"}}), encoding="utf-8")
-    monkeypatch.setenv("HERDR_APP_HOME", str(fake.home))
+    monkeypatch.setenv("SYNTH_MUX_HOME", str(fake.home))
+    monkeypatch.setattr(names, "window", lambda: "synth-mux")
     monkeypatch.setattr(names, "COLOR_WAIT", 0.3)
     monkeypatch.setattr(names, "herdr", fake)
     return fake
@@ -275,8 +276,23 @@ def test_a_closed_window_changes_nothing(herdr, monkeypatch, capsys):
     assert not (herdr.home / "mods").exists() and colors(herdr) == {"sp1": "ansi6", "gone": "ansi1"}
 
 
+def test_synth_mux_is_used_where_it_is_installed_and_herdr_elsewhere(tmp_path, monkeypatch):
+    for variable in ("SYNTH_MUX_HOME", "HERDR_APP_HOME"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(names.shutil, "which", lambda program: None)
+    assert (names.window(), names.app_home()) == ("herdr-app", tmp_path / "config" / "herdr-app")
+    installed = tmp_path / "Programs" / "synth-mux" / "synth-mux.exe"
+    installed.parent.mkdir(parents=True)
+    installed.touch()
+    assert (names.window(), names.app_home()) == ("synth-mux", tmp_path / "config" / "synth-mux")
+    monkeypatch.setenv("SYNTH_MUX_HOME", str(tmp_path / "own"))
+    assert names.app_home() == tmp_path / "own"
+
+
 def test_only_listed_herdr_commands_can_run():
-    for program, args in (("hc", ("send", "t1", "hi")), ("hc", ("keys", "t1", "enter")), ("herdr-app", ("do", "tab.close"))):
+    for program, args in (("hc", ("send", "t1", "hi")), ("hc", ("keys", "t1", "enter")), ("herdr-app", ("do", "tab.close")), ("synth-mux", ("do", "tab.close"))):
         with pytest.raises(ValueError):
             names.herdr(program, *args)
 

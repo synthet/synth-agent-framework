@@ -512,16 +512,16 @@ def herdr_json(program: str, install: str, *args: str) -> dict:
 
 
 def herdr_app(*args: str) -> dict:
-    """One command to the Herdr window that is open: herdr-app, or its fork Synth Mux with the same commands."""
+    """One command to the window that is open: Synth Mux, or Herdr, from which it was forked and which has the same commands."""
     try:
-        herdr_json("herdr-app", "herdr-app", "ls")
-        program = "herdr-app"
+        herdr_json("synth-mux", "synth-mux", "ls")
+        program = "synth-mux"
     except HerdrError as problem:
         try:
-            herdr_json("synth-mux", "synth-mux", "ls")
+            herdr_json("herdr-app", "herdr-app", "ls")
         except HerdrError:
             raise problem from None
-        program = "synth-mux"
+        program = "herdr-app"
     return herdr_json(program, program, *args)
 
 

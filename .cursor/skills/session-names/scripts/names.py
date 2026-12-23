@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List, rename and color Herdr spaces and tabs. It changes labels and colors only; no program is touched.
+"""List, rename and color the spaces and tabs in Synth Mux or Herdr. It changes labels and colors only; no program is touched.
 
   list                       JSON: every space and tab here, with folder, repository, state and what breaks the naming rules
   apply PLAN --backup FILE   rename by id, one at a time, then read everything back; sets the colors when a space was renamed
@@ -31,10 +31,12 @@ import time
 from pathlib import Path
 from typing import Optional, Sequence
 
-# Everything this script may run in Herdr, with the folder each program is installed in on Windows.
+WINDOW = (("ls",), ("do", "space.rename"), ("do", "tab.rename"), ("do", "mod.open"))
+# Everything this script may run, with the folder each program is installed in on Windows. Synth Mux is a fork of the Herdr window.
 HERDR = {
     "hc": ("herdr-core", (("ls", "--json"), ("get",))),
-    "herdr-app": ("herdr-app", (("ls",), ("do", "space.rename"), ("do", "tab.rename"), ("do", "mod.open"))),
+    "synth-mux": ("synth-mux", WINDOW),
+    "herdr-app": ("herdr-app", WINDOW),
 }
 REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 SPACE = re.compile(r"[A-Za-z0-9._-]{1,100}")  # what GitHub allows in a repository name
@@ -49,21 +51,32 @@ class HerdrError(RuntimeError):
     """Herdr isn't there, or refused the command."""
 
 
-def herdr(program: str, *args: str) -> dict:
-    """Run one of the HERDR commands and return its JSON answer."""
-    folder, allowed = HERDR[program]
-    if not any(args[: len(start)] == start for start in allowed):
-        raise ValueError(f"not a command this script may run: {program} {' '.join(args)}")
+def find(program: str) -> Optional[str]:
     path = shutil.which(program)
     if not path and os.environ.get("LOCALAPPDATA"):  # the Windows installers don't add these to PATH
-        path = str(Path(os.environ["LOCALAPPDATA"], "Programs", folder, program + ".exe"))
+        installed = Path(os.environ["LOCALAPPDATA"], "Programs", HERDR[program][0], program + ".exe")
+        path = str(installed) if installed.is_file() else None
+    return path
+
+
+def window() -> str:
+    """The app with the window: Synth Mux where it is installed, also while it is closed, and Herdr only where it isn't."""
+    return "synth-mux" if find("synth-mux") else "herdr-app"
+
+
+def herdr(program: str, *args: str) -> dict:
+    """Run one of the HERDR commands and return its JSON answer."""
+    allowed = HERDR[program][1]
+    if not any(args[: len(start)] == start for start in allowed):
+        raise ValueError(f"not a command this script may run: {program} {' '.join(args)}")
+    path = find(program)
     try:
         done = subprocess.run([path or program, *args], capture_output=True, encoding="utf-8", errors="replace", timeout=30)
         answer = json.loads(done.stdout)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise HerdrError(f"{program} {args[0]}: {error}") from error
     except ValueError as error:
-        raise HerdrError(f"{program} {args[0]}: no JSON answer (is Herdr open?)") from error
+        raise HerdrError(f"{program} {args[0]}: no JSON answer (is its window open?)") from error
     if done.returncode or not isinstance(answer, dict) or "error" in answer:
         raise HerdrError(f"{program} {args[0]}: {answer}")
     return answer
@@ -95,7 +108,7 @@ def repository(folder: str) -> tuple[Optional[str], bool]:
 
 def here() -> list[dict]:
     """This PC's spaces. Herdr also lists those of every connected PC."""
-    return [space for space in herdr("herdr-app", "ls")["spaces"] if not space.get("machine")]
+    return [space for space in herdr(window(), "ls")["spaces"] if not space.get("machine")]
 
 
 def tab_problem(name: str) -> Optional[str]:
@@ -166,7 +179,9 @@ def color(name: str) -> str:
 
 
 def app_home() -> Path:
-    return Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app")
+    app = window()
+    own = os.environ.get("SYNTH_MUX_HOME" if app == "synth-mux" else "HERDR_APP_HOME")
+    return Path(own) if own else Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / app
 
 
 def colors_now() -> dict:
@@ -180,7 +195,7 @@ def colors_now() -> dict:
 
 def set_colors() -> int:
     """Color every space in the window by its name. Connected PCs' spaces too: each PC keeps its own list of colors."""
-    spaces = [s for s in herdr("herdr-app", "ls")["spaces"] if s["name"] not in ("", "~")]  # the app gives "~" no color
+    spaces = [s for s in herdr(window(), "ls")["spaces"] if s["name"] not in ("", "~")]  # the app gives "~" no color
     wanted = {s["id"]: color(s["name"]) for s in spaces}
     before = colors_now()
     if all(before.get(ident) == value for ident, value in wanted.items()):
@@ -188,7 +203,7 @@ def set_colors() -> int:
         return 0
     target = app_home() / "mods" / MOD.name
     target.mkdir(parents=True, exist_ok=True)
-    for source in MOD.iterdir():
+    for source in (MOD / "mod.json", MOD / "main.js"):
         if not (target / source.name).is_file() or (target / source.name).read_bytes() != source.read_bytes():
             (target / source.name).write_bytes(source.read_bytes())
     (target / "plan.json").write_text(json.dumps(wanted, indent=1), encoding="utf-8")
@@ -196,7 +211,7 @@ def set_colors() -> int:
     while time.monotonic() < end:
         if not opened:  # a mod that was just copied can take a moment to be known
             try:
-                herdr("herdr-app", "do", "mod.open", json.dumps({"name": MOD.name}))
+                herdr(window(), "do", "mod.open", json.dumps({"name": MOD.name}))
                 opened = True
             except HerdrError as error:
                 refused = str(error)
@@ -306,7 +321,7 @@ def apply(plan: dict, backup: Path) -> int:
                         continue
                     print(f"stopped: {entry['old']!r} is {state}. Undo the renames above with: apply {backup}")
                     return 1
-                herdr("herdr-app", "do", command, json.dumps({"id": entry["id"], "name": entry["new"]}))
+                herdr(window(), "do", command, json.dumps({"id": entry["id"], "name": entry["new"]}))
                 print(f"renamed: {entry['old'] or '(no name)'} -> {entry['new'] or '(no name)'}")
         after = here()
     except HerdrError as error:
