@@ -70,8 +70,8 @@ python -I "$FF" apply --plan <scratch>/ff-plan.json [--backup-dir <folder outsid
 | `ff-ref` | No worktree holds the default branch: `update-ref` with the expected old SHA | apply |
 | `archive-ff` | Untracked or ignored files identical (git-normalized) to incoming ones: backed up, verified, removed, then `ff` | apply, with `--backup-dir` |
 | `tracker-ff` | `.agent-flow/tickets.jsonl` is the only tracked change, and a rehearsed import on a copy of the tracker keeps every ticket: back up the snapshot and database, import both sides' tickets, `ff`, export, compare each ticket | apply, with `--backup-dir` |
-| `switch` | The current branch is merged (in origin's history, or with `--gh` a PR merged at this exact head) and clean | apply |
-| `needs-human` | Diverged, local commits, overlapping edits, a different untracked or ignored file, the default branch checked out elsewhere, an operation in progress, a fetch that failed or timed out | you, with the user |
+| `switch` | The current branch is merged (in origin's history, or with `--gh` a PR merged into the default branch at this exact head) and clean | apply |
+| `needs-human` | Diverged, local commits, overlapping edits, a different untracked or ignored file, the default branch checked out elsewhere, an operation in progress, a fetch that failed or timed out, or a fetch setting (`remote.origin.fetch`) that writes to local tags or branches | you, with the user |
 
 - Show the plan table before `apply`. `apply` re-reads every repository first and refuses a row whose
   HEAD, SHAs, holder, tracked changes or collision hashes moved since planning; re-plan instead of forcing.
@@ -83,7 +83,8 @@ python -I "$FF" apply --plan <scratch>/ff-plan.json [--backup-dir <folder outsid
 - Without the harness (no Python), the manual rules are:
 
 ```bash
-git fetch origin
+git config --get-all remote.origin.fetch   # a target outside refs/remotes/: don't fetch, show the setting to the user
+git fetch --no-prune-tags origin
 git rev-list --left-right --count HEAD...origin/<default>   # "<ahead> <behind>"
 ```
 

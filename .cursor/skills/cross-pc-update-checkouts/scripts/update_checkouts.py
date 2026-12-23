@@ -225,6 +225,8 @@ def judge(rec: dict, steps: list[dict]) -> tuple[str, str]:
         why = [text for test, text in ((not (rec.get("head_merged") or rec.get("merged_pr")), "not merged"),
                                        (rec.get("tracked"), "uncommitted changes"),
                                        (rec.get("holder"), f"{default} is checked out in another worktree")) if test]
+        if branch and not why:  # the plan knows another cause, such as a missing local default branch
+            return PERSON, f"on {branch}: {reason}"
         where = f"on {branch} ({', '.join(why)})" if branch else f"detached HEAD at {(rec.get('head_sha') or '?')[:7]}"
         behind = f"; {default} is {rec['behind']} behind origin" if rec.get("behind") else ""
         return PERSON, where + behind
@@ -430,7 +432,8 @@ def apply_rows(ff, options: dict) -> dict:
         if why:
             out["reason"] = why
             continue
-        plan = {"schema": ff.SCHEMA, "schema_version": ff.SCHEMA_VERSION, "repos": [item["entry"]]}
+        plan = {"schema": ff.SCHEMA, "schema_version": ff.SCHEMA_VERSION, "repos": [item["entry"]],
+                "timeout": options["timeout"]}
         try:
             with watched(ff, item, options):
                 receipt = ff.apply_plan(plan, item["backup"])["repos"][0]
@@ -920,8 +923,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if all(r["result"] == UPDATED or r["reason"] == "not selected"
                             for report in results for r in report["rows"] if r["path"]) else 1
         if args.plan_out and args.gh:
-            raise UsageError("--plan-out can't be used with --gh: a pull request that was merged into another branch "
-                             "would count as merged")
+            raise UsageError("--plan-out can't be used with --gh: a plan never rests on a pull request lookup")
         options = {"depth": depth, "timeout": args.timeout, "gh": args.gh}
         reports = check_all(found, code, options, args.pc_timeout, ff._kill_tree)
         plan = make_plan(reports, options)
