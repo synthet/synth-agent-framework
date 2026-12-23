@@ -76,7 +76,7 @@ def test_a_possible_key_is_held_back_and_not_printed(share, projects, capsys):
     assert collect(projects, "--apply") == 1 and files(share) == []
     out = capsys.readouterr().out
     assert "github" in out and KEY not in out
-    assert collect(projects, "--apply", "--allow", NAME) == 0 and files(share)[0] == f"gallery/{NAME}"
+    assert collect(projects, "--apply", "--allow", str(projects / "gallery" / NAME)) == 0 and files(share)[0] == f"gallery/{NAME}"
 
 
 def test_a_worktree_counts_as_its_repository_and_a_plain_note_is_no_export(share, projects):
@@ -84,6 +84,36 @@ def test_a_worktree_counts_as_its_repository_and_a_plain_note_is_no_export(share
     (projects / "vault" / "2026-12-22-101500-shopping.md").write_text("milk", encoding="utf-8")
     assert collect(projects, "--apply") == 0
     assert [name for name in files(share) if "_receipts" not in name] == [f"gallery/{NAME}"]
+
+
+def test_allow_releases_one_file_and_not_its_namesake(share, projects):
+    looked_at = chat(projects / "gallery", projects / "gallery", text=f"use {KEY}")
+    chat(projects / "vault", projects / "vault", text=f"also {KEY}")
+    assert collect(projects, "--apply", "--allow", str(looked_at)) == 1
+    assert [name for name in files(share) if "_receipts" not in name] == [f"gallery/{NAME}"]
+    assert collect(projects, "--allow", NAME) == 2  # a bare name isn't a file here
+
+
+def test_a_failed_copy_is_not_called_stored(share, projects, monkeypatch, capsys):
+    chat(projects / "gallery", projects / "gallery")
+    chat(projects / "vault", projects / "gallery")
+    monkeypatch.setattr(store, "copy", lambda *args: False)
+    assert collect(projects, "--apply") == 1
+    out = capsys.readouterr().out
+    assert out.count("FAILED") == 2 and "already in the store" not in out
+
+
+def test_the_receipt_names_the_stored_file_for_a_duplicate(share, projects):
+    chat(projects / "gallery", projects / "gallery")
+    chat(projects / "vault", projects / "gallery")
+    assert collect(projects, "--apply") == 0
+    (receipt,) = (share / store.STORE).glob("*/_receipts/*.json")
+    assert {row["new"] for row in json.loads(receipt.read_text())["files"]} == {(share / store.STORE / "gallery" / NAME).resolve().as_posix()}
+
+
+@pytest.mark.parametrize("name", ["D:", "C:", "..", "wrapups", "Session-IDs", "project-session-archives-2026-12-22"])
+def test_a_folder_name_that_would_leave_or_mix_the_store_is_no_project(name):
+    assert store.project_of(f"/src/{name}/x", ["/src"], "/share") is None
 
 
 @pytest.fixture
@@ -118,6 +148,23 @@ def test_a_missing_or_unsafe_log_is_reported(share, wrap, capsys):
     out = capsys.readouterr().out
     assert "missing" in out and "held back" in out and KEY not in out
     assert not any("summary" in name for name in files(share))
+
+
+@pytest.mark.parametrize("data, kind", [((f"token {KEY}").encode("utf-16"), "github"), (b"caf\xe9 au lait", "unreadable-text"),
+                                        ((f"token {KEY}").encode("utf-16-le"), "unreadable-text")])
+def test_a_log_in_another_encoding_is_not_copied_unchecked(share, wrap, capsys, data, kind):
+    (wrap / "gallery.md").write_bytes(data)
+    assert store.main(["wrapup", str(wrap), "--apply"]) == 1
+    out = capsys.readouterr().out
+    assert kind in out and KEY not in out and not any("gallery.md" in name for name in files(share))
+
+
+def test_ids_survive_a_file_without_a_last_newline(share, tmp_path):
+    mine = share / store.STORE / "session-ids" / "desk.jsonl"
+    mine.parent.mkdir()
+    mine.write_text(json.dumps({"session_id": ID, "name": "crop", "cwd": "/src"}), encoding="utf-8")
+    record(tmp_path, {"session_id": "a", "name": "one", "cwd": "/a"})
+    assert store.main(["ids", "--apply"]) == 0 and set(store.read_ids(mine)) == {ID, "a"}
 
 
 def record(tmp_path, *entries):

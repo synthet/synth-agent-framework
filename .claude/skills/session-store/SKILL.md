@@ -35,8 +35,8 @@ Each is a dry run. Show the result, then repeat it with `--apply` when the user 
 - **It reaches every PC in the share within moments.** Copy only what the user means to keep there. Read the share's own rules
   (`AGENTS.md` in its root) before the first copy. They win over this page.
 - Originals stay. Nothing in the store is overwritten: an identical file is skipped, a different one gets `-2`.
-- "Held back: possible keys" names the kind of key, not the key. Tell the user which file it is. Use `--allow <name>` only after
-  they have looked at it and said so. The scan knows common formats only, so a clean result is no proof.
+- "Held back: possible keys" names the kind of key, not the key. Tell the user which file it is. Use `--allow <path>` only after
+  they have looked at it and said so. "unreadable-text" means that the scan couldn't read the file, so nothing in it was checked. The scan knows common formats only, so a clean result is no proof.
 - No store: the script stops. Ask the user before you create `private/session-logs`, or name another share.
 - Never copy anything from the store into a repository, an issue, a pull request or an outside service.
 
