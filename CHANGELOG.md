@@ -69,6 +69,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `fast-forward --gh` counts a branch as merged only when its pull request was merged into the default branch. Before, a pull
+  request into another feature branch was enough for a `switch` row. `apply` now reads the evidence with the plan's
+  `--timeout`, so a slow ticket rehearsal isn't refused as changed. `cross-pc-update-checkouts` passes that limit on and
+  still refuses `--plan-out` with `--gh` (scf-sugts). git 0.5.12, cross-pc 0.9.5.
 - `cross-pc-update-checkouts` refuses a `fast_forward.py` that is too old, before it contacts any PC. It names the copy that it
   found, other copies, and the git plugin that brings a current one. Before, a PC without that plugin used an old copy from
   the user's skills folder: `apply` crashed, and `check` fetched in a way that can delete local-only tags (scf-64x6m).

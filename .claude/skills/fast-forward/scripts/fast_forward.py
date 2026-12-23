@@ -9,7 +9,7 @@ Commands:
       commits would overwrite (each compared with the incoming blob, path-aware), a stale-build hint and a
       digest of the git configuration files. --fetch runs "git fetch --prune --no-prune-tags origin" first (in parallel,
       no prompts, per-repo timeout); that is the only write. --gh asks gh whether the current branch's
-      exact head was merged as a PR (squash merges).
+      exact head was merged into the default branch as a PR (squash merges).
   plan [--repo DIR]... [--fetch] [--gh] [--out FILE] [--json]
       Rule-based actions per repository, each with its reason:
         noop        level with origin already
@@ -23,7 +23,7 @@ Commands:
                     default branch, operation in progress, fetch timeout or auth), never executed
   apply --plan FILE [--backup-dir DIR] [--receipt FILE]
       Runs only ff, ff-ref, archive-ff, tracker-ff and switch rows. Before each repository it re-reads the evidence
-      (HEAD, default and origin SHAs, holder, tracked changes, collision hashes) and refuses a stale row.
+      (HEAD, default and origin SHAs, holder, tracked changes, collision hashes) and refuses a stale row. It reads with the plan's --timeout.
       It checks the config digest after every action and stops all further writes when it drifts. Prints a
       receipt (old and new SHAs, archived files, undo commands). Never fetches, stashes, resets, rebases,
       force-pushes, deletes branches or runs "git config".
@@ -230,19 +230,21 @@ def gh_command() -> list[str]:
     return json.loads(raw) if raw.startswith("[") else [raw]
 
 
-def merged_pr_at_head(repo, branch: str, head_sha: str, timeout: float) -> dict | None:
+def merged_pr_at_head(repo, branch: str, head_sha: str, base: str, timeout: float) -> dict | None:
+    """The pull request that merged exactly this commit into the default branch. One that was merged into another
+    feature branch proves nothing about the default branch."""
     slug = origin_slug(repo)
     if not slug:
         return None
     try:
         cp = run([*gh_command(), "pr", "list", "--repo", slug, "--state", "merged", "--head", branch,
-                  "--json", "number,headRefOid,url"], repo, timeout)
+                  "--json", "number,headRefOid,baseRefName,url"], repo, timeout)
     except (OSError, TimeoutError):
         return None
     if cp.returncode != 0:
         return None
     for pr in json.loads(cp.stdout or "[]"):
-        if pr.get("headRefOid") == head_sha:  # a PR merged earlier does not cover later commits
+        if pr.get("headRefOid") == head_sha and pr.get("baseRefName") == base:  # a PR merged earlier does not cover later commits
             return {"number": pr.get("number"), "url": pr.get("url")}
     return None
 
@@ -307,7 +309,7 @@ def inventory_repo(path: str | Path, timeout: float = 60, use_gh: bool = False,
             rec["head_merged"] = bool(rec["head_branch"] and rec["head_branch"] != d
                                       and git_ok(top, "merge-base", "--is-ancestor", rec["head_sha"], rec["origin_sha"]))
             if use_gh and rec["head_branch"] and rec["head_branch"] != d and not rec["head_merged"]:
-                rec["merged_pr"] = merged_pr_at_head(top, rec["head_branch"], rec["head_sha"], timeout)
+                rec["merged_pr"] = merged_pr_at_head(top, rec["head_branch"], rec["head_sha"], d, timeout)
             if rec["head_branch"] == d and rec.get("behind") and not rec.get("ahead") and not rec["operation"] \
                     and [t["path"] for t in tracked] == [SNAPSHOT]:
                 rec["tracker"] = tracker_preview(top, rec, timeout)
@@ -695,6 +697,8 @@ def apply_plan(plan: dict, backup_dir: str | None) -> dict:
         raise UsageError("archive and tracker rows need --backup-dir (a folder outside the repository); nothing ran")
     receipt = {"schema": "fast-forward-receipt", "plan_created": plan.get("created"), "repos": []}
     halted: str | None = None
+    given = plan.get("timeout")  # the limit that the plan was made with; older plans don't carry it
+    limit = given if isinstance(given, (int, float)) and given > 0 else 60
     for entry in plan["repos"]:
         out = {"repo": entry["repo"], "outcomes": [], "archived": [], "undo": []}
         receipt["repos"].append(out)
@@ -705,7 +709,7 @@ def apply_plan(plan: dict, backup_dir: str | None) -> dict:
         if halted:
             out["outcomes"].append({"result": "refused", "reason": halted})
             continue
-        now = inventory_repo(entry["repo"])
+        now = inventory_repo(entry["repo"], limit)
         if evidence(now) != entry["evidence"]:
             current = evidence(now)
             changed = sorted(k for k in {*entry["evidence"], *current} if current.get(k) != entry["evidence"].get(k))
@@ -886,7 +890,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(collect(args), indent=2))
             return 0
         if args.cmd == "plan":
-            plan = build_plan(collect(args))
+            plan = {**build_plan(collect(args)), "timeout": args.timeout}
             text = json.dumps(plan, indent=2)
             if args.out:
                 Path(args.out).write_text(text, encoding="utf-8")
