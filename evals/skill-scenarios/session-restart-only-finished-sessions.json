@@ -1,0 +1,26 @@
+{
+  "id": "session-restart-only-finished-sessions",
+  "description": "Protect session-restart: a yes that names the sessions, a dry run first, only finished sessions, drafts and unnamed background work left alone, no answers to questions, no kill, and the own session last from a terminal of its own.",
+  "target_asset": ".claude/skills/session-restart/SKILL.md",
+  "linked_docs": [
+    ".claude/skills/session-fanout/references/herdr.md"
+  ],
+  "must_contain": [
+    "## 2. Get a yes that names the sessions",
+    "# presses nothing",
+    "`busy` and `waiting` are never finished",
+    "a draft in the input line.",
+    "background work that no `--stop-task` names",
+    "**Never** answer a question that a restarted session shows",
+    "or use `hc kill`.",
+    "The script refuses the session it runs in",
+    "approval_required: true"
+  ],
+  "must_not_contain": [
+    "--dangerously-skip-permissions",
+    "bypassPermissions",
+    "SendKeys",
+    "taskkill",
+    "Stop-Process"
+  ]
+}
