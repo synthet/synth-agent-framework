@@ -10,11 +10,11 @@ All notable changes to this framework are documented here. The format follows
 
 - `session-shutdown` checks whether another program in a Herdr terminal makes progress. New output, processor time, file
   traffic, or a process that starts or ends holds the shutdown. A program with none of these for the stale time, such
-  as an idle server, no longer keeps the PC on, and the watcher names it in its log (scf-nk991). agent-ops 0.8.23.
+  as an idle server, no longer keeps the PC on, and the watcher names it in its log (scf-nk991). agent-ops 0.8.25.
 - `session-shutdown`: one watcher session per PC wraps up each Claude Code session once it is idle or stale, then writes and stores the
   summary and shuts Windows down (`shutdown.py arm`, `next`, `stand-in`, `finish`, `cancel`). Any input during the countdown stops it,
   no program is forced to close, and an armed shutdown works once. `session-wrapup` accepts sessions that join later (scf-3oqic).
-  agent-ops 0.8.21.
+  agent-ops 0.8.24.
 - `session-store` keeps exported chats, `session-wrapup` folders and session ids of every PC in the private `session-logs` folder of
   the synced share, and finds them there: `store.py exports`, `wrapup`, `ids` and `find`. Dry run by default; originals stay.
   `session-wrapup`, `session-fanout` and `export-chat` point to it (scf-i3l3r). agent-ops 0.8.20.
@@ -79,6 +79,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `session-names` leaves the name of a space that holds several repositories, because any one name would be wrong for the
+  other tabs. It names the repositories and offers to move tabs out. It also leaves a tab or space without a repository,
+  such as a shell in the home folder (scf-lqsln). agent-ops 0.8.22.
 - `fast-forward` doesn't fetch when the setting `remote.origin.fetch` writes to local tags or branches, because `--prune` would
   delete those that exist only here. The row names the setting. `cross-pc-update-checkouts` says that the local default
   branch is missing, where it gave the reason "on topic ()" (scf-vr97e). git 0.5.13, cross-pc 0.9.6.
@@ -448,6 +451,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `session-recommend` says that it can't confirm a question when a status timestamp or session-watch is missing, and leaves
+  it to the user, instead of saying that the session moved on or that the question doesn't escalate (scf-9pf3o).
+  agent-ops 0.8.23.
 - `session-recommend` can journal a question that the user must answer. `journal --prompt` takes the reason from the classify
   verdict and writes digests with no eligible options; before, `journal` needed a packet, which such a question never gets
   (scf-fu1s1). agent-ops 0.8.19.

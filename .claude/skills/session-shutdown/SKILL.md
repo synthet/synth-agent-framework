@@ -38,7 +38,7 @@ it again.
 | `ask` | Send `message` unchanged to that session with SendMessage. It was idle for `--idle` minutes, or only a background command ran for `--stale` minutes. |
 | `close` | Its log is complete: `python <session-restart>/scripts/restart.py --close <session_id> --apply`. If that leaves it open, go on: a finished session doesn't hold the shutdown. |
 | `question` | It has waited for the user for `--stale` minutes and can't read a message. See below. |
-| `no-log` | It ended after the request, without a complete log. Write its log yourself from its transcript, as below; `stand-in` isn't needed. |
+| `no-log` | It ended after the request, without a complete log or with later work than its log shows. Write its log yourself from its transcript, as below; `stand-in` isn't needed. |
 | `holds` | Nothing to do for an hour. `why` lists what holds the shutdown. Tell the user when the list is new or has changed, and run `next` again. |
 | `stuck` | Asked three times, no complete log. It holds the shutdown. Say so and leave it. |
 | `done` | Go to step 3. |
