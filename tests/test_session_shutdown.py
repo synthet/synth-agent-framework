@@ -428,7 +428,7 @@ def test_scripted_sessions_and_unreadable_files_are_seen(tmp_path):
 @pytest.fixture
 def program(tmp_path, monkeypatch):
     """One Herdr terminal with a program in it, and a clock that the test moves. "busy" of session-wrapup is the real one."""
-    now = {"time": 1_000_000.0, "text": "listening", "cpu": 5.0, "bytes": 1000, "written": 0, "names": {10: "pwsh", 11: "node"}, "agent": None,
+    now = {"time": 1_000_000.0, "text": "listening", "cpu": 5.0, "bytes": 1000, "written": 0, "io": None, "names": {10: "pwsh", 11: "node"}, "agent": None,
            "attached": True, "column": 7}
     monkeypatch.setattr(down.time, "time", lambda: now["time"])
     monkeypatch.setattr(down.watch, "program_path", lambda name: "hc")
@@ -438,7 +438,7 @@ def program(tmp_path, monkeypatch):
     monkeypatch.setattr(down.spaces, "attached", lambda shell: set(now["names"]) if now["attached"] else None)
     monkeypatch.setattr(down, "cursor_column", lambda root: now["column"])
     monkeypatch.setattr(down, "usage", lambda pid: now["cpu"] and (now["cpu"] / len(now["names"]), now["bytes"] / len(now["names"]),
-                                                                now["written"] / len(now["names"])))
+                                                                *(now["io"][pid] if now["io"] else (0, now["written"] / len(now["names"])))))
 
     def hc(action, *args):
         if action == "ls":
@@ -496,6 +496,21 @@ def test_a_slow_job_that_saves_its_results_holds(program):
     for _ in range(140):
         held = after(program, 1 / 3)
     assert held == []
+
+
+def test_two_programs_that_only_ping_each_other_are_stuck(program):
+    after(program, 0, names={10: "pwsh", 11: "node", 12: "esbuild"}, io={10: (0, 0), 11: (0, 0), 12: (0, 0)})
+    for n in range(1, 140):  # as measured on an idle Vite 7 server: 46 bytes a second
+        held = after(program, 1 / 3, io={10: (0, 0), 11: (660 * n, 260 * n), 12: (260 * n, 660 * n)})
+    assert held == []
+
+
+@pytest.mark.parametrize("worker", [(260, 720), (9000, 660), (260, 60)])
+def test_a_helper_that_also_reads_or_saves_files_holds(program, worker):
+    read, wrote = worker
+    after(program, 0, names={10: "pwsh", 11: "node", 12: "python"}, io={10: (0, 0), 11: (0, 0), 12: (0, 0)})
+    for n in range(1, 140):
+        assert after(program, 1 / 3, io={10: (0, 0), 11: (660 * n, 260 * n), 12: (read * n, wrote * n)})
 
 
 @pytest.mark.parametrize("change", [
@@ -576,4 +591,4 @@ def test_usage_of_a_real_process_grows():
 def test_usage_counts_what_a_process_writes_to_a_file(tmp_path):
     before = down.usage(os.getpid())
     (tmp_path / "result.txt").write_bytes(b"x" * 5000)
-    assert down.usage(os.getpid())[2] - before[2] >= 5000
+    assert down.usage(os.getpid())[3] - before[3] >= 5000

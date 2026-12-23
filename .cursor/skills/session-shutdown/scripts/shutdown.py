@@ -32,6 +32,7 @@ import datetime
 import functools
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 import re
@@ -320,7 +321,7 @@ def hidden_sessions(shown: set, folder: Optional[Path] = None) -> list:
 
 
 def usage(pid: int) -> Optional[tuple]:
-    """(processor seconds, bytes read and written, bytes written) of a process so far. None: that can't be told."""
+    """(processor seconds, all bytes, bytes read, bytes written) of a process so far. None: that can't be told."""
     if not WINDOWS:
         return None
     kernel = ctypes.WinDLL("kernel32")
@@ -332,7 +333,7 @@ def usage(pid: int) -> Optional[tuple]:
     traffic = (ctypes.c_ulonglong * 6)()  # three counts of operations, then the bytes read, written and other
     known = kernel.GetProcessTimes(handle, *map(ctypes.byref, times)) and kernel.GetProcessIoCounters(handle, ctypes.byref(traffic))
     kernel.CloseHandle(handle)
-    return ((times[2].value + times[3].value) / 1e7, sum(traffic[3:]), traffic[4]) if known else None
+    return ((times[2].value + times[3].value) / 1e7, sum(traffic[3:]), traffic[3], traffic[4]) if known else None
 
 
 # A process can use one console at a time, so this runs in a helper, as in spaces.attached.
@@ -392,8 +393,23 @@ def measure(address: str, table: dict) -> Optional[dict]:
         return None
     return {"names": sorted(names - SHELLS), "cwd": (item.get("foreground") or {}).get("cwd") or item.get("cwd"), "programs": programs,
             "cpu": sum(u[0] for u in used), "traffic": sum(u[1] for u in used),  # type: ignore[index]
-            "written": sum(u[2] for u in used),  # type: ignore[index]
+            "io": {str(pid): u[2:] for pid, u in zip(programs, used)},  # type: ignore[index]
             "screen": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()}
+
+
+def saved(first: dict, now: dict) -> int:
+    """Bytes written since then, without what two programs only sent each other.
+
+    A dev server and its helper can ping each other all night: each reads exactly what the other writes, and nothing else.
+    """
+    moved = {pid: [new - old for old, new in zip(first[pid], now[pid])] for pid in now}
+    alone = dict(moved)
+    for one, other in itertools.combinations(moved, 2):
+        (read, wrote), (read_back, wrote_back) = moved[one], moved[other]
+        if one in alone and other in alone and wrote and wrote_back:
+            if abs(wrote - read_back) <= 64 + wrote // 50 and abs(wrote_back - read) <= 64 + wrote_back // 50:  # read a moment apart
+                del alone[one], alone[other]
+    return sum(wrote for _, wrote in alone.values())
 
 
 def progressed(before: dict, now: dict, seconds: float) -> bool:
@@ -405,7 +421,7 @@ def progressed(before: dict, now: dict, seconds: float) -> bool:
     if before["programs"] != now["programs"] or before["screen"] != now["screen"]:
         return True
     first = before["first"]
-    if now["written"] - first["written"] > WRITTEN:
+    if saved(first["io"], now["io"]) > WRITTEN:
         return True
     known = before["time"] - first["time"]
     for key, rate in (("cpu", CPU_SHARE), ("traffic", TRAFFIC)):
@@ -452,7 +468,7 @@ def terminals(state: dict) -> list:
                 continue
             moved = last is None or progressed(last, sample, max(now - last["time"], 1.0))
             since = now if moved else last["since"]
-            first = {key: sample[key] for key in ("cpu", "traffic", "written")} | {"time": now} if moved else last["first"]
+            first = {key: sample[key] for key in ("cpu", "traffic", "io")} | {"time": now} if moved else last["first"]
             after[address] = {**sample, "time": now, "since": since, "first": first, "stuck": None}
             minutes = (now - since) / 60
             if now - since < state["stale"]:
