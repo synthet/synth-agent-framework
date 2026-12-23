@@ -1033,8 +1033,8 @@ class Helper(unittest.TestCase):
         (folder / "scripts" / name).write_text(text, encoding="utf-8")
         return folder / "scripts" / name
 
-    def run_installed(self, *args):
-        """Run a copy of this skill that is installed as a plugin, with a home folder of its own."""
+    def run_installed(self, *args, pcs=({"pc": "peer", "ssh": "peer", "roots": ["src"], "python": None},)):
+        """Run a copy of this skill that is installed as a plugin, with a home folder of its own. Contacting a PC fails."""
         script = self.market / "cross-pc/0.9.4/skills/update-checkouts/scripts/update_checkouts.py"
         spec = importlib.util.spec_from_file_location("installed", script)
         assert spec is not None and spec.loader is not None
@@ -1042,8 +1042,9 @@ class Helper(unittest.TestCase):
         spec.loader.exec_module(module)
         err, launched = io.StringIO(), mock.Mock(side_effect=AssertionError("a PC was contacted"))
         with mock.patch.object(Path, "home", lambda: self.tmp / "home"), \
-                mock.patch.object(module, "launch", launched), mock.patch.object(module, "targets", return_value=[]), contextlib.redirect_stderr(err), \
-                contextlib.redirect_stdout(io.StringIO()):
+                mock.patch.object(module, "launch", launched), \
+                mock.patch.object(module, "targets", return_value=list(pcs)), \
+                contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
             status = module.main(list(args))
         launched.assert_not_called()
         return status, err.getvalue()
@@ -1077,7 +1078,7 @@ class Helper(unittest.TestCase):
         self.install()
         self.put(self.market / "git/0.5.9/skills/fast-forward", "fast_forward.py", self.old)
         self.put(self.market / "git/0.5.11/skills/fast-forward", "fast_forward.py", CODE["fast_forward"])
-        self.assertEqual(self.run_installed("check"), (0, ""))
+        self.assertEqual(self.run_installed("check", pcs=()), (0, ""))
 
     def test_the_list_of_needs_is_complete(self):
         used = set(re.findall(r"\bff\.([A-Za-z_]\w*)", CODE["update_checkouts"]))
