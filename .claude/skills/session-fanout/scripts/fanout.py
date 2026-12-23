@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import hashlib
 import json
 import os
 import re
@@ -479,7 +480,9 @@ def render(plan: dict, shell: str) -> str:
         ]
     if groups:
         lines.append("    tab_groups:")
-        for number, group in enumerate(groups):
+        for group in groups:
+            # From the name, as session-names does for Herdr spaces: a group keeps its color in every window and on every PC.
+            number = hashlib.sha256(group.casefold().encode("utf-8")).digest()[0]
             lines += [f"      - name: {text(group)}", f"        color: {COLORS[number % len(COLORS)]}"]
     return "\n".join(lines) + "\n"
 
@@ -509,16 +512,16 @@ def herdr_json(program: str, install: str, *args: str) -> dict:
 
 
 def herdr_app(*args: str) -> dict:
-    """One command to the Herdr window that is open: herdr-app, or its fork Synth Mux with the same commands."""
+    """One command to the window that is open: Synth Mux, or Herdr, from which it was forked and which has the same commands."""
     try:
-        herdr_json("herdr-app", "herdr-app", "ls")
-        program = "herdr-app"
+        herdr_json("synth-mux", "synth-mux", "ls")
+        program = "synth-mux"
     except HerdrError as problem:
         try:
-            herdr_json("synth-mux", "synth-mux", "ls")
+            herdr_json("herdr-app", "herdr-app", "ls")
         except HerdrError:
             raise problem from None
-        program = "synth-mux"
+        program = "herdr-app"
     return herdr_json(program, program, *args)
 
 
@@ -543,6 +546,19 @@ def herdr_sessions() -> list[dict]:
     return found
 
 
+def color_spaces() -> None:
+    """Give the new spaces the color of their name. The sessions already run, so a problem here is only reported."""
+    script = Path(__file__).resolve().parents[2] / "session-names" / "scripts" / "names.py"
+    try:
+        done = subprocess.run([sys.executable, str(script), "colors"], capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=90)
+        problem = "" if done.returncode == 0 else (done.stderr or done.stdout).strip()
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        problem = str(exc)
+    if problem:
+        print(f"note: the sessions run, but their spaces have no color of their own yet: {problem}")
+
+
 def open_in_herdr(plan: dict, shell: str) -> int:
     """One space per group, one tab per session, behind the user's current tab. An ungrouped session gets its own space."""
     spaces = [s for s in herdr_app("ls")["spaces"] if not s.get("machine")]
@@ -561,6 +577,7 @@ def open_in_herdr(plan: dict, shell: str) -> int:
         print(f"refused: {line}")
     if refused:
         return 1
+    new_space = False
     for item in plan["sessions"]:
         name, group = item["name"], item.get("group") or item["name"]
         start = launch(item, shell)
@@ -574,11 +591,13 @@ def open_in_herdr(plan: dict, shell: str) -> int:
                 made = herdr_app("do", "tab.new", json.dumps({"space": homes[group], "name": name, **tab}))
             else:
                 made = herdr_app("do", "space.new", json.dumps({"name": group, "tab": name, **tab}))
-                homes[group] = made["space"]
+                homes[group], new_space = made["space"], True
         except (HerdrError, LookupError) as exc:
             print(f"error: {name}: {exc}; stopped. Run herdr-app ls before you try again", file=sys.stderr)
             return 1
         print(f"{name} | {made.get('terminal')} | {group}")
+    if new_space:
+        color_spaces()
     return 0
 
 

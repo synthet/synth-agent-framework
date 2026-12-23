@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""List and rename this PC's Herdr spaces and tabs. It changes labels only; no program is touched.
+"""List, rename and color the spaces and tabs in Synth Mux or Herdr. It changes labels and colors only; no program is touched.
 
   list                       JSON: every space and tab here, with folder, repository, state and what breaks the naming rules
-  apply PLAN --backup FILE   rename by id, one at a time, then read everything back
+  apply PLAN --backup FILE   rename by id, one at a time, then read everything back; sets the colors when a space was renamed
+  colors                     give every space in the window, also those of connected PCs, the color that belongs to its name
 
 PLAN is JSON: {"spaces": [{"id": "...", "old": "...", "new": "..."}], "tabs": [the same]}. "old" is the name you saw:
 when it is different now, nothing is renamed. FILE must not exist yet. It becomes a plan that undoes the change, so
@@ -10,50 +11,72 @@ when it is different now, nothing is renamed. FILE must not exist yet. It become
 
 The repository name comes from GitHub (gh), because a git remote keeps the old name after a rename. Without an answer
 the name is taken from the remote, and "checked" is false. A repository without a remote has its folder's name.
+A color is computed from the space's name alone, so every PC gets the same one. It replaces a color picked by hand; the
+output shows the old one. The app keeps colors in shared.json and only the app may write that file, so a small mod of this
+skill (assets/space-colors, copied to the app's mods folder) sets them.
 Exit 0: done. Exit 1: refused, stopped, or not confirmed. Exit 2: wrong usage. Standard library only.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Optional, Sequence
 
-# Everything this script may run in Herdr, with the folder each program is installed in on Windows.
+WINDOW = (("ls",), ("do", "space.rename"), ("do", "tab.rename"), ("do", "mod.open"))
+# Everything this script may run, with the folder each program is installed in on Windows. Synth Mux is a fork of the Herdr window.
 HERDR = {
     "hc": ("herdr-core", (("ls", "--json"), ("get",))),
-    "herdr-app": ("herdr-app", (("ls",), ("do", "space.rename"), ("do", "tab.rename"))),
+    "synth-mux": ("synth-mux", WINDOW),
+    "herdr-app": ("herdr-app", WINDOW),
 }
 REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 SPACE = re.compile(r"[A-Za-z0-9._-]{1,100}")  # what GitHub allows in a repository name
 TAB = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+){1,3}")
 TAB_LENGTH = 40
+SEED = 173  # any number works; with this one, a trial list of 26 repository names got clearly different colors
+MOD = Path(__file__).resolve().parents[1] / "assets" / "space-colors"
+COLOR_WAIT = 10.0  # seconds for the window to load the mod and save
 
 
 class HerdrError(RuntimeError):
     """Herdr isn't there, or refused the command."""
 
 
-def herdr(program: str, *args: str) -> dict:
-    """Run one of the HERDR commands and return its JSON answer."""
-    folder, allowed = HERDR[program]
-    if not any(args[: len(start)] == start for start in allowed):
-        raise ValueError(f"not a command this script may run: {program} {' '.join(args)}")
+def find(program: str) -> Optional[str]:
     path = shutil.which(program)
     if not path and os.environ.get("LOCALAPPDATA"):  # the Windows installers don't add these to PATH
-        path = str(Path(os.environ["LOCALAPPDATA"], "Programs", folder, program + ".exe"))
+        installed = Path(os.environ["LOCALAPPDATA"], "Programs", HERDR[program][0], program + ".exe")
+        path = str(installed) if installed.is_file() else None
+    return path
+
+
+def window() -> str:
+    """The app with the window: Synth Mux where it is installed, also while it is closed, and Herdr only where it isn't."""
+    return "synth-mux" if find("synth-mux") else "herdr-app"
+
+
+def herdr(program: str, *args: str) -> dict:
+    """Run one of the HERDR commands and return its JSON answer."""
+    allowed = HERDR[program][1]
+    if not any(args[: len(start)] == start for start in allowed):
+        raise ValueError(f"not a command this script may run: {program} {' '.join(args)}")
+    path = find(program)
     try:
         done = subprocess.run([path or program, *args], capture_output=True, encoding="utf-8", errors="replace", timeout=30)
         answer = json.loads(done.stdout)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise HerdrError(f"{program} {args[0]}: {error}") from error
     except ValueError as error:
-        raise HerdrError(f"{program} {args[0]}: no JSON answer (is Herdr open?)") from error
+        raise HerdrError(f"{program} {args[0]}: no JSON answer (is its window open?)") from error
     if done.returncode or not isinstance(answer, dict) or "error" in answer:
         raise HerdrError(f"{program} {args[0]}: {answer}")
     return answer
@@ -85,7 +108,7 @@ def repository(folder: str) -> tuple[Optional[str], bool]:
 
 def here() -> list[dict]:
     """This PC's spaces. Herdr also lists those of every connected PC."""
-    return [space for space in herdr("herdr-app", "ls")["spaces"] if not space.get("machine")]
+    return [space for space in herdr(window(), "ls")["spaces"] if not space.get("machine")]
 
 
 def tab_problem(name: str) -> Optional[str]:
@@ -137,6 +160,77 @@ def listing() -> dict:
             problem = "not the repository name: " + min(names)
         spaces.append({"id": space["id"], "old": space["name"], "problem": problem, "tabs": tabs})
     return {"spaces": spaces}
+
+
+def color(name: str) -> str:
+    """The color of a space, from its name alone. Changing this changes the color of every space on every PC."""
+    digest = hashlib.sha256(f"{SEED} {name.casefold()}".encode("utf-8")).digest()
+    hue = math.radians(int.from_bytes(digest[:4], "big") % 360)
+    light = (0.58, 0.70)[digest[4] % 2]  # both can be told from a white and from a dark background
+    chroma = (0.08, 0.15)[digest[5] % 2]
+    a, b = chroma * math.cos(hue), chroma * math.sin(hue)  # Oklab, where equal steps look equally large
+    l, m, s = ((light + p * a + q * b) ** 3 for p, q in (
+        (0.3963377774, 0.2158037573), (-0.1055613458, -0.0638541728), (-0.0894841775, -1.2914855480)))
+    linear = (4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+              -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+              -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+    parts = (12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055 for c in (min(1.0, max(0.0, x)) for x in linear))
+    return "#" + "".join(f"{round(255 * c):02x}" for c in parts)
+
+
+def app_home() -> Path:
+    app = window()
+    own = os.environ.get("SYNTH_MUX_HOME" if app == "synth-mux" else "HERDR_APP_HOME")
+    return Path(own) if own else Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / app
+
+
+def colors_now() -> dict:
+    """The colors by space id, as the app saved them last."""
+    try:
+        found = json.loads((app_home() / "shared.json").read_text(encoding="utf-8")).get("space.colors")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def set_colors() -> int:
+    """Color every space in the window by its name. Connected PCs' spaces too: each PC keeps its own list of colors."""
+    spaces = [s for s in herdr(window(), "ls")["spaces"] if s["name"] not in ("", "~")]  # the app gives "~" no color
+    wanted = {s["id"]: color(s["name"]) for s in spaces}
+    before = colors_now()
+    if all(before.get(ident) == value for ident, value in wanted.items()):
+        print(f"colors: all {len(wanted)} spaces have the color of their name")
+        return 0
+    target = app_home() / "mods" / MOD.name
+    target.mkdir(parents=True, exist_ok=True)
+    for source in (MOD / "mod.json", MOD / "main.js"):
+        if not (target / source.name).is_file() or (target / source.name).read_bytes() != source.read_bytes():
+            (target / source.name).write_bytes(source.read_bytes())
+    (target / "plan.json").write_text(json.dumps(wanted, indent=1), encoding="utf-8")
+    end, opened, refused = time.monotonic() + COLOR_WAIT, False, ""
+    while time.monotonic() < end:
+        if not opened:  # a mod that was just copied can take a moment to be known
+            try:
+                herdr(window(), "do", "mod.open", json.dumps({"name": MOD.name}))
+                opened = True
+            except HerdrError as error:
+                refused = str(error)
+        now = colors_now()
+        if all(now.get(ident) == value for ident, value in wanted.items()):
+            break
+        time.sleep(0.25)
+    now, failed = colors_now(), 0
+    for space in spaces:
+        ident, old = space["id"], before.get(space["id"])
+        if now.get(ident) != wanted[ident]:
+            failed += 1
+            print(f"not colored: {space['name']} is {now.get(ident)}, not {wanted[ident]}")
+        elif old != wanted[ident]:
+            where = f" (on {space['machine']})" if space.get("machine") else ""
+            print(f"colored: {space['name']}{where}: {old or 'none'} -> {wanted[ident]}")
+    if failed and refused and not opened:
+        print(f"the window refused the mod: {refused}")
+    return 1 if failed else 0
 
 
 def read_plan(path: Path) -> dict:
@@ -227,7 +321,7 @@ def apply(plan: dict, backup: Path) -> int:
                         continue
                     print(f"stopped: {entry['old']!r} is {state}. Undo the renames above with: apply {backup}")
                     return 1
-                herdr("herdr-app", "do", command, json.dumps({"id": entry["id"], "name": entry["new"]}))
+                herdr(window(), "do", command, json.dumps({"id": entry["id"], "name": entry["new"]}))
                 print(f"renamed: {entry['old'] or '(no name)'} -> {entry['new'] or '(no name)'}")
         after = here()
     except HerdrError as error:
@@ -241,13 +335,21 @@ def apply(plan: dict, backup: Path) -> int:
     for line in wrong:
         print(f"not confirmed: {line}")
     print(f"undo with: apply {backup}")
-    return 1 if wrong or skipped else 0
+    uncolored = 0
+    if plan["spaces"]:
+        try:
+            uncolored = set_colors()
+        except (HerdrError, OSError) as error:
+            print(f"the names are done, the colors are not: {error}. Try again with: colors")
+            uncolored = 1
+    return 1 if wrong or skipped or uncolored else 0
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("list")
+    sub.add_parser("colors")
     change = sub.add_parser("apply")
     change.add_argument("plan", type=Path)
     change.add_argument("--backup", type=Path, required=True)
@@ -260,6 +362,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.action == "list":
             print(json.dumps(listing(), ensure_ascii=False, indent=1))
             return 0
+        if args.action == "colors":
+            return set_colors()
         return apply(read_plan(args.plan), args.backup)
     except HerdrError as error:
         print(f"error: {error}", file=sys.stderr)

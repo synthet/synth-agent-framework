@@ -26,14 +26,14 @@ class FakeHerdr:
             {"id": "vps/sp3", "name": "Theme", "machine": "vps", "tabs": [self.tab("vps/tb4", "1", "vps/t4")]},
         ]
         self.calls, self.meanwhile, self.ignore = [], lambda reads: None, False
-        self.reads = 0
+        self.reads, self.home, self.mod_opens, self.no_mod = 0, None, 0, False
 
     @staticmethod
     def tab(ident, name, terminal):
         return {"id": ident, "name": name, "terminals": [{"terminal": terminal, "app": "claude-code", "status": "idle"}]}
 
     def __call__(self, program, *args):
-        if (program, args) == ("herdr-app", ("ls",)):
+        if (program, args) == ("synth-mux", ("ls",)):
             self.reads += 1
             self.meanwhile(self.reads)
             return json.loads(json.dumps({"spaces": self.spaces}))
@@ -42,6 +42,15 @@ class FakeHerdr:
                 return {"terminals": [{"address": a} for a in ("t1", "t2", "t3", "vps/t4")]}
             return {"cwd": "/start", "foreground": {"cwd": f"/src/{args[1]}"}, "title": f"title {args[1]}"}
         change = json.loads(args[2])
+        if args[1] == "mod.open":  # what the mod does in the window
+            self.mod_opens += 1
+            if self.no_mod:
+                raise names.HerdrError("no such mod")
+            plan = json.loads((self.home / "mods" / change["name"] / "plan.json").read_text(encoding="utf-8"))
+            shared = json.loads((self.home / "shared.json").read_text(encoding="utf-8"))
+            shared["space.colors"].update({s["id"]: plan[s["id"]] for s in self.spaces if s["id"] in plan})
+            (self.home / "shared.json").write_text(json.dumps(shared), encoding="utf-8")
+            return {"ok": True}
         self.calls.append((args[1], change["id"], change["name"]))
         if not self.ignore:
             self.named(change["id"])["name"] = change["name"] or "1"
@@ -52,8 +61,14 @@ class FakeHerdr:
 
 
 @pytest.fixture
-def herdr(monkeypatch):
+def herdr(monkeypatch, tmp_path):
     fake = FakeHerdr()
+    fake.home = tmp_path / "herdr-home"  # never the real one
+    fake.home.mkdir()
+    (fake.home / "shared.json").write_text(json.dumps({"layout": "main", "space.colors": {"sp1": "ansi6", "gone": "ansi1"}}), encoding="utf-8")
+    monkeypatch.setenv("SYNTH_MUX_HOME", str(fake.home))
+    monkeypatch.setattr(names, "window", lambda: "synth-mux")
+    monkeypatch.setattr(names, "COLOR_WAIT", 0.3)
     monkeypatch.setattr(names, "herdr", fake)
     return fake
 
@@ -211,8 +226,73 @@ def test_a_folder_outside_git_has_no_repository(monkeypatch):
     assert names.repository("/tmp") == (None, False)
 
 
+def colors(herdr):
+    return json.loads((herdr.home / "shared.json").read_text(encoding="utf-8"))["space.colors"]
+
+
+def test_a_color_depends_on_the_name_alone():
+    # Fixed values: another formula would give every space on every PC a new color.
+    assert [names.color(n) for n in ("photo-gallery", "photo-lab", "agent-tools")] == ["#61aac1", "#c14d68", "#a656a9"]
+    assert names.color("Photo-Gallery") == names.color("photo-gallery")
+    many = [names.color(f"repository-{n}") for n in range(200)]
+    assert all(len(c) == 7 and int(c[1:], 16) >= 0 for c in many) and len(set(many)) > 150
+
+
+def test_colors_reach_every_space_also_on_other_pcs(herdr, capsys):
+    herdr.named("vps/sp3")["name"] = "Photo"
+    herdr.spaces.append({"id": "sp9", "name": "~", "machine": None, "tabs": []})
+    assert names.main(["colors"]) == 0
+    assert colors(herdr) == {"sp1": names.color("Photo"), "sp2": names.color("engine"), "vps/sp3": names.color("Photo"), "gone": "ansi1"}
+    said = capsys.readouterr().out
+    assert f"colored: Photo: ansi6 -> {names.color('Photo')}" in said and "colored: Photo (on vps): none -> " in said
+    assert (herdr.home / "mods/space-colors/main.js").read_bytes() == (names.MOD / "main.js").read_bytes()
+    assert names.main(["colors"]) == 0 and herdr.mod_opens == 1  # nothing left to do, so the window is left alone
+    assert "all 3 spaces have the color of their name" in capsys.readouterr().out
+
+
+def test_a_renamed_space_gets_its_new_color_and_a_renamed_tab_changes_none(tmp_path, herdr):
+    assert run(tmp_path, {"tabs": GOOD["tabs"]}) == 0 and herdr.mod_opens == 0
+    assert run(tmp_path, {"spaces": GOOD["spaces"]}, "undo2.json") == 0
+    assert colors(herdr)["sp1"] == names.color("photo-gallery")
+    assert names.main(["apply", str(tmp_path / "undo2.json"), "--backup", str(tmp_path / "b.json")]) == 0
+    assert colors(herdr)["sp1"] == names.color("Photo")
+
+
+def test_a_mod_that_does_not_run_is_a_failure_and_the_names_stay(tmp_path, herdr, capsys):
+    herdr.no_mod = True
+    assert run(tmp_path, GOOD) == 1
+    said = capsys.readouterr().out
+    assert "not colored: photo-gallery is ansi6" in said and "refused the mod: no such mod" in said and "undo with" in said
+    assert herdr.named("sp1")["name"] == "photo-gallery" and colors(herdr)["sp1"] == "ansi6"
+
+
+def test_a_closed_window_changes_nothing(herdr, monkeypatch, capsys):
+    def closed(*args):
+        raise names.HerdrError("no window")
+
+    monkeypatch.setattr(names, "herdr", closed)
+    assert names.main(["colors"]) == 1
+    assert "no window" in capsys.readouterr().err
+    assert not (herdr.home / "mods").exists() and colors(herdr) == {"sp1": "ansi6", "gone": "ansi1"}
+
+
+def test_synth_mux_is_used_where_it_is_installed_and_herdr_elsewhere(tmp_path, monkeypatch):
+    for variable in ("SYNTH_MUX_HOME", "HERDR_APP_HOME"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(names.shutil, "which", lambda program: None)
+    assert (names.window(), names.app_home()) == ("herdr-app", tmp_path / "config" / "herdr-app")
+    installed = tmp_path / "Programs" / "synth-mux" / "synth-mux.exe"
+    installed.parent.mkdir(parents=True)
+    installed.touch()
+    assert (names.window(), names.app_home()) == ("synth-mux", tmp_path / "config" / "synth-mux")
+    monkeypatch.setenv("SYNTH_MUX_HOME", str(tmp_path / "own"))
+    assert names.app_home() == tmp_path / "own"
+
+
 def test_only_listed_herdr_commands_can_run():
-    for program, args in (("hc", ("send", "t1", "hi")), ("hc", ("keys", "t1", "enter")), ("herdr-app", ("do", "tab.close"))):
+    for program, args in (("hc", ("send", "t1", "hi")), ("hc", ("keys", "t1", "enter")), ("herdr-app", ("do", "tab.close")), ("synth-mux", ("do", "tab.close"))):
         with pytest.raises(ValueError):
             names.herdr(program, *args)
 
