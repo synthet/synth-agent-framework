@@ -225,6 +225,8 @@ def judge(rec: dict, steps: list[dict]) -> tuple[str, str]:
         why = [text for test, text in ((not (rec.get("head_merged") or rec.get("merged_pr")), "not merged"),
                                        (rec.get("tracked"), "uncommitted changes"),
                                        (rec.get("holder"), f"{default} is checked out in another worktree")) if test]
+        if branch and not why:  # the plan knows another cause, such as a missing local default branch
+            return PERSON, f"on {branch}: {reason}"
         where = f"on {branch} ({', '.join(why)})" if branch else f"detached HEAD at {(rec.get('head_sha') or '?')[:7]}"
         behind = f"; {default} is {rec['behind']} behind origin" if rec.get("behind") else ""
         return PERSON, where + behind
