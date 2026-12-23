@@ -23,6 +23,8 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import datetime
+import functools
 import importlib.util
 import json
 import os
@@ -155,11 +157,43 @@ def arm(args: argparse.Namespace) -> dict:
 # --- What to do next ------------------------------------------------------------------------------------------------
 
 
-def quiet_since(session_id: str, projects: Optional[Path] = None) -> float:
-    """When the session's conversation, or that of a subagent, was last written. 0 when there is none."""
+def transcripts(session_id: str, projects: Optional[Path] = None) -> list:
+    """The session's conversation and those of its subagents."""
     base = projects or Path.home() / ".claude" / "projects"
-    files = [*base.glob(f"*/{session_id}.jsonl"), *base.glob(f"*/{session_id}/**/*.jsonl")]
-    return max((path.stat().st_mtime for path in files), default=0.0)
+    return [*base.glob(f"*/{session_id}.jsonl"), *base.glob(f"*/{session_id}/**/*.jsonl")]
+
+
+def quiet_since(session_id: str, projects: Optional[Path] = None) -> float:
+    """When any of these was last written. 0 when there is none."""
+    return max((path.stat().st_mtime for path in transcripts(session_id, projects)), default=0.0)
+
+
+@functools.lru_cache(maxsize=256)
+def last_answer(path: Path, changed: float) -> float:
+    """When the agent last answered in this transcript. "changed" is the file's time: a new one is read again."""
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        lines = [line for line in handle if '"assistant"' in line]
+    for line in reversed(lines):
+        try:
+            entry = json.loads(line)
+            if entry["type"] == "assistant" and entry["message"].get("model") != "<synthetic>":
+                return datetime.datetime.fromisoformat(entry["timestamp"].replace("Z", "+00:00")).timestamp()
+        except (ValueError, LookupError, TypeError, AttributeError):
+            continue
+    return 0.0
+
+
+def worked_until(session_id: str, projects: Optional[Path] = None) -> float:
+    """When the session or a subagent last answered. The file's own time won't do: closing a session writes to it too."""
+    return max((last_answer(path, path.stat().st_mtime) for path in transcripts(session_id, projects)), default=0.0)
+
+
+def ended_problem(item: dict, started: float) -> Optional[str]:
+    """Why the log of a session that has ended doesn't count. None: it covers everything."""
+    problem = wrapup.read_log(item, started)[1]
+    if problem is None and worked_until(item["session_id"]) - Path(item["log"]).stat().st_mtime > item.get("late", QUIET):
+        return "it did more after its log"
+    return problem
 
 
 def look(state: dict, plan: dict, rows: Sequence[dict]) -> list:
@@ -167,9 +201,10 @@ def look(state: dict, plan: dict, rows: Sequence[dict]) -> list:
     events, items = [], {item["session_id"]: item for item in plan["sessions"]}
     live = {row["session_id"] for row in rows}
     for item in plan["sessions"]:
-        problem = None if item["own"] or item["session_id"] in live else wrapup.read_log(item, plan["started"])[1]
-        if problem and "no-log" not in item.get("told", []):
-            item.setdefault("told", []).append("no-log")
+        problem = None if item["own"] or item["session_id"] in live else ended_problem(item, plan["started"])
+        mark = ["no-log", worked_until(item["session_id"]) if problem else None]
+        if problem and mark not in item.get("told", []):
+            item.setdefault("told", []).append(mark)
             events.append({"event": "no-log", "name": item["name"], "session_id": item["session_id"], "cwd": item["cwd"],
                            "log": item["log"], "why": f"it has ended: {problem}"})
     for row in rows:
@@ -276,7 +311,7 @@ def terminals(ignore: Sequence[str]) -> list:
             if why:
                 found.append(f"terminal {address} ({item.get('where') or item.get('cwd')}): {why}")
         return found
-    except (watch.HerdrError, fanout.HerdrError, LookupError) as error:
+    except (watch.HerdrError, spaces.fanout.HerdrError, LookupError) as error:  # spaces.py has a fanout.py of its own
         return [f"the Herdr terminals can't be read: {error}"]
 
 
@@ -297,7 +332,7 @@ def holds(state: dict, plan: dict) -> list:
             found.append(f"session {row['name']}: something, such as a subagent, still writes in it")
     live = {row["session_id"] for row in rows}
     for item in plan["sessions"]:
-        problem = None if item["own"] or item["session_id"] in live else wrapup.read_log(item, plan["started"])[1]
+        problem = None if item["own"] or item["session_id"] in live else ended_problem(item, plan["started"])
         if problem:
             found.append(f"session {item['name']} has ended, but {problem}")
     found += hidden_sessions({row["pid"] for row in rows})
