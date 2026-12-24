@@ -29,6 +29,8 @@ SAFE_KEYS = re.compile(
     r"(?:gui|init|pull|push|fetch|rebase|color|column|advice|status|commit|tag|gc|maintenance|pack|index|feature|merge|blame|rerere)\.[^.]+|"
     r"diff\.(?:algorithm|renames|renamelimit|colormoved|mnemonicprefix|noprefix|context)|"
     r"extensions\.(?:worktreeconfig|objectformat|refstorage)|credential\..*|http\..*)$", re.I | re.S)
+# For git commands that do more than read: these start programs for the network, an editor or a submodule.
+STRICT_KEYS = re.compile(r"^(?:core\.(?:sshcommand|editor)|credential\..*|http\..*|submodule\..*|lfs\.(?!repositoryformatversion$).*)$", re.I | re.S)
 LFS_FILTERS = {"filter.lfs.clean": "git-lfs clean -- %f", "filter.lfs.smudge": "git-lfs smudge -- %f",
                "filter.lfs.process": "git-lfs filter-process", "filter.lfs.required": "true"}
 
@@ -53,7 +55,9 @@ def _run(git: str, folder: Path, *args: str) -> str | None:
     return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else None
 
 
-def _setting_risk(key: str, value: str) -> bool:
+def _setting_risk(key: str, value: str, strict: bool) -> bool:
+    if strict and (STRICT_KEYS.match(key) or "::" in value):  # an address such as ext::program
+        return True
     key = key.lower() if key.count(".") == 1 else key
     if key == "core.fsmonitor":
         return value.lower() not in ("true", "false")
@@ -63,7 +67,10 @@ def _setting_risk(key: str, value: str) -> bool:
 
 
 def repo_risk(folder: Path, subcommand: str, _depth: int = 0) -> str | None:
-    """Why git may start a program for ``subcommand`` in ``folder``, or None. Every doubt is a reason."""
+    """Why git may start a program for ``subcommand`` in ``folder``, or None. Every doubt is a reason.
+
+    ``any`` stands for a command that does more than read: every hook counts and fewer settings are fine."""
+    strict = subcommand == "any"
     git = _find_git()
     if git is None:
         return "git-not-found"
@@ -76,12 +83,16 @@ def repo_risk(folder: Path, subcommand: str, _depth: int = 0) -> str | None:
         return "unreadable-settings"
     for scope, setting in zip(fields[::2], fields[1::2]):
         key, _, value = setting.partition("\n")
-        if scope not in ("system", "global", "command") and _setting_risk(key, value):
+        if scope not in ("system", "global", "command") and _setting_risk(key, value, strict):
             return "setting:" + re.sub(r"[^\w.*-]", "_", key)[:60]
     hooks = folder / places.splitlines()[1]
-    if any((hooks / name).exists() for name in ("post-index-change", "post-index-change.exe")):
-        return "hook:post-index-change"
-    if subcommand not in REFRESHES_INDEX:
+    try:
+        active = {p.name for p in hooks.iterdir() if p.is_file() and p.suffix != ".sample"} if hooks.is_dir() else set()
+    except OSError:
+        return "unreadable-hooks"
+    if active if strict else active & {"post-index-change", "post-index-change.exe"}:
+        return "hook:" + re.sub(r"[^\w.-]", "_", min(active))[:40]
+    if not strict and subcommand not in REFRESHES_INDEX:
         return None
     top = _run(git, folder, "rev-parse", "--show-toplevel")
     if top is None:

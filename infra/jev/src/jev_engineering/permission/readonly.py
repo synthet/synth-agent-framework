@@ -19,7 +19,7 @@ import fnmatch
 import os
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ..policy import screen
@@ -43,14 +43,15 @@ class Proof:
 
 @dataclass
 class Arg:
-    """One word. In ``value``, an expansion of variable ``x`` is written as ``\\0x\\0``, or as ``\\1x\\1`` when every
-    value it can have is known to be plain: one word that is no option."""
+    """One word. In ``value``, an expansion of variable ``x`` is written as ``\\0x\\0``, or as ``\\1x\\1`` when it
+    can only hold a plain word: no option, no spaces, no wildcard."""
 
     value: str
     quoted: bool = False  # any part was quoted or escaped
     loose: bool = False   # an unquoted expansion or wildcard: the shell may turn it into several words
     glob: bool = False    # an unquoted wildcard
     raw: str = ""
+    may_be_empty: bool = False  # only variables, so there may be no word at all
 
     @property
     def expands(self) -> bool:
@@ -58,8 +59,10 @@ class Arg:
 
 
 EXPANSION = re.compile(r"\0([^\0]*)\0")
+MARKED = re.compile(r"[\0\1]([^\0\1]*)[\0\1]")
 UNC = re.compile(r"^(?:-\w|--[\w-]+=)?(?:[/\\]{2,}[\w.$?\0\1]|[/\\][\0\1])")
-PLAIN = re.compile(r"(?!//|/$|.*://)[\w./:@^~%+=][\w./:@^~%+=,-]*")
+PLAIN = re.compile(r"(?![\\/]{2}|[\\/]$|.*://|.*inet)[\w./\\:@^~%+=][\w./\\:@^~%+=,-]*", re.A)
+ATOM = re.compile(r"\w[\w.-]*", re.A)
 # The policy looks for secret files in the command as written. These cover what the shell puts together: quotes, variables, wildcards.
 SECRET_FILES = (".env", ".env.local", ".git-credentials", ".netrc", ".npmrc", "id_ecdsa", "secrets.json", ".credentials.json", "credentials", "id_rsa", "id_ed25519", "auth.json", "oauth_creds.json",
                 "server.pem", "server.key")
@@ -81,10 +84,9 @@ class Context:
     roots: list[Path] | None
     here: set[Path | None]              # folders the next command may run in
     seen: set[Path | None] = field(default_factory=set)
-    variables: dict[str, str | None] = field(default_factory=dict)
-    plain: set[str] = field(default_factory=set)   # loop variables whose listed values are all plain
-    pending: set[str] = field(default_factory=set)  # set after "&&": known only until that chain ends
-    blocks: int = 0                                 # inside if: an assignment may not happen
+    variables: dict[str, str] = field(default_factory=dict)     # what each one may hold, see assign()
+    values: dict[str, set[str]] = field(default_factory=dict)   # texts assigned to them
+    powershell: bool = False
     used: set[str] = field(default_factory=set)    # variables that an earlier command relied on
     git: list[tuple[Path | None, str]] = field(default_factory=list)
     loops: int = 0
@@ -100,31 +102,29 @@ class Context:
     def separator(self, sep: str) -> None:
         if sep != "&&":
             self.either = sep == "||"
-            for name in self.pending:  # the assignment may have been skipped
-                self.variables[name] = None
-            self.pending.clear()
-        if sep != "&&":  # the last cd may have failed or run in a subshell: any earlier folder is possible
+            # The last cd may have failed or run in a subshell: any earlier folder is possible
             self.here = set(self.seen)
 
     def folders(self, target: Arg, base: set[Path | None]) -> set[Path | None]:
         from .grammar import _resolve_target, is_within
 
-        text = target.value
-        if target.expands or target.glob or not text or text == "-" or "\n" in text:
+        target = self.resolve(target)
+        if "\0" in target.value or target.glob or target.may_be_empty or target.value in ("", "-") or "\n" in target.value:
             raise Unproven("folder")
         if self.container:
             return {None}
         found: set[Path | None] = set()
-        for folder in base:
-            resolved = _resolve_target(text, folder)
-            if resolved is None or not is_within(resolved, self.roots or []):
-                raise Unproven("folder-outside")
-            found.add(Path(resolved))
+        for text in self.possible(target):
+            for folder in base:
+                resolved = _resolve_target(text, folder) if text else str(folder)
+                if resolved is None or not is_within(resolved, self.roots or []):
+                    raise Unproven("folder-outside")
+                found.add(Path(resolved))
         return found
 
     def write(self, target: Arg, base: set[Path | None]) -> None:
         """A redirect into a file: only below an allowed folder and not where programs or agents are set up."""
-        if any(PROTECTED.search(str(path)) for path in self.folders(self.fill(target), base)):
+        if any(PROTECTED.search(str(path)) for path in self.folders(target, base)):
             raise Unproven("redirect-protected")
         self.writes = True
 
@@ -137,45 +137,58 @@ class Context:
             self.here = set(self.seen)
 
     def subshell(self) -> Context:
-        return Context(self.roots, set(self.here), variables=dict(self.variables), plain=set(self.plain), used=self.used, git=self.git,
-                       loops=self.loops, container=self.container, depth=self.depth + 1)
+        return Context(self.roots, set(self.here), variables=dict(self.variables), values=dict(self.values), used=self.used,
+                       git=self.git, loops=self.loops, powershell=self.powershell, container=self.container, depth=self.depth + 1)
 
-    def assign(self, name: str, value: Arg | None, sep: str = ";") -> None:
-        """``sep`` stands before the assignment. Only one that surely happens makes the value known."""
+    def assign(self, name: str, values: list[Arg] | None) -> None:
+        """Note what a variable may hold. A value is never used to approve a command, only its kind:
+
+        ``atom`` is one word without a slash or colon, ``path`` is one word that is no option, "" is anything else.
+        The weakest kind of all assignments counts. Whether one of them really happens doesn't matter, because
+        ``_command`` also checks the command with the variable empty.
+        """
         if name.upper() in {k.upper() for k in os.environ} or ENVIRONMENT.match(name):
             raise Unproven(f"variable:{name}")
-        if self.loops and name in self.used:
-            raise Unproven(f"variable-changes-in-loop:{name}")  # the next round would use the new value
-        if value and (UNC.search(value.value) or re.fullmatch(r"[/\\]+", value.value)):
-            raise Unproven("network-path")
-        self.plain.discard(name)
-        known = value.value if value and not value.expands and not value.glob else None
-        self.variables[name] = None if name in self.variables or self.loops or self.blocks or sep not in (";", "\n", "&&") else known
-        if sep == "&&":
-            self.pending.add(name)
+        kinds = [self.variables[name]] if name in self.variables else []
+        for value in values if values is not None else [Arg("\0(\0")]:
+            _check_paths([value], self)
+            if any(re.fullmatch(r"[/\\]+", part) for part in value.value.split()):
+                raise Unproven("network-path")  # half of one
+            literal = not value.expands and not value.glob
+            kinds.append("atom" if literal and ATOM.fullmatch(value.value) else "path" if literal and PLAIN.fullmatch(value.value) else "")
+            if literal:
+                self.values.setdefault(name, set()).add(value.value)
+        kind = min(kinds, key=["", "path", "atom"].index, default="atom")
+        if name in self.used and kind != self.variables.get(name):
+            raise Unproven(f"variable-changes:{name}")  # a loop may run the earlier command again
+        self.variables[name] = kind
 
-    def fill(self, arg: Arg) -> Arg:
-        """Replace variables that this command set to a plain text."""
+    def resolve(self, arg: Arg) -> Arg:
+        """Mark variables that can only hold a plain word (or nothing)."""
         names = EXPANSION.findall(arg.value)
-        if not names or any(self.variables.get(n) is None and n not in self.plain for n in names):
+        if not names or not all(self.variables.get(n) for n in names):
             return arg
         self.used.update(names)
-        value = EXPANSION.sub(lambda m: f"\1{m.group(1)}\1" if m.group(1) in self.plain else self.variables[m.group(1)] or "", arg.value)
-        return Arg(value, arg.quoted, False, arg.glob or arg.loose and bool(re.search(r"[*?\[]", value)), arg.raw)
+        empty = not EXPANSION.sub("", arg.value) and (arg.loose or self.powershell)
+        return Arg(EXPANSION.sub("\1\\1\1", arg.value), arg.quoted, arg.glob, arg.glob, arg.raw, empty)
 
-    def split(self, arg: Arg) -> list[Arg]:
-        """``fill``, then cut an unquoted value into words as Bash does."""
-        filled = self.fill(arg)
-        if filled is arg or not arg.loose or filled.value and not re.search(r"\s", filled.value):
-            return [filled]
-        if arg.quoted:
-            raise Unproven("variable-splits")
-        return [Arg(word, glob=bool(re.search(r"[*?\[]", word)), loose=bool(re.search(r"[*?\[]", word))) for word in filled.value.split()]
+    def possible(self, arg: Arg) -> list[str]:
+        """The texts this word may become, as far as the command shows them. Only for refusing."""
+        texts = [arg.value]
+        for name in dict.fromkeys(MARKED.findall(arg.value)):
+            texts = [re.sub(f"[\0\1]{re.escape(name)}[\0\1]", lambda _: value, text)
+                     for text in texts for value in ("", *self.values.get(name, ()))]
+            if len(texts) > 64:
+                raise Unproven("too-many-values")
+        return texts
 
 
 # Variables that programs read. Setting one can start a program or change what a command does.
 ENVIRONMENT = re.compile(
-    r"^(?:PATH|PATHEXT|IFS|ENV|HOME|CDPATH|GLOBIGNORE|SHELL|SHELLOPTS|COMSPEC|SYSTEMROOT|WINDIR|TE?MP|TMPDIR|VISUAL|PS\w*|"
+    r"^(?:PATH|PATHEXT|IFS|ENV|HOME|CDPATH|GLOBIGNORE|SHELL|SHELLOPTS|COMSPEC|SYSTEMROOT|WINDIR|TE?MP|TMPDIR|VISUAL|PS\w*|_|RANDOM|SECONDS|LINENO|REPLY|OPT\w+|DIRSTACK|PIPESTATUS|FUNCNAME|GROUPS|E?UID|PPID|HOST\w*|MACHTYPE|OSTYPE|"
+    r"OLDPWD|PWD|SHLVL|EPOCH\w*|COPROC|MAPFILE|HIST\w*|TIMEFORMAT|\w*IGNORE|INPUTRC|MAIL\w*|"
+    r"matches|foreach|switch|this|psitem|lastexitcode|ofs|pid|true|false|null|sender|event\w*|myinvocation|stacktrace|nestedpromptlevel|"
+    r"profile|shellid|consolefilename|is(?:windows|linux|macos|coreclr)|\w*Preference|"
     r"(?:PROMPT|BASH|GIT|GH|GITHUB|DOCKER|COMPOSE|LD|DYLD|LESS|RIPGREP|GREP|PYTHON|NODE|NPM|XDG|MSYS|MSYS2|CYGWIN|AWK|GAWK|"
     r"POSIX\w*|TERM|SSH|GPG|GNUPG|LC|LANG|JQ|JAVA|JDK|UV|OPENSSL|CLAUDE|CODEX|LLMWIKI|USERPROFILE|APPDATA|LOCALAPPDATA)(?:_?\w*)|"
     r"\w*(?:PAGER|EDITOR|PROXY|PRELOAD|_COMMAND|OPTIONS|OPTS)|Error\w*|OutputEncoding|input|args|executioncontext)$", re.I)
@@ -455,14 +468,15 @@ def _sed(args: list[Arg], _ctx: Context) -> None:
     Options(flags="nErsuz", values="e", long="quiet silent regexp-extended separate unbuffered null-data", long_values="expression", check=check).read(args)
 
 
-def _awk(args: list[Arg], _ctx: Context) -> None:
+def _awk(args: list[Arg], ctx: Context) -> None:
+    if any("inet" in text for arg in args for text in ctx.possible(arg)):
+        raise Unproven("awk-network")  # awk opens /inet/tcp/0/host/port as a connection
+
     def check(rest: list[str], _used: list[tuple[str, str]]) -> None:
         program = rest[0] if rest else "\0"
         _plain_script(program, args)
-        if "\0" in program or "\1" in program or re.search(r"[>@]|getline|system|\||ENVIRON|PROCINFO", program.replace("||", "").replace(">=", "")):
+        if "\0" in program or "\1" in program or re.search(r"[>@]|getline|system|\||ENVIRON|PROCINFO|ARGV|ARGC|SYMTAB|FUNCTAB", program.replace("||", "").replace(">=", "")):
             raise Unproven("awk-program")
-        if any(re.match(r"/+inet", word) for word in rest[1:]):
-            raise Unproven("awk-network")
     Options(values="Fv", grouped=False, check=check).read(args)
 
 
@@ -535,34 +549,38 @@ def _gh_values(rest: list[str], used: list[tuple[str, str]]) -> None:
             raise Unproven("prints-environment")
         if name in ("R", "repo") and not re.fullmatch(r"[\w.\1-]+/[\w.\1-]+", value):
             raise Unproven("gh-other-host")
-    for word in rest:
-        if "://" in word and not word.startswith("https://github.com/") or re.fullmatch(r"[^/]+/[^/]+/[^/]+", word):
+    for word in rest:  # a number, name, owner/repo or github.com address
+        if not re.fullmatch(r"https://github\.com/[\w./#\1-]+|#?[\w.\1-]+(?:/[\w.\1-]+)?", word):
             raise Unproven("gh-other-host")
 
 
 GH.check = _gh_values
+GH_SEARCH = replace(GH, check=lambda _rest, used: _gh_values([], used))  # every other word is part of the query
 
 
-def _jq(args: list[Arg], _ctx: Context) -> None:
-    if any(READS_ENVIRONMENT.search(a.value) or re.match(r"-[A-Za-z]*[fL]|--from-file|--library-path", a.value) for a in args):
+def _jq(args: list[Arg], ctx: Context) -> None:
+    texts = [text for a in args for text in ctx.possible(a)]
+    if any(READS_ENVIRONMENT.search(text) or re.match(r"-[A-Za-z]*[fL]|--from-file|--library-path", text) for text in texts):
         raise Unproven("prints-environment")
 
 
 def _gh_api(rest: list[str], used: list[tuple[str, str]]) -> None:
     endpoint = re.sub("\1[^\1]*\1", "x", rest[0]) if len(rest) == 1 else ""
-    if rest and rest[0].lstrip("/").startswith("\1") or not re.fullmatch(r"/?(?!graphql\b)\w[\w./?=&%:+,{}-]*", endpoint) or "://" in endpoint:
+    if not re.fullmatch(r"/?(?:repos|orgs|users|user|search|gists|issues|rate_limit|meta|notifications|licenses)(?:[/?][\w./?=&%:+,{}-]*)?", endpoint):
         raise Unproven("gh-api")
     _gh_values([], used)
     if any(name in ("H", "header") and not re.match(r"(?:Accept|X-GitHub-Api-Version):", value) for name, value in used):
         raise Unproven("gh-api-header")
 
 
-def _gh(args: list[Arg], _ctx: Context) -> None:
+def _gh(args: list[Arg], ctx: Context) -> None:
+    if any(ctx.variables.get(name) != "atom" for a in args for name in re.findall("\1([^\1]*)\1", a.value)):
+        raise Unproven("gh-variable")  # a slash or colon in it can name another host
     words = [a.value for a in args[:2]]
     if words[:1] == ["api"]:
         Options(flags="i", values="qtH", long="paginate slurp include", long_values="jq template cache header", check=_gh_api).read(args[1:])
     elif len(words) == 2 and words[1] in GH_READ.get(words[0], "").split():
-        GH.read(args[2:])
+        (GH_SEARCH if words[0] == "search" else GH).read(args[2:])
     else:
         raise Unproven("gh")
 
@@ -669,7 +687,7 @@ NO_CONTENT = {"ls", "dir", "echo", "printf", "test", "stat", "du", "find", "whic
 def _no_secrets(args: list[Arg]) -> None:
     text = " ".join(re.sub("\1[^\1]*\1", "", EXPANSION.sub("", a.value)).replace(":", " ") for a in args)  # HEAD:.env
     if screen(text)["reason"] == "sensitive_path_or_secret" or any(
-            SECRET_FOLDERS.search(a.value) or SECRET_FILE.fullmatch(re.split(r"[\\/:=]", a.value)[-1]) or a.value.startswith("/proc/") for a in args):
+            SECRET_FOLDERS.search(a.value) or SECRET_FILE.fullmatch(re.split(r"[\\/:=]", a.value)[-1]) for a in args):
         raise Unproven("secret-file")
     for arg in args:
         # "*" also matches hidden files in PowerShell. A wildcard without a fixed part ("*", "docs/*") names nothing secret on purpose.
@@ -683,18 +701,39 @@ def _no_secrets(args: list[Arg]) -> None:
 FOLDER_COMMANDS = ("cd", "pushd", "chdir", "set-location", "push-location", "sl")
 
 
+def _odd_path(text: str) -> bool:
+    """A network share, or the part of /proc that shows devices, shares and the environment."""
+    parts = re.split(r"[\\/]+", BRACKET.sub("?", text.partition("=")[2] if text.startswith("-") else text).lower())
+    return bool(UNC.search(text) or re.match(r"[\\/]\?\?", text) or any(
+        before in ("", ".", "..") and fnmatch.fnmatchcase("proc", part) and part.strip("*") for before, part in zip(parts, parts[1:])))
+
+
+def _check_paths(args: list[Arg], ctx: Context, content: bool = True) -> None:
+    for arg in args:
+        for text in dict.fromkeys([arg.value, *ctx.possible(arg)]):
+            for part in dict.fromkeys([text, *text.split()]):
+                if _odd_path(part):
+                    raise Unproven("network-path")
+            if content:
+                _no_secrets([Arg(text, arg.quoted, glob=arg.glob or bool(arg.loose and re.search(r"[*?\[]", text)))])
+    if content:
+        _no_secrets(args)
+
+
 def _command(words: list[Arg], ctx: Context) -> None:
-    words = [part for word in words for part in ctx.split(word)]
-    if not words:
-        raise Unproven("empty-command")
-    head, args = words[0], words[1:]
-    name = head.value
+    head, args = words[0], [ctx.resolve(w) for w in words[1:]]
     if head.expands or head.glob:
         raise Unproven("command-from-variable")
-    if any(UNC.search(a.value) for a in args):
-        raise Unproven("network-path")
-    if name not in NO_CONTENT:
-        _no_secrets(args)
+    _check_paths(args, ctx, content=head.value not in NO_CONTENT)
+    empty = [i for i, a in enumerate(args) if a.may_be_empty] if head.value not in FREE else []
+    if len(empty) > 3:
+        raise Unproven("too-many-variables")
+    for chosen in range(2 ** len(empty)):  # an empty variable without quotes is no word: check with and without it
+        gone = {i for bit, i in enumerate(empty) if chosen >> bit & 1}
+        _run(head.value, [a for i, a in enumerate(args) if i not in gone], ctx)
+
+
+def _run(name: str, args: list[Arg], ctx: Context) -> None:
     if name in VERSION_TOOLS and len(args) == 1 and args[0].value in VERSION_TOOLS[name]:
         return
     if name in FOLDER_COMMANDS:
@@ -885,7 +924,7 @@ def _bash(text: str, ctx: Context) -> None:
 
 
 def _bash_statements(statements: list[Statement], ctx: Context) -> None:
-    for i, statement in enumerate(statements):
+    for statement in statements:
         ctx.separator(statement.separator)
         for inner in statement.inner:
             shell = ctx.subshell()
@@ -895,47 +934,33 @@ def _bash_statements(statements: list[Statement], ctx: Context) -> None:
             if target.value.startswith("/dev/"):
                 raise Unproven("redirect-device")
             ctx.write(target, ctx.here)
-        piped = statements[i + 1].separator == "|" if i + 1 < len(statements) else False
-        _bash_command(statement.words, ctx, "|" if piped else statement.separator)
+        _bash_command(statement.words, ctx)
 
 
-def _bash_command(words: list[Arg], ctx: Context, sep: str = ";") -> None:
+def _bash_command(words: list[Arg], ctx: Context) -> None:
     while words:
         word = words[0].raw  # a keyword only counts when it is written without quotes
         if word in ("if", "elif", "then", "else", "do", "while", "until", "!", "time"):
             ctx.loops += word in ("while", "until")
             ctx.either |= word == "!"
-            ctx.blocks += word == "if"
             words = words[1:]
             continue
         if word in ("done", "fi", "break", "continue"):
             ctx.loops -= word == "done" and ctx.loops > 0
-            ctx.blocks -= word == "fi" and ctx.blocks > 0
             if len(words) > 1:
                 raise Unproven("keyword")
             return
         if word == "for":
             if len(words) < 3 or words[2].raw != "in" or not re.fullmatch(r"[A-Za-z_]\w*", words[1].raw):
                 raise Unproven("for")
-            # The loop may not run at all: an older value of the variable must be plain too.
-            plain = words[1].raw not in ctx.variables or words[1].raw in ctx.plain
-            ctx.assign(words[1].raw, None)
-            ctx.loops += 1
-            listed = [part for w in words[3:] for part in ctx.split(w)]
-            if any(UNC.search(w.value) or re.fullmatch(r"[/\\]+", w.value) for w in listed):
+            if any(re.fullmatch(r"[/\\]+", w.value) for w in words[3:]):
                 raise Unproven("network-path")
-            _no_secrets(listed)
-            if plain and all(PLAIN.fullmatch(w.value) for w in listed):
-                ctx.plain.add(words[1].raw)
+            ctx.assign(words[1].raw, words[3:])
+            ctx.loops += 1
             return
-        if m := ASSIGNMENT.match(word):
-            value = Arg(words[0].value[m.end():], words[0].quoted, words[0].loose, words[0].glob)
-            if len(words) == 1:
-                ctx.assign(m.group(1), value if not m.group(2) else None, sep)
-                return
-            _environment(m.group(1), value)
-            words = words[1:]
-            continue
+        if ASSIGNMENT.match(word):
+            _bash_assignment(words, ctx)
+            return
         if word in ("export", "exit", "set"):
             _bash_builtin(word, words[1:])
             return
@@ -951,6 +976,20 @@ def _bash_command(words: list[Arg], ctx: Context, sep: str = ";") -> None:
             return
         _command(words, ctx)
         return
+
+
+def _bash_assignment(words: list[Arg], ctx: Context) -> None:
+    """``X=a`` or ``LANG=C command``. After an assignment Bash knows no keywords: ``LANG=C fi`` runs a program."""
+    for i, word in enumerate(words):
+        m = ASSIGNMENT.match(word.raw)
+        if not m:
+            _command(words[i:], ctx)
+            return
+        value = Arg(word.value[m.end():], word.quoted, word.loose, word.glob)
+        if len(words) == 1:
+            ctx.assign(m.group(1), None if m.group(2) else [value])
+        else:
+            _environment(m.group(1), value)
 
 
 def _bash_builtin(name: str, args: list[Arg]) -> None:
@@ -1106,6 +1145,8 @@ PS_COMPARE = PS_REGEX_OPERATORS | {"-like", "-notlike", "-clike", "-ilike", "-eq
 
 def _ps_text(text: str, regex: bool) -> None:
     """Any text can end up as a path, also through a pipe or parentheses."""
+    if "win32_product" in text.lower():
+        raise Unproven("starts-installer")  # listing it makes Windows check and repair each package
     path = re.sub(r"^-\w+:", "", text.strip()).strip().lower()
     if re.match(r"(?:env|variable|function|alias|cert|wsman|hk\w+):|[\w.\\]+::", path):
         raise Unproven("provider-path")  # such as env:, which holds tokens
@@ -1148,9 +1189,7 @@ class _PowerShell:
     def braces(self) -> None:
         self.skip_lines()
         self.take("{")
-        self.ctx.blocks += 1
         self.block("}")
-        self.ctx.blocks -= 1
         self.take("}")
 
     def statement(self) -> None:
@@ -1158,8 +1197,8 @@ class _PowerShell:
         word = token.text.lower() if token.kind == "word" else ""
         if token.kind == "var" and following.kind == "=":
             self.i += 2
-            literal = self.peek() if self.peek().kind == "str" and self.peek(1).kind in PS_CLOSERS | {"end"} else None
-            self.ctx.assign(token.text, Arg(literal.text, True) if literal and following.text == "=" else None)
+            literal = self.peek().kind == "str" and following.text == "=" and self.peek(1).kind in (";", "\n", "}", "end")
+            self.ctx.assign(token.text, [Arg(self.peek().text, True)] if literal else None)
             if ":" in token.text:
                 raise Unproven("scoped-variable")
             self.chain()
@@ -1179,7 +1218,7 @@ class _PowerShell:
         elif word == "foreach" and following.kind == "(":
             self.i += 2
             self.ctx.loops += 1
-            self.ctx.assign(self.take("var").text, None)
+            self.ctx.assign(self.take("var").text, None)  # its values are not read here
             if self.take("word").text.lower() != "in":
                 raise Unproven("foreach")
             self.chain()
@@ -1227,7 +1266,10 @@ class _PowerShell:
         token = self.peek()
         self.i += 1
         if token.kind == "str" and not compared:
-            _no_secrets([Arg(token.text, True, glob=bool(re.search(r"[*?\[]", token.text)))])
+            text = Arg(token.text, True, glob=bool(re.search(r"[*?\[]", token.text)))
+            _check_paths([text], self.ctx)
+            for possible in self.ctx.possible(text):
+                _ps_text(possible, regex=False)
         if token.kind == "word" and (token.text == "!" or token.text.lower() == "-not"):
             self.term()
         elif token.kind == "(":
@@ -1258,7 +1300,7 @@ class _PowerShell:
                 self.ctx.loops += 1
                 self.braces()
                 self.ctx.loops -= 1
-            elif token.kind == "(" and cmdlet and not token.glued:
+            elif token.kind == "(" and cmdlet and not token.glued and head != "get-ciminstance":
                 self.i += 1
                 self.chain()
                 self.take(")")
@@ -1273,7 +1315,6 @@ class _PowerShell:
         else:
             if lists:  # versions differ in whether "a,b" reaches a program as one word or two
                 raise Unproven("native-argument-list")
-            args = [self.ctx.fill(a) for a in args]
             # Windows PowerShell passes these to a program unescaped, so one argument can become two or none.
             if any('"' in a.value or not a.value or a.value.endswith("\\") and re.search(r"\s", a.value) for a in args):
                 raise Unproven("native-argument-quoting")
@@ -1284,7 +1325,9 @@ class _PowerShell:
         while self.peek().kind in ("word", "str", "var", "index") and (first or self.peek().glued):
             token = self.peek()
             if token.kind == "var":
-                value, loose = value + f"\0{token.text}\0", True
+                following = self.peek(1)  # $x[0] and $x.Name are something else than $x
+                part = following.glued and (following.kind == "index" or following.kind == "word" and following.text.startswith("."))
+                value, loose = value + ("\0(\0" if part else f"\0{token.text}\0"), True
             else:
                 value, quoted = value + token.text, quoted or token.kind == "str"
             self.i, first = self.i + 1, False
@@ -1293,23 +1336,23 @@ class _PowerShell:
         return Arg(value, quoted, loose, bool(re.search(r"[*?\[]", value)))
 
     def cmdlet(self, head: str, args: list[Arg]) -> None:
-        args = [self.ctx.fill(a) for a in args]
-        if head not in ("get-childitem", "test-path", "write-output", "write-host", "join-path", "split-path"):
-            _no_secrets(args)
-        for arg in args:
+        _check_paths(args, self.ctx, content=head not in ("get-childitem", "test-path", "write-output", "write-host", "join-path", "split-path"))
+        for i, arg in enumerate(args):
             text = arg.value.lower()
-            _ps_text(text, regex=True)
-            if "win32_product" in text:
-                raise Unproven("starts-installer")  # listing it makes Windows check and repair each package
+            for possible in self.ctx.possible(arg):
+                _ps_text(possible, regex=True)
             if any(UNC.search(part) for part in (text, text.partition(":")[2])):
                 raise Unproven("network-path")
             if text.startswith("-") and not arg.quoted and text.split(":")[0] not in PS_PARAMETERS and not PS_NUMBER.match(text):
                 raise Unproven(f"parameter:{text}")
+            if head == "get-ciminstance" and re.search(r"[\0\1*?\[]", text) and (not i or args[i - 1].value.lower() != "-filter"):
+                raise Unproven("class-not-written-out")
             if head == "foreach-object":
                 raise Unproven("foreach-object-member")  # a name here can call a method, such as Delete
 
 
 def _powershell(text: str, ctx: Context) -> None:
+    ctx.powershell = True
     parser = _PowerShell(text, ctx)
     parser.block("end")
     for target in ctx.redirects:

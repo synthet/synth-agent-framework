@@ -74,16 +74,20 @@ doesn't know becomes T4 and goes to the native prompt.
   command inside `$(...)` must pass the same rules. PowerShell method calls and `ForEach-Object <name>` ask.
 - **Dialect:** Claude Code's tool name says which shell reads the command. Other harnesses don't say it, and Codex calls every shell
   `Bash`. Then the command must be proven for both shells.
-- **Variables:** a value counts as known only if the command itself surely sets it. In `false && X=list; git stash $X` it doesn't.
+- **Variables:** a value never helps to approve a command, only to refuse it. A variable may stand for a file or name if every value the
+  command gives it is one plain word, and the command must also be harmless when the variable is empty. `F=src/a.py; cat $F` passes;
+  `X=list; git stash $X` and `X='-n 5'; git log $X` aren't T2.
 - **Redirects:** into a file in an allowed folder is T3. Outside, into a folder such as `.git` or `.claude`, or to a name with a
   wildcard or an unknown variable, it goes to the prompt.
 - **Secrets:** the words are checked again after quotes and known variables are resolved, against a list of usual names such as `.env`,
   `id_rsa`, `.netrc` and `*.key`. `cat .en''v` and `cat .e*` ask, and so do variables named like a key or token, `env:` in
   PowerShell and `env` in `jq`. A secret in a file with another name isn't recognized.
 - **Repository:** before a command with git in it is approved, by the rules or by the model, `gitrepo.py` reads the settings of every
-  repository it may run in. Git calls inside a script or test run aren't visible to it.
+  folder that a `cd` or `git -C` in the command may lead to. Git calls inside a script or test run aren't visible to it.
   Settings and hooks that can start a program (`core.fsmonitor`, `diff.*.textconv`, `pager.*`, `filter.*`,
-  `post-index-change`) or that aren't known send the command to the prompt. Reason in the log: `git-repo:...`.
+  `post-index-change`) or that aren't known send the command to the prompt. For git commands that do more than read, such as
+  `git commit` and `git fetch`, that also holds for every active hook, `core.editor`, `core.sshCommand`, `credential.*`, `http.*`,
+  submodule settings and addresses like `ext::...`. Reason in the log: `git-repo:...`.
 - **Settings of your own** (user git config, shell profile, programs on `PATH`) are trusted.
 
 T2 means "changes nothing". It doesn't mean "shows nothing private": `docker logs`, `docker inspect` or a search through a whole
