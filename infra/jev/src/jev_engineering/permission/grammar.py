@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from ..policy import screen
-from .readonly import prove
+from .readonly import PROTECTED, prove
 
 ORDER = {"T0": 0, "T1": 1, "T4": 2, "T3": 3, "T2": 4}  # lower = riskier
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
@@ -35,9 +35,7 @@ SH_ASSIGN = re.compile(r"^(?:export\s+|local\s+|declare\s+)?[A-Za-z_][A-Za-z0-9_
 NAV = re.compile(r"^(?:cd|pushd|popd|chdir|Set-Location|sl|Push-Location|Pop-Location)\b\s*(.*)$", re.I)
 WRAPPERS = re.compile(r"^(?:timeout(?:\s+-\S+(?:\s+\S+)?)*\s+\d+[smhd]?|time|nice(?:\s+-n\s+-?\d+)?|nohup|env|command|exec|sudo|MSYS_NO_PATHCONV=\S+)\s+", re.I)
 CALL_OP = re.compile(r"^[&.]\s+")
-REDIRECT = re.compile(r"(?<![<>-])(?:>>?\|?|>&(?![\d-]))\s*(\"[^\"]+\"|'[^']+'|[^\s;|&)]+)")
-# A file in one of these folders can start programs or change what an agent may do.
-PROTECTED = re.compile(r"(?:^|[\\/])(?:\.git|\.claude|\.codex|\.cursor|\.gemini|\.grok|\.agents?|\.husky|\.vscode)(?:[\\/]|$)", re.I)
+REDIRECT = re.compile(r"(?<![<>])(?:>>?\|?|>&(?![\d-]))\s*(\"[^\"]+\"|'[^']+'|[^\s;|&)]+)")
 NULL_TARGETS = re.compile(r"^(?:/dev/null|nul|\$null|&\d|con)$", re.I)
 EXPRESSION = re.compile(r"^(?:\$|\[|@?['\"]|\d|-?\$)")
 GIT_C = re.compile(r"\bgit\s+-C\s+(\"[^\"]+\"|'[^']+'|\S+)")
@@ -289,15 +287,22 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
             return Classification(tier, rule.id)
 
     roots = list(allowed_roots or [])
+    folders = [cwd]  # a relative target counts from every folder the command may change to
+    for seg in split_segments(command) if not _container else ():
+        for nav in strip_prefixes(seg)[1]:
+            folders += [Path(p) for base in list(folders) if (p := _resolve_target(_substitute(nav, variables), base))]
+        if len(folders) > 64:
+            return Classification("T4", "too-many-folders")
     for m in REDIRECT.finditer(_mask_quotes_and_heredocs(command)) if not _container else ():
         target = _substitute(m.group(1), variables)
         if NULL_TARGETS.match(target.strip("'\"")):
             continue
-        resolved = _resolve_target(target, cwd)
-        if resolved is None or not is_within(resolved, roots):
-            return Classification("T1", f"redirect-outside:{m.group(1)[:60]}")
-        if PROTECTED.search(resolved):
-            return Classification("T1", f"redirect-protected:{m.group(1)[:60]}")
+        for folder in folders:
+            resolved = _resolve_target(target, folder)
+            if resolved is None or re.search(r"[*?\[`]", target) or not is_within(resolved, roots):
+                return Classification("T1", f"redirect-outside:{m.group(1)[:60]}")
+            if PROTECTED.search(resolved):
+                return Classification("T1", f"redirect-protected:{m.group(1)[:60]}")
     for m in GIT_C.finditer(command) if not _container else ():
         resolved = _resolve_target(_substitute(m.group(1), variables), cwd)
         if resolved is None or not is_within(resolved, roots):

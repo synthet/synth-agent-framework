@@ -195,6 +195,13 @@ def test_cursor_event_takes_the_folder_from_one_workspace_root(env):
     assert normalize("cursor", {**event, "cwd": str(repo.parent)}).cwd == str(repo.parent)
 
 
+def test_auto_mode_gets_the_same_answer_as_default_mode(env):
+    policy, repo, _, _ = env
+    for mode in ("auto", "default", "acceptEdits"):
+        assert decide(Operation("claude", "PermissionRequest", "Bash", "git status", str(repo), mode), policy, None).outcome == "approve", mode
+    assert decide(Operation("claude", "PermissionRequest", "Bash", "git status", str(repo), "plan"), policy, None).outcome == "fallback"
+
+
 def test_no_jev_sends_t3_to_the_native_prompt(env, tmp_path):
     policy, repo, _, _ = env
     policy_file = tmp_path / "policy.json"

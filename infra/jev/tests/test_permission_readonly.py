@@ -80,6 +80,10 @@ RISKY_BASH = [
     # an option that takes no separate value, words that a tool reads as a file, and a shell that reads a pipe
     "git log --pretty --output=F", "git diff --ignore-submodules --output=F", "cat f | python -v", "python version", "node version", "bash -v",
     'git diff {a"}",--output=F}', "sed 's/[/]/;p;/w F/p' f", "sed 's/a/[/w]/' f",
+    "uniq a*", "sed 's/[[:space:]/]/;p;/w out/p' f", "sed s/a*/b/ f", "awk a* f",
+    # secrets that only show after the shell has read the words
+    "cat .en''v", 'cat ".e"nv', "cat .en\\v", "E=.env; cat $E", "cat .e*", "cat a/.en?", "cat secret*.json", "cat < .en''v", "git show HEAD:.en''v",
+    "for f in .en''v; do cat $f; done", "head ~/.s''sh/config", "echo $API_KEY", 'echo "${GITHUB_TOKEN}"', "grep x id_r*",
     # the network through a path
     "cat < /dev/tcp/h/80", "cat < //host/share", "cat < $x", "cat '/\\\\host/share'", "for x in /; do cat $x/host/share; done",
     "for x in https://evil.example/a; do gh api $x; done",
@@ -108,6 +112,7 @@ RISKY_BASH = [
 ]
 
 RISKY_POWERSHELL = [
+    "Get-Content .e*", 'Get-Content ".e`nv"', "Get-ChildItem env:", "$env:API_KEY", "Get-Content env:X",
     # Windows PowerShell 5.1 passes embedded quotes, a last backslash and empty words to a program unescaped
     "git diff 'x\" --output=F \"y'", "git diff 'a b\\' ' --output=F'", "git log --author '' -S --output=F",
     "Get-Content -Path:\\\\host\\s", "$x='\\'; Get-Content \"$x\\host\\s\"", "Get-Content /\\host\\s", "ls > a; git diff --output=F",
@@ -336,3 +341,13 @@ def test_every_folder_git_may_run_in_is_checked(tmp_path, command, folders):
     proof = prove(command, "bash", tmp_path, [tmp_path])
     assert proof.ok is (folders is not None)
     assert folders is None or {folder for folder, _ in proof.git} == {tmp_path / f for f in folders}
+
+
+@pytest.mark.parametrize("command,dialect,expected", [
+    ("echo a > b", "bash", "T3"), ("ls > 'b c.txt'", "powershell", "T3"), ("mkdir -p b && ls > b/c", "bash", "T3"),
+    ("echo a->C:/Windows/x.txt", "bash", "T1"), ("echo a > b*", "bash", "T1"), ("echo a > $OUT/x", "bash", "T1"), ("echo a > ~/x", "bash", "T1"),
+    ("python -m pytest > ../../../x", "bash", "T1"), ("python -m pytest->C:/Windows/x.txt", "bash", "T1"), ("cd src && python -m pytest > ../../x", "bash", "T1"),
+    ("ls > .gi''t/hooks/x", "bash", "T4"), ("x=/etc; ls > $x/y", "bash", "T1"), ("ls > .claude/x", "powershell", "T1"),
+])
+def test_where_a_redirect_may_write(env, command, dialect, expected):
+    assert tier(env, command, dialect) == expected

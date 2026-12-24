@@ -73,13 +73,17 @@ doesn't know becomes T4 and goes to the native prompt.
 - **Shell:** heredocs, functions, `eval`, calls through a variable and settings such as `PATH=` or `GIT_PAGER=evil` ask. A
   command inside `$(...)` must pass the same rules. PowerShell method calls and `ForEach-Object <name>` ask.
 - **Dialect:** the tool name says which shell reads the command. If the event doesn't say, both readings must hold.
-- **Redirects:** into a file in an allowed folder is T3. Outside, or into a folder such as `.git` or `.claude`, is T1.
+- **Redirects:** into a file in an allowed folder is T3. Outside, into a folder such as `.git` or `.claude`, or to a name with a
+  wildcard or an unknown variable, it goes to the prompt.
+- **Secrets:** the words are checked again after quotes and known variables are resolved, so `cat .en''v` and `cat .e*` ask, and so
+  does a variable named like a key or token.
 - **Repository:** before a git command is approved, `gitrepo.py` reads the settings of every repository it may run in.
   Settings and hooks that can start a program (`core.fsmonitor`, `diff.*.textconv`, `pager.*`, `filter.*`,
   `post-index-change`) or that aren't known send the command to the prompt. Reason in the log: `git-repo:...`.
 - **Settings of your own** (user git config, shell profile, programs on `PATH`) are trusted.
 
-T2 means "changes nothing". It doesn't mean "shows nothing private": `docker logs` or `docker inspect` can print secrets.
+T2 means "changes nothing". It doesn't mean "shows nothing private": `docker logs`, `docker inspect` or a search through a whole
+folder can print secrets.
 A path put together at run time can still point to a network share.
 
 To let another command pass, add it to `readonly.py` with a test for its harmful options. A policy pattern alone isn't enough.
@@ -146,6 +150,10 @@ Antigravity notes:
 - Claude Code runs hook commands in Git Bash on Windows. Unquoted backslashes disappear there, so the path is quoted and
   uses forward slashes. The earlier unquoted `uv run` command never started the gate: the dialog appeared and nothing was logged.
 - Codex needs the level `{"hooks": [...]}` under `PermissionRequest`. A flat entry isn't loaded.
+- The hook only runs when Claude Code is about to ask. In auto mode its classifier answers most commands first; those never reach
+  the gate and aren't in its log. In `plan`, `dontAsk` and bypass modes the gate leaves the decision to Claude Code.
+- The session's folder must be in an enrolled repository, a direct child of the projects folder. Sessions elsewhere, such as in a
+  `*.worktrees` folder, keep asking (`unenrolled-cwd`).
 - Don't add `"onFailure": "block"` to a `PermissionRequest` hook. A failure would then deny the request instead of asking.
 
 `hook --harness <name> --no-jev` never calls a model. T2 is still approved and T3 goes to the native prompt
@@ -253,4 +261,4 @@ On Windows workstations, cross-harness lifecycle and permission hooks have speci
 
 2. **GUI Environment PATH Boundaries:**
    - GUI desktop applications (Cursor IDE, Antigravity) do not run shell profile scripts (such as PowerShell `$PROFILE`) on startup. Consequently, binaries located in WinGet or Cargo paths (such as `uv.exe`) may not be on their `PATH`.
-   - **Rule:** Hook definitions for GUI harnesses must invoke Python directly via the resolved virtual environment path (`D:\Projects\_agent-infra\jev\.venv\Scripts\python.exe`) rather than relying on bare `uv run`. Claude Code needs the same direct path, quoted and with forward slashes, because it runs hooks in Git Bash.
+   - **Rule:** Hook definitions for GUI harnesses must invoke Python directly via the resolved virtual environment path (`D:\Projects\_agent-infra\jev\.venv\Scripts\python.exe`) rather than relying on bare `uv run`. Claude Code needs the same direct path, quoted and with forward slashes, because it runs hooks in Git Bash. The Cursor and Codex entries still use `uv run`; where `uv` isn't on their `PATH`, change them to the direct path.

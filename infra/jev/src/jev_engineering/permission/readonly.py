@@ -15,11 +15,14 @@ Rules for changes:
 
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from ..policy import screen
 
 
 class Unproven(Exception):
@@ -57,6 +60,13 @@ class Arg:
 EXPANSION = re.compile(r"\0([^\0]*)\0")
 UNC = re.compile(r"^(?:-\w|--[\w-]+=)?(?:[/\\]{2,}[\w.$?\0\1]|[/\\][\0\1])")
 PLAIN = re.compile(r"(?!//|/$)[\w./:@^~%+=][\w./:@^~%+=,-]*")
+# The policy looks for secret files in the command as written. These cover what the shell puts together: quotes, variables, wildcards.
+SECRET_FILES = (".env", ".env.local", "secrets.json", ".credentials.json", "credentials", "id_rsa", "id_ed25519", "auth.json", "oauth_creds.json",
+                "server.pem", "server.key")
+SECRET_FOLDERS = re.compile(r"(?:^|[\\/])\.(?:ssh|gnupg|aws|azure|kube)(?:[\\/]|$)", re.I)
+SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL", re.I)
+# A file in one of these folders can start programs or change what an agent may do.
+PROTECTED = re.compile(r"(?:^|[\\/])(?:\.git|\.claude|\.codex|\.cursor|\.gemini|\.grok|\.agents?|\.husky|\.vscode)(?:[\\/]|$)", re.I)
 SPECIAL_CHARS = re.compile("[\u2018-\u201f\u2010-\u2015\u2212]")  # PowerShell reads these as quotes and dashes
 
 
@@ -73,6 +83,7 @@ class Context:
     git: list[tuple[Path | None, str]] = field(default_factory=list)
     loops: int = 0
     either: bool = False                # after "||" or "!": a later "&&" doesn't prove that the last cd worked
+    redirects: list[Arg] = field(default_factory=list)  # PowerShell: files that some command redirects into
     writes: bool = False                # a plain redirect into a file; the policy judges its target
     container: bool = False
     depth: int = 0
@@ -101,6 +112,12 @@ class Context:
                 raise Unproven("folder-outside")
             found.add(Path(resolved))
         return found
+
+    def write(self, target: Arg, base: set[Path | None]) -> None:
+        """A redirect into a file: only below an allowed folder and not where programs or agents are set up."""
+        if any(PROTECTED.search(str(path)) for path in self.folders(self.fill(target), base)):
+            raise Unproven("redirect-protected")
+        self.writes = True
 
     def cd(self, target: Arg) -> None:
         if self.loops:
@@ -224,7 +241,7 @@ class Options:
                     used.append((letter, ""))
                     j += 1
             i += 1
-        if self.positional is not None and len(rest) > self.positional:
+        if self.positional is not None and (len(rest) > self.positional or any(a.glob for a in args)):
             raise Unproven("too-many-arguments")
         if self.check:
             self.check(rest, used)
@@ -347,7 +364,7 @@ def _sed_script(script: str) -> None:
         nonlocal i
         while i < n and script[i] != delimiter:
             if script[i] == "[":  # sed reads the delimiter inside [...] as text
-                m = re.compile(r"\[\^?\]?[^\]]*\]").match(script, i)
+                m = re.compile(r"\[\^?\]?(?:\[[:.=][^\]]*[:.=]\]|[^\]\[])*\]").match(script, i)
                 if not m or delimiter in m.group() or "\\]" in m.group():
                     raise Unproven("sed-brackets")
                 i = m.end()
@@ -408,12 +425,18 @@ def _sed_script(script: str) -> None:
             raise Unproven("sed-script")
 
 
+def _plain_script(script: str, args: list[Arg]) -> None:
+    if any(a.glob and a.value == script for a in args):
+        raise Unproven("script-with-wildcard")  # a matching file name would replace the script
+
+
 def _sed(args: list[Arg], _ctx: Context) -> None:
     def check(rest: list[str], used: list[tuple[str, str]]) -> None:
         scripts = [value for name, value in used if name in ("e", "expression")] or rest[:1]
         if not scripts:
             raise Unproven("sed-script")
         for script in scripts:
+            _plain_script(script, args)
             _sed_script(script)
     Options(flags="nErsuz", values="e", long="quiet silent regexp-extended separate unbuffered null-data", long_values="expression", check=check).read(args)
 
@@ -421,6 +444,7 @@ def _sed(args: list[Arg], _ctx: Context) -> None:
 def _awk(args: list[Arg], _ctx: Context) -> None:
     def check(rest: list[str], _used: list[tuple[str, str]]) -> None:
         program = rest[0] if rest else "\0"
+        _plain_script(program, args)
         if "\0" in program or "\1" in program or re.search(r"[>@]|getline|system|\|", program.replace("||", "").replace(">=", "")):
             raise Unproven("awk-program")
     Options(values="Fv", grouped=False, check=check).read(args)
@@ -592,6 +616,20 @@ VERSION_TOOLS = {name: {"--version", "--help", *extra.split()} for name, extra i
     "grok": "-V -h", "rg": "-V -h", "jq": "-V -h", "ruff": "-V -h", "bash": ""}.items()}
 
 
+NO_CONTENT = {"ls", "dir", "echo", "printf", "test", "stat", "du", "find", "which", "where"}  # these show no file content
+
+
+def _no_secrets(args: list[Arg]) -> None:
+    text = " ".join(EXPANSION.sub("", a.value).replace(":", " ") for a in args)  # HEAD:.env
+    if screen(text)["reason"] == "sensitive_path_or_secret" or any(SECRET_FOLDERS.search(a.value) for a in args):
+        raise Unproven("secret-file")
+    for arg in args:
+        # "*" also matches hidden files in PowerShell. A wildcard without a fixed part ("*", "docs/*") names nothing secret on purpose.
+        pattern = re.split(r"[\\/:]", arg.value)[-1].lower()
+        if arg.glob and re.search(r"^\.|\w\w", re.sub(r"\[[^\]]*\]", "", pattern)) and any(fnmatch.fnmatchcase(f, pattern) for f in SECRET_FILES):
+            raise Unproven("secret-file")
+
+
 FOLDER_COMMANDS = ("cd", "pushd", "chdir", "set-location", "push-location", "sl")
 
 
@@ -603,6 +641,8 @@ def _command(words: list[Arg], ctx: Context) -> None:
         raise Unproven("command-from-variable")
     if any(UNC.search(a.value) for a in args):
         raise Unproven("network-path")
+    if name not in NO_CONTENT:
+        _no_secrets(args)
     if name in VERSION_TOOLS and len(args) == 1 and args[0].value in VERSION_TOOLS[name]:
         return
     if name in FOLDER_COMMANDS:
@@ -633,6 +673,7 @@ class Statement:
     separator: str                                      # what stands before it
     words: list[Arg]
     inner: list[list[Statement]] = field(default_factory=list)  # its $(...) commands
+    writes: list[Arg] = field(default_factory=list)             # files it redirects into
 
 
 def _bash_words(text: str, ctx: Context, i: int = 0, nested: bool = False) -> tuple[list[Statement], int]:
@@ -641,16 +682,15 @@ def _bash_words(text: str, ctx: Context, i: int = 0, nested: bool = False) -> tu
     words: list[Arg] = []
     inner: list[list[Statement]] = []
     before = ";"
-    redirected = False
+    writes: list[Arg] = []
     n = len(text)
 
     def end(sep: str) -> None:
-        nonlocal words, before, inner, redirected
-        if redirected and not words:
+        nonlocal words, before, inner, writes
+        if writes and not words:
             raise Unproven("redirect-without-command")
-        redirected = False
         if words:
-            out.append(Statement(before, words, inner))
+            out.append(Statement(before, words, inner, writes))
             before = sep
         elif inner:
             raise Unproven("substitution")
@@ -658,7 +698,7 @@ def _bash_words(text: str, ctx: Context, i: int = 0, nested: bool = False) -> tu
             raise Unproven("empty-command")
         elif before in ("\n", ";"):
             before = sep
-        words, inner = [], []
+        words, inner, writes = [], [], []
 
     def variable(quoted: bool) -> str:
         nonlocal i
@@ -668,6 +708,8 @@ def _bash_words(text: str, ctx: Context, i: int = 0, nested: bool = False) -> tu
             if not m:
                 raise Unproven("expansion")
             i = m.end()
+            if SECRET_NAME.search(m.group(2)):
+                raise Unproven("secret-variable")
             return "\0(\0" if m.group(1) or m.group(3) else f"\0{m.group(2)}\0"
         if text.startswith("$(", i) and not text.startswith("$((", i):
             statements, i = _bash_words(text, ctx, i + 2, True)
@@ -679,6 +721,8 @@ def _bash_words(text: str, ctx: Context, i: int = 0, nested: bool = False) -> tu
             i += 1
             return "$"
         i = m.end()
+        if SECRET_NAME.search(m.group(0)):
+            raise Unproven("secret-variable")
         return f"\0{m.group(0)}\0"
 
     def word() -> Arg:
@@ -735,7 +779,7 @@ def _bash_words(text: str, ctx: Context, i: int = 0, nested: bool = False) -> tu
         if ch in " \t":
             i += 1
         elif ch == ")" and nested:
-            if words or inner or redirected:
+            if words or inner or writes:
                 end(";")
             return out, i + 1
         elif text.startswith("\\\n", i):
@@ -764,8 +808,9 @@ def _bash_words(text: str, ctx: Context, i: int = 0, nested: bool = False) -> tu
             if operator == "<":
                 if target.expands or target.glob or UNC.search(target.value) or target.value.startswith("/dev/") and target.value != NULL:
                     raise Unproven("input-redirect")  # /dev/tcp/host/port opens a connection
+                _no_secrets([target])
             elif target.value != NULL:
-                ctx.writes = redirected = True
+                writes.append(target)
         elif ch in ";|&\n":
             end("|" if ch == "&" else ch)
             i += 2 if text.startswith("|&", i) else 1
@@ -773,7 +818,7 @@ def _bash_words(text: str, ctx: Context, i: int = 0, nested: bool = False) -> tu
             words.append(word())
     if nested:
         raise Unproven("substitution")
-    if words or inner or redirected:
+    if words or inner or writes:
         end(";")
     return out, i
 
@@ -789,7 +834,13 @@ def _bash_statements(statements: list[Statement], ctx: Context) -> None:
     for statement in statements:
         ctx.separator(statement.separator)
         for inner in statement.inner:
-            _bash_statements(inner, ctx.subshell())
+            shell = ctx.subshell()
+            _bash_statements(inner, shell)
+            ctx.writes |= shell.writes
+        for target in statement.writes:
+            if target.value.startswith("/dev/"):
+                raise Unproven("redirect-device")
+            ctx.write(target, ctx.here)
         _bash_command(statement.words, ctx)
 
 
@@ -815,6 +866,7 @@ def _bash_command(words: list[Arg], ctx: Context) -> None:
             ctx.loops += 1
             if any(UNC.search(w.value) or re.fullmatch(r"[/\\]+", w.value) for w in words[3:]):
                 raise Unproven("network-path")
+            _no_secrets(words[3:])
             if plain and all(PLAIN.fullmatch(w.value) for w in words[3:]):
                 ctx.plain.add(words[1].raw)
             return
@@ -898,6 +950,8 @@ def _ps_tokens(text: str, ctx: Context) -> list[Token]:
         if not m:
             raise Unproven("expansion")
         i = m.end()
+        if SECRET_NAME.search(m.group(1)):
+            raise Unproven("secret-variable")
         return m.group(1)
 
     while i < n:
@@ -957,7 +1011,7 @@ def _ps_tokens(text: str, ctx: Context) -> list[Token]:
                     target = re.compile(r"""\s*(?:'[^']+'|"[^"$`]+"|[^\s;|&(){}'"`,$<>@]+)(?=[\s;|)}]|$)""").match(text, i)
                     if not target:
                         raise Unproven("redirect")
-                    ctx.writes = True
+                    ctx.redirects.append(Arg(target.group().strip().strip("'\""), glob=bool(re.search(r"[*?\[]", target.group()))))
                 i = target.end()
         elif m := re.compile(r"[+-]?=").match(text, i) if out and out[-1].kind == "var" else None:
             i = m.end()
@@ -1154,11 +1208,16 @@ class _PowerShell:
             self.i, first = self.i + 1, False
         if first or self.peek().glued and self.peek().kind in ("(", "{", "="):
             raise Unproven("argument")
-        return Arg(value, quoted, loose)
+        return Arg(value, quoted, loose, bool(re.search(r"[*?\[]", value)))
 
     def cmdlet(self, head: str, args: list[Arg]) -> None:
+        args = [self.ctx.fill(a) for a in args]
+        if head not in ("get-childitem", "test-path", "write-output", "write-host", "join-path", "split-path"):
+            _no_secrets(args)
         for arg in args:
-            text = self.ctx.fill(arg).value.lower()
+            text = arg.value.lower()
+            if re.match(r"(?:-\w+:)?(?:env|variable|function|cert|hk\w+):", text):
+                raise Unproven("provider-path")  # such as env:, which holds tokens
             if any(UNC.search(part) for part in (text, text.partition(":")[2])) or re.match(r"(?:microsoft\.powershell\.core\\)?filesystem::", text):
                 raise Unproven("network-path")
             if text.startswith("-") and not arg.quoted and text.split(":")[0] not in PS_PARAMETERS and not PS_NUMBER.match(text):
@@ -1170,6 +1229,8 @@ class _PowerShell:
 def _powershell(text: str, ctx: Context) -> None:
     parser = _PowerShell(text, ctx)
     parser.block("end")
+    for target in ctx.redirects:
+        ctx.write(target, ctx.seen)
 
 
 # --------------------------------------------------------------------------- entry point
