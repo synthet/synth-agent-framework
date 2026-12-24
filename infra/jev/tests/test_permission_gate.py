@@ -52,11 +52,11 @@ SECRET_FILE = "." + "env"  # spelled apart so the advisory PreToolUse hook does 
     ("git -C src status", "T2"),
     ("cd src && git diff --stat | head -20", "T2"),
     ("Get-ChildItem -Recurse | Select-Object -First 5", "T2"),
-    ("$lines = Get-Content 'src/a.py'; $lines[0..5]", "T2"),
+    ("$lines = Get-Content 'src/a.py'; $lines[0..5]", "T4"),
     ("gh pr view 5 --json state", "T2"),
     ("docker ps --format '{{.Names}}'", "T2"),
-    ("for f in a b; do cat \"$f\"; done", "T2"),
-    ("awk '{print $1}' f", "T2"),
+    ("for f in a b; do cat \"$f\"; done", "T4"),
+    ("awk '{print $1}' f", "T4"),
     ("python -m pytest -q tests/test_a.py", "T3"),
     ("MSYS_NO_PATHCONV=1 timeout 60 python -m pytest", "T3"),
     ("uv run python scripts/x.py --check", "T3"),
@@ -68,7 +68,7 @@ SECRET_FILE = "." + "env"  # spelled apart so the advisory PreToolUse hook does 
     ("curl -s http://127.0.0.1:7860/api/health", "T3"),
     ("git commit -m 'feat: x'", "T3"),
     ("git -C src commit -m 'feat: x'", "T3"),
-    ("echo hi > out.txt", "T3"),
+    ("echo hi > out.txt", "T4"),
     ("git push origin main", "T1"),
     ("gh pr merge 5 --merge", "T1"),
     ("docker exec db psql -c 'select 1'", "T1"),
@@ -272,7 +272,7 @@ def test_render_native_rules(env):
             assert not inner.startswith("~"), f"Antigravity deny path must be absolute, got {entry}"
     # native allow prefixes must all be static-safe by the grammar
     for prefix in policy.raw["native"]["allow"]:
-        assert classify(prefix, policy, dialect="powershell" if prefix[0].isupper() else None).tier == "T2", prefix
+        assert classify(prefix, policy, dialect="powershell" if prefix[0].isupper() else "bash").tier == "T2", prefix
     for prefix in policy.raw["native"]["ask"]:
         assert classify(prefix + " x", policy).tier in ("T0", "T1"), prefix
 

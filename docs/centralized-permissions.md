@@ -59,42 +59,43 @@ Compound commands are split on `&&`, `||`, `;`, `|`, and newlines for both bash 
 |---|---|---|---|---|
 | **T0** | **Deny** | Native deny rule | No | `diskpart`, `format`, `reg delete`, `Set-ExecutionPolicy`, destructive disk/VM resets, `.git/config` mutations. |
 | **T1** | **Human Ask** | Native prompt | No | `git push`, `gh pr create/merge`, `git reset --hard`, `git clean`, `docker compose down`, dependency installs (`npm/pip/uv install`), remote network requests (`curl` to external hosts), process termination (`Stop-Process`, `taskkill`). |
-| **T2** | **Static-Safe** | Broad native allow | No | Commands [proven to only read](#how-t2-is-proven): `git status/diff/log/show/branch/rev-parse/merge-base/check-ignore`, `rg`, `grep`, `findstr`, `netstat`, `ls`, `dir`, `cat`, `head`, `tail`, `wc`, read-only `sed` and `awk`, `Get-Content`, `Get-ChildItem`, `Test-Path`. |
-| **T3** | **Jev-Eligible** | Native prompt | **Yes** (at least 0.88 / 0.80 / 0.75 per question) | Project code execution within workspace: `python <script>`, `pytest`, `npm test`, `dotnet build/test`, `cargo check/test`, `uv run`, local git writes (`git add`, `git commit -m`, `git switch`), local file creation/moving in repo/scratch, a redirect into a file there. |
+| **T2** | **Static-Safe** | Broad native allow | No | Plainly written commands [proven to only read](#how-t2-is-proven): `git status/diff/log/show/branch/rev-parse/merge-base/check-ignore`, `rg`, `grep`, `netstat`, `ls`, `cat`, `head`, `tail`, `wc`, `sed -n 1,20p`, `Get-Content`, `Get-ChildItem`, `Test-Path`. |
+| **T3** | **Jev-Eligible** | Native prompt | **Yes** (at least 0.88 / 0.80 / 0.75 per question) | Project code execution within workspace: `python <script>`, `pytest`, `npm test`, `dotnet build/test`, `cargo check/test`, `uv run`, local git writes (`git add`, `git commit -m`, `git switch`), local file creation/moving in repo/scratch. |
 | **T4** | **Unclassified** | Native prompt | No | Unknown commands or custom binaries, and T2 candidates that can't be proven. Abstains and prompts the user; mined for future classification. |
 
 ### How T2 is proven
 
-The T2 patterns in the policy look at how a segment starts, so they only name candidates. `readonly.py` must then read
-the whole command. It knows a small part of Bash and PowerShell and a list of allowed options per command. Anything it
-doesn't know becomes T4 and goes to the native prompt.
+The T2 patterns in the policy look at how a segment starts, so they only name candidates. `readonly.py` must then read the whole
+command. Anything it doesn't read with certainty becomes T4 and goes to the native prompt.
 
-- **Options:** exact names only. `git diff --output=F`, `git diff --outp=F`, `sort -oF`, `rg --pre=X` and `sed 's/a/b/w F'` ask.
-- **Shell:** heredocs, functions, `eval`, calls through a variable and settings such as `PATH=` or `GIT_PAGER=evil` ask. A
-  command inside `$(...)` must pass the same rules. PowerShell method calls and `ForEach-Object <name>` ask.
-- **Dialect:** Claude Code's tool name says which shell reads the command. Other harnesses don't say it, and Codex calls every shell
-  `Bash`. Then the command must be proven for both shells.
-- **Variables:** a value never helps to approve a command, only to refuse it. A variable may stand for a file or name if every value the
-  command gives it is one plain word, and the command must also be harmless when the variable is empty. `F=src/a.py; cat $F` passes;
-  `X=list; git stash $X` and `X='-n 5'; git log $X` aren't T2.
-- **Redirects:** into a file in an allowed folder is T3. Outside, into a folder such as `.git` or `.claude`, or to a name with a
-  wildcard or an unknown variable, it goes to the prompt.
-- **Secrets:** the words are checked again after quotes and known variables are resolved, against a list of usual names such as `.env`,
-  `id_rsa`, `.netrc` and `*.key`. `cat .en''v` and `cat .e*` ask, and so do variables named like a key or token, `env:` in
-  PowerShell and `env` in `jq`. A secret in a file with another name isn't recognized.
+- **Plain commands only:** bare words and whole quoted words with a space between them, joined by `&&`, `||`, `;`, `|` or a line
+  break. `2>&1` and `2>/dev/null` (`2>$null` in PowerShell) may stand at the end of a command. `cd 'D:/x' && git show HEAD:a | head -5`
+  passes.
+- **What asks:** variables, `$(...)`, assignments, loops, `if`, comments, heredocs, redirects into files, glued quotes such as
+  `'a'b`, a `*` outside a folder path such as `src/*.py`, nested shells, and every PowerShell expression or script block. Many of
+  these are harmless. Asking for them is on purpose, because a reader that understood them was wrong three times.
+- **Commands and options:** listed in `readonly.py`, with exact option names. `git diff --output=F`, `git diff --outp=F`, `sort -oF`,
+  `rg --pre=X` and `sed 's/a/b/w F'` ask. `sed` passes only as `sed -n 1,20p file`. `awk`, `jq` and `docker logs` always ask.
+- **Shell:** Claude Code's tool name says which shell reads the command. Other harnesses don't say it, and Codex calls every shell
+  `Bash`. Then the command must be proven for both shells, so most programs other than `git`, `gh` and `rg` ask.
+- **Paths:** network shares, `/proc`, `/dev` and PowerShell drives such as `env:` ask, wherever they stand in a word.
+- **Secrets:** each word is compared with usual names such as `.env`, `id_rsa`, `.netrc` and `*.key`, also behind an option letter.
+  A secret in a file with another name isn't recognized.
 - **Repository:** before a command with git in it is approved, by the rules or by the model, `gitrepo.py` reads the settings of every
-  folder that a `cd` or `git -C` in the command may lead to. Git calls inside a script or test run aren't visible to it.
+  folder that a `cd` or `git -C` in the command may lead to. For this, a command with git in it must be plainly written too. Git calls
+  inside a script or test run aren't visible to it.
   Settings and hooks that can start a program (`core.fsmonitor`, `diff.*.textconv`, `pager.*`, `filter.*`,
   `post-index-change`) or that aren't known send the command to the prompt. For git commands that do more than read, such as
   `git commit` and `git fetch`, that also holds for every active hook, `core.editor`, `core.sshCommand`, `credential.*`, `http.*`,
   submodule settings and addresses like `ext::...`. Reason in the log: `git-repo:...`.
 - **Settings of your own** (user git config, shell profile, programs on `PATH`) are trusted.
 
-T2 means "changes nothing". It doesn't mean "shows nothing private": `docker logs`, `docker inspect` or a search through a whole
-folder can print secrets.
-A path that is only known at run time, such as `cat "$(cat list)"`, can still point to a secret file or a network share.
+T2 means "changes nothing". It doesn't mean "shows nothing private": a search through a whole folder can print secrets.
+A list of files that a program reads itself, as in `sha256sum -c list`, can still point to a secret file or a network share.
 
-To let another command pass, add it to `readonly.py` with a test for its harmful options. A policy pattern alone isn't enough.
+To let another command pass, add it to `readonly.py` with a test for its harmful options. A policy pattern alone isn't enough. Don't
+teach the reader more shell syntax without adding its pieces to `tests/test_permission_shells.py`, which compares it with real Bash
+and PowerShell.
 
 The `native.allow` prefixes are not checked this way. A harness applies them itself, before the hook, so `git diff:*`
 there still allows `git diff --output=F`.

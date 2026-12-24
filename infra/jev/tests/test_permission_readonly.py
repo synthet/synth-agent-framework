@@ -150,44 +150,51 @@ def test_risky_forms_are_not_approved_when_the_shell_is_unknown(env, command):
 
 
 HARMLESS_BASH = [
-    "git status", "git status -sb", "git status --porcelain=v1 -uno", "git -C src status", "git --no-pager log --oneline -5",
-    "git log --oneline -n 20 --graph --all", "git log -1 --format='%h %ci %s' origin/main", "git log --since='2 days ago' --author=x -- src",
-    "git diff --stat HEAD~1", "git diff --name-only main...HEAD", "git diff --cached -- src/a.py", "git diff --no-ext-diff --no-textconv",
-    "git show HEAD:src/a.py | head -20", "git show --stat HEAD", "git stash list", "git stash show -p 'stash@{0}'", "git show stash@{0}",
-    "git branch -a", "git branch --show-current", "git branch --contains HEAD", "git rev-parse --show-toplevel", "git rev-list --count HEAD..main",
-    "git ls-files 'src/*.py'", "git ls-tree -r --name-only HEAD src", "git merge-base HEAD main", "git blame -L 1,20 src/a.py",
-    "git grep -n foo", "git grep -nE 'a|b' -- src", "git worktree list", "git remote -v", "git config --get user.name", "git cat-file -t HEAD",
-    "git for-each-ref --format='%(refname)' refs/heads", "git describe --tags", "git shortlog -sn", "git check-ignore -v a",
-    "cd src && git diff --stat | head -20", "cd ../other && git show origin/master:defaults/AGENTS.md", "cd src; git status",
-    "rg -n 'foo|bar' src", "rg -tpy --files-with-matches foo", "rg -g '*.py' -A3 foo src", "rg \"it's\" src", "grep -rn foo src/ | head -5",
-    "grep -c '>' a.txt", "sort -k2,2n a.txt | uniq -c | sort -rn | head", "sort -t, -k1 a", "find . -name '*.py' -not -path './.venv/*'",
-    "find src -type f -mtime -2 | wc -l", "sed -n '1,20p' a.txt", "sed -n 5p a", "sed 's/a/b/g' a",
-    "sed -n '/start/,/end/p' a", "sed -e 's|a/b|c|' -e '3d' a", "sed '/^$/d;s/x/y/' a", "awk '{print $1}' f", "awk -F: '{print $1, $NF}' f",
-    "awk 'NR==5 || NR==6' f", "ls -la", "ls *.py", "cat a b", "cat 'a b.txt' 2>/dev/null", "ls missing 2>&1 | tail -3", "wc -l < a.txt",
-    "head -c 100 a", "tail -n +5 a", "diff -u a b", "du -sh .", "stat a", "jq -r '.a[] | .b' f.json", "echo \"$HOME\"", "echo hi; echo done",
-    "for f in a b; do cat \"$f\"; done", "for f in src/*.py; do echo $f; wc -l $f; done", "if [ -f a ]; then cat a; else echo no; fi",
-    "[ -d src ] && ls src", "test -f a || echo missing", "while true; do ls; break; done",
-    "for n in 17 18; do gh pr view $n --json state; done", "for m in 2277eec 2cd5df0; do git diff --stat $m^1 $m; done", "exit $?",
-    "sed 's/[[:space:]]*$//' f", "for f in a b; do cat $f; done; for f in c d; do cat $f; done",
-    'echo "$r -> $(gh api repos/a/b --jq .name 2>&1 | head -1)"', "wc -l docs/*.md $(git ls-files src)", "sha=$(git rev-parse HEAD); echo $sha",
-    "for i in $(seq 1 3); do sleep 1; done", 'echo "exit ${PIPESTATUS[0]}"', "echo \"${X:-unset} ${#X} ${X##*/}\"", "for r in a b; do gh api repos/x/$r --jq .name; done",
-    '[ "$(git rev-parse HEAD)" = abc ] && echo same', "awk '$1>=\"2026\"' f", "timeout 10 git status", "LC_ALL=C sort a",
-    "NAME=x; echo $NAME", "GIT_PAGER=cat git log -3", "ls # a comment", "python --version", "node -v", "gh --version",
-    "gh pr view 5 --json state", "gh pr list -R a/b --state open --limit 5", "gh pr checks 5", "gh run view 5 --log-failed", "gh api repos/a/b/pulls --jq '.[].number'",
-    "docker ps --format '{{.Names}}'", "docker logs --tail 5 x", "docker compose ps", "date +%F", "date -u '+%H:%M'", "which git", "pwd",
-    "bash -c 'git status && ls'", "llmwiki search 'gate' --limit 5", "echo 'a; b && c > d $(x)'", "printf '%s\\n' a", "test -n \"$X\"", "git diff -- \"$X\"",
+    'git status', 'git status -sb', 'git status --porcelain=v1 -uno', 'git -C src status', 'git --no-pager log --oneline -5',
+    'git log --oneline -n 20 --graph --all', "git log -1 --format='%h %ci %s' origin/main", "git log --since='2 days ago' --author=x -- src",
+    'git diff --stat HEAD~1', 'git diff --name-only main...HEAD', 'git diff --cached -- src/a.py', 'git diff --no-ext-diff --no-textconv',
+    'git show HEAD:src/a.py | head -20', 'git show --stat HEAD', 'git stash list', "git stash show -p 'stash@{0}'", 'git branch -a',
+    'git branch --show-current', 'git branch --contains HEAD', 'git rev-parse --show-toplevel', 'git rev-list --count HEAD..main',
+    "git ls-files 'src/*.py'", 'git ls-tree -r --name-only HEAD src', 'git merge-base HEAD main', 'git blame -L 1,20 src/a.py', 'git grep -n foo',
+    "git grep -nE 'a|b' -- src", 'git worktree list', 'git remote -v', 'git config --get user.name', 'git cat-file -t HEAD',
+    "git for-each-ref --format='%(refname)' refs/heads", 'git describe --tags', 'git shortlog -sn', 'git check-ignore -v a',
+    'cd src && git diff --stat | head -20', 'cd ../other && git show origin/master:defaults/AGENTS.md', 'cd src; git status', "rg -n 'foo|bar' src",
+    'rg -tpy --files-with-matches foo', "rg -g '*.py' -A3 foo src", 'rg "it\'s" src', 'grep -rn foo src/ | head -5', "grep -c '>' a.txt",
+    'sort -k2,2n a.txt | uniq -c | sort -rn | head', 'sort -t, -k1 a', "find . -name '*.py' -not -path './.venv/*'",
+    'find src -type f -mtime -2 | wc -l', "sed -n '1,20p' a.txt", 'sed -n 5p a', 'ls -la', 'cat a b', "cat 'a b.txt' 2>/dev/null",
+    'ls missing 2>&1 | tail -3', 'head -c 100 a', 'tail -n +5 a', 'diff -u a b', 'du -sh .', 'stat a', 'echo hi; echo done', 'timeout 10 git status',
+    'python --version', 'node -v', 'gh --version', 'gh pr view 5 --json state', 'gh pr list -R a/b --state open --limit 5', 'gh pr checks 5',
+    'gh run view 5 --log-failed', "gh api repos/a/b/pulls --jq '.[].number'", "docker ps --format '{{.Names}}'", 'date +%F', "date -u '+%H:%M'",
+    'which git', 'pwd', "echo 'a; b && c > d $(x)'",
+]
+# Harmless, but not plainly written. Asking for these is the price of a reader that stays simple.
+ASKS_BASH = [
+    'git show stash@{0}', "sed 's/a/b/g' a", "sed -n '/start/,/end/p' a", "sed -e 's|a/b|c|' -e '3d' a", "sed '/^$/d;s/x/y/' a", "awk '{print $1}' f",
+    "awk -F: '{print $1, $NF}' f", "awk 'NR==5 || NR==6' f", 'ls *.py', 'wc -l < a.txt', "jq -r '.a[] | .b' f.json", 'echo "$HOME"',
+    'for f in a b; do cat "$f"; done', 'for f in src/*.py; do echo $f; wc -l $f; done', 'if [ -f a ]; then cat a; else echo no; fi',
+    '[ -d src ] && ls src', 'test -f a || echo missing', 'while true; do ls; break; done', 'for n in 17 18; do gh pr view $n --json state; done',
+    'for m in 2277eec 2cd5df0; do git diff --stat $m^1 $m; done', 'exit $?', "sed 's/[[:space:]]*$//' f",
+    'for f in a b; do cat $f; done; for f in c d; do cat $f; done', 'echo "$r -> $(gh api repos/a/b --jq .name 2>&1 | head -1)"',
+    'wc -l docs/*.md $(git ls-files src)', 'sha=$(git rev-parse HEAD); echo $sha', 'for i in $(seq 1 3); do sleep 1; done',
+    'echo "exit ${PIPESTATUS[0]}"', 'echo "${X:-unset} ${#X} ${X##*/}"', 'for r in a b; do gh api repos/x/$r --jq .name; done',
+    '[ "$(git rev-parse HEAD)" = abc ] && echo same', 'awk \'$1>="2026"\' f', 'LC_ALL=C sort a', 'NAME=x; echo $NAME', 'GIT_PAGER=cat git log -3',
+    'ls # a comment', 'docker logs --tail 5 x', 'docker compose ps', "bash -c 'git status && ls'", "llmwiki search 'gate' --limit 5",
+    "printf '%s\\n' a", 'test -n "$X"', 'git diff -- "$X"',
 ]
 
 HARMLESS_POWERSHELL = [
-    "git status", "git log --oneline -5", "Get-ChildItem -Recurse | Select-Object -First 5", "Get-ChildItem src -Filter *.py -Recurse -File",
-    "$lines = Get-Content 'src/a.py'; $lines[0..5]", "Get-Content a.txt -Tail 20", "Get-Content \"a b.txt\" | Select-String -Pattern 'x' -Context 2",
-    "Get-ChildItem | Where-Object { $_.Length -gt 100 } | Sort-Object Length -Descending",
-    "Get-ChildItem | ForEach-Object { $_.Name }", "Get-ChildItem | Select-Object Name, Length | Format-Table -AutoSize", "Test-Path a; Test-Path b",
-    "if (Test-Path a) { Get-Content a } else { 'no' }", "foreach ($f in Get-ChildItem) { $f.Name }", "Get-Content a 2>$null", "ls src", "cat a",
-    "$x = git status; $x", "git show HEAD:a | Select-Object -First 3", "Get-Command git -ErrorAction SilentlyContinue", "\"a $x b\"",
-    "Get-Process | Measure-Object", "Get-FileHash a -Algorithm SHA256", "Set-Location src; git status", "Set-Location src && git status",
-    "Get-Content a | ConvertFrom-Json", "Write-Output 'done' # comment", "rg -n foo src",
-    "Get-Item 'D:\\x\\' | Select-Object Name", "$env:USERNAME", "Get-Date -Format 'yyyy-MM-dd'",
+    'git status', 'git log --oneline -5', 'Get-ChildItem -Recurse | Select-Object -First 5', 'Get-Content a.txt -Tail 20',
+    'Get-Content "a b.txt" | Select-String -Pattern \'x\' -Context 2', 'Test-Path a; Test-Path b', 'Get-Content a 2>$null', 'ls src', 'cat a',
+    'git show HEAD:a | Select-Object -First 3', 'Get-FileHash a -Algorithm SHA256', 'Set-Location src; git status', 'Set-Location src && git status',
+    'Get-Content a | ConvertFrom-Json', 'rg -n foo src', "Get-Item 'D:\\x\\' | Select-Object Name", "Get-Date -Format 'yyyy-MM-dd'",
+]
+# Harmless, but not plainly written. Asking for these is the price of a reader that stays simple.
+ASKS_POWERSHELL = [
+    'Get-ChildItem src -Filter *.py -Recurse -File', "$lines = Get-Content 'src/a.py'; $lines[0..5]",
+    'Get-ChildItem | Where-Object { $_.Length -gt 100 } | Sort-Object Length -Descending', 'Get-ChildItem | ForEach-Object { $_.Name }',
+    'Get-ChildItem | Select-Object Name, Length | Format-Table -AutoSize', "if (Test-Path a) { Get-Content a } else { 'no' }",
+    'foreach ($f in Get-ChildItem) { $f.Name }', '$x = git status; $x', 'Get-Command git -ErrorAction SilentlyContinue', '"a $x b"',
+    'Get-Process | Measure-Object', "Write-Output 'done' # comment", '$env:USERNAME',
 ]
 
 
@@ -210,13 +217,18 @@ def test_harmless_forms_that_ask(env, command, dialect):
     assert tier(env, command, dialect) == "T4"
 
 
+@pytest.mark.parametrize("command,dialect", [(c, "bash") for c in ASKS_BASH] + [(c, "powershell") for c in ASKS_POWERSHELL])
+def test_harmless_forms_that_are_not_plainly_written_ask(env, command, dialect):
+    assert tier(env, command, dialect) == "T4"
+
+
 @pytest.mark.parametrize("command", ["git status", "git log --oneline -5", "rg -n foo src", "cd src && git diff --stat", "ls src", "cat a"])
 def test_plain_commands_pass_when_the_shell_is_unknown(env, command):
     assert tier(env, command, None) == "T2"
 
 
 @pytest.mark.parametrize("command,expected", [
-    ("echo x > out.txt", "T3"), ("git status 2> err.txt", "T3"), ("echo x > .git/hooks/post-index-change", "T1"),
+    ("echo x > out.txt", "T4"), ("git status 2> err.txt", "T4"), ("echo x > .git/hooks/post-index-change", "T1"),
     ("echo x >> .claude/settings.json", "T1"), ("ls 2> C:/Windows/x.txt", "T1"), ("ls &> C:/Windows/x.txt", "T1"),
     ("ls >| C:/Windows/x.txt", "T1"), ("python -m pytest > .git/hooks/x", "T1"), ("cd src && echo x > ../.git/config", "T1"),
 ])
@@ -334,8 +346,8 @@ def test_a_folder_without_a_repository_is_not_approved(repos):
 
 
 @pytest.mark.parametrize("command,folders", [
-    ("cd a && git status", {"a"}), ("cd a; git status", {"", "a"}), ("cd a || cd b && git status", {"", "a", "b", "a/b"}), ("! cd a && git status", {"", "a"}),
-    ("cd a | git status", {"", "a"}), ("cd a && git -C b status", {"a/b"}), ("(git status)", None),
+    ("cd a && git status", {"a"}), ("cd a; git status", {"", "a"}), ("cd a || cd b && git status", {"", "a", "b", "a/b"}), ("! cd a && git status", None),
+    ("cd a | git status", None), ("cd a && git status || git diff", {"", "a"}), ("cd a && ls\ngit status", {"", "a"}), ("cd a && git -C b status", {"a/b"}), ("(git status)", None),
 ])
 def test_every_folder_git_may_run_in_is_checked(tmp_path, command, folders):
     proof = prove(command, "bash", tmp_path, [tmp_path])
@@ -344,7 +356,7 @@ def test_every_folder_git_may_run_in_is_checked(tmp_path, command, folders):
 
 
 @pytest.mark.parametrize("command,dialect,expected", [
-    ("echo a > b", "bash", "T3"), ("ls > 'b c.txt'", "powershell", "T3"), ("mkdir -p b && ls > b/c", "bash", "T3"),
+    ("echo a > b", "bash", "T4"), ("ls > 'b c.txt'", "powershell", "T4"), ("mkdir -p b && ls > b/c", "bash", "T4"),
     ("echo a->C:/Windows/x.txt", "bash", "T1"), ("echo a > b*", "bash", "T1"), ("echo a > $OUT/x", "bash", "T1"), ("echo a > ~/x", "bash", "T1"),
     ("python -m pytest > ../../../x", "bash", "T1"), ("python -m pytest->C:/Windows/x.txt", "bash", "T1"), ("cd src && python -m pytest > ../../x", "bash", "T1"),
     ("ls > .gi''t/hooks/x", "bash", "T4"), ("x=/etc; ls > $x/y", "bash", "T1"), ("ls > .claude/x", "powershell", "T1"),

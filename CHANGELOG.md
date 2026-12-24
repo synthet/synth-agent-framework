@@ -473,8 +473,9 @@ All notable changes to this framework are documented here. The format follows
 ### Fixed
 
 - The permission gate approves a command without a model only when it is proven to only read. Before, options, variables, quotes
-  and shell keywords could hide a write or a program start, for example `git diff --output=F`. Unclear commands go to the user.
-  A redirect into a file is now T3, and git commands also need a repository without settings that start programs. The Claude
+  and shell keywords could hide a write or a program start, for example `git diff --output=F`. Only plainly written commands
+  pass now. Variables, loops, redirects into files and most PowerShell go to the user, also when they are harmless. Git commands
+  also need a repository without settings that start programs. The Claude
   Code hook command now starts under Git Bash, the Codex hook has the right shape, and `--no-jev` turns the model off
   (scf-apevn). agent-ops 0.8.33.
 - The global setup no longer copies `github`, `openaiDeveloperDocs` and `jev-engineering` from one tool's user-level MCP settings to

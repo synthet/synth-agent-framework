@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from ..policy import screen
-from .readonly import PROTECTED, prove
+from .readonly import GIT_WORD, PROTECTED, git_beside_model, prove
 
 ORDER = {"T0": 0, "T1": 1, "T4": 2, "T3": 3, "T2": 4}  # lower = riskier
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
@@ -39,9 +39,6 @@ REDIRECT = re.compile(r"(?<![<>])(?:>>?\|?|>&(?![\d-]))\s*(\"[^\"]+\"|'[^']+'|[^
 NULL_TARGETS = re.compile(r"^(?:/dev/null|nul|\$null|&\d|con)$", re.I)
 EXPRESSION = re.compile(r"^(?:\$|\[|@?['\"]|\d|-?\$)")
 GIT_C = re.compile(r"\bgit\s+-C\s+(\"[^\"]+\"|'[^']+'|\S+)")
-FOLDER_OPTION = re.compile(r"(?<!\S)-C\s+(\"[^\"]+\"|'[^']+'|[^\s'\"]+)")
-# Git told to use another repository or program than the one that is checked.
-GIT_ELSEWHERE = re.compile(r"\bGIT_(?!(?:PAGER|TERMINAL_PROMPT|OPTIONAL_LOCKS)\b)\w+['\"]?\s*=|--git-dir|--work-tree|--exec-path")
 # Wrappers whose payload is itself a command: classify the payload instead of the wrapper.
 SHELL_WRAP = re.compile(
     r"^(?:cmd(?:\.exe)?\s+/[cCkK]|(?:bash|sh|zsh)\s+-(?:l?c|c)|"
@@ -388,27 +385,17 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
         proof = prove(command, dialect, cwd, allowed_roots, container=_container)
         if proof.ok:
             return Classification("T2", worst_rule, segments, proof.git)
-        return Classification("T3", "file-redirect", segments, proof.git) if proof.writes else Classification("T4", f"not-proven:{proof.reason}", segments)
+        return Classification("T4", f"not-proven:{proof.reason}", segments)
     if worst == "T3":  # Jev judges the T3 parts; it must not have to vouch for a read-only part that hides something
         for part in read_only:
             proof = prove(part, dialect, cwd, allowed_roots, container=_container)
-            if not proof.ok and not proof.writes:
+            if not proof.ok:
                 return Classification("T4", f"not-proven:{proof.reason}", segments)
-        if not _container and re.search(r"\bgit\b", command, re.I):
-            if GIT_ELSEWHERE.search(command):
-                return Classification("T4", "git-own-settings", segments)
-            places: list[Path | None] = [cwd]
-            strict = False
-            for seg in split_segments(command):
-                has_git = re.search(r"\bgit\b.*", seg, re.I | re.S)
-                strict = strict or bool(has_git) and seg not in read_only
-                targets = strip_prefixes(seg)[1] + ([m.group(1) for m in FOLDER_OPTION.finditer(has_git.group())] if has_git else [])
-                for target in targets:
-                    found = [Path(p) for base in places if (p := _resolve_target(_substitute(target, variables), base))]
-                    places = list(dict.fromkeys(places + ([p for p in found if p.is_dir()] or found or [None])))
-                if len(places) > 32:
-                    return Classification("T4", "too-many-folders", segments)
-            git += [(folder, "any" if strict else "status") for folder in places]
+        if not _container and not _depth and GIT_WORD.search(command):
+            proof = git_beside_model(command, dialect, cwd, allowed_roots)
+            if not proof.ok:
+                return Classification("T4", f"git-not-proven:{proof.reason}", segments)
+            git = proof.git
     return Classification(worst, worst_rule, segments, git)
 
 

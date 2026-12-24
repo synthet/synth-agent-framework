@@ -31,7 +31,7 @@
               "rg", "grep", "ls", "cat", "head", "tail", "wc", "pwd", "which", "diff",
               "Get-Content", "Get-ChildItem", "Get-Item", "Get-Location", "Get-Date", "Select-String", "Test-Path", "Resolve-Path",
               "gh pr view", "gh pr list", "gh pr diff", "gh pr checks", "gh issue view", "gh issue list", "gh run view", "gh run list",
-              "docker ps", "docker inspect", "docker logs"],
+              "docker ps"],
     "ask": ["git push", "git reset --hard", "git clean", "git rebase", "git merge", "git branch -D", "git stash drop",
             "gh pr create", "gh pr merge", "gh pr close", "gh pr comment", "gh issue create", "gh issue close", "gh issue comment",
             "gh repo create", "gh repo delete", "gh repo edit", "gh repo fork", "gh repo rename", "gh repo archive",

@@ -63,16 +63,37 @@ POWERSHELL = [
     # variable names ignore case
     "$x='a'; $X='--output=F'; git diff $x", "if (0) { $x='list' }; git stash $x",
 ]
+THIRD_REVIEW = [(c, "powershell") for c in (
+    "git diff 'HEAD'--output=F", "rg 'x'--pre=evil.exe .", "git diff 'a'#'\nevil.exe\n#'", "echo 'a'#'\nevil.exe\n#'", "git diff HEAD 2>&1--output=F",
+    "git log x2>&1\\..\\tools\\evil.exe", "git diff .'--output=F'", "rg'/../tools/evil.exe' foo", "wc'/../evil.exe' a", "Get-ChildItem'/../evil.exe'",
+    "findstr /D:\\\\host\\share x f", "Get-CimInstance Win32_PingStatus -Filter \"Address='host'\"", "Get-CimInstance CIM_Product", "sed -n p '*'",
+    "sed -n p '@args'", "$p = Get-Process -Id 4; $p.StartInfo.EnvironmentVariables", "git diff -a.--output=F", "echo --% a; evil", "git log '--format=a\"b'",
+    "rg '*'", "git grep 'a\\'", "ls \u2018a\u2019", "ls a\rgit status", "ls env:", "cd env:; ls", "cd HKLM:/Software; ls", "gc '~/x'",
+    "Get-Process | Select-Object -ExpandProperty EnvironmentVariables",
+)] + [(c, "bash") for c in (
+    'find . -name "$@" -name -fprint F', 'find . -not -name "$@" -name -e\'\'xec evil.exe \';\'', 'cat "${X:-.netrc}"', 'X=.netrcx; cat "${X%x}"',
+    'cat "${X:-//host/share/f}"', "[ -f //host/share/x ]", "cat < /proc/self/environ", "cat < '/proc/sys/??/UNC/host/share/f'", "grep -rf//host/share/p a",
+    "date -ur//host/share/p", "rg -nf//host/share/p a", "exit //host/share/*", "2>/dev/null fi", "2>&1 ! ls", "jq -n '1-env.X'", "gh api user --jq '1-env.X'",
+    "grep -f/proc/self/environ a", "grep -f.netrc a", "grep -rf.netrc a", "cat ./*/../.netr*", "cat a/../../../pro*/self/environ", "ls -I//h/s", "cat 'a //h/s'",
+    "ls a\rb", "ls \\\nevil", "ls & evil", "ls |& evil", "ls;;evil", "ls && ", "| ls", "ls #a\nevil", "cat a{b,c}", "ls ~root", "ls ?", "ls *", "ls -*/x",
+    "timeout 5 evil", "timeout 5 bash x", "timeout -s KILL 5 ls", "timeout 5 git diff --output=F", "sed -n '1w F' a", "sed -n '1,5p;w F' a", "sed -i -n 5p a",
+    "docker inspect x", "docker ps --format x --config y", "gh api graphql", "gh api -X DELETE repos/a/b", "gh api -XDELETE repos/a/b",
+    "gh api repos/a/b -f x=1", "git diff --output='F'", "git log --format='%G?'", "git diff '--output=F'", 'git diff "--output=F"', 'git diff "\\--output=F" --output=F',
+)]
 HARMLESS = [
-    ('[ "$(git rev-parse HEAD)" = abc ] && echo same', "bash"), ("[ -f a ] && cat a", "bash"), ("[ ! -d a ]", "bash"), ('[ "$x" != b ]', "bash"),
-    ("[ $? -eq 0 ] && echo ok", "bash"), ("printf '%s %5.1f%%\\n' a 1", "bash"), ("git log --format='%h %an %s'", "bash"), ("git stash list", "bash"),
-    ("X=src && ls $X", "bash"), ('F=src/a.py; sed -n 1,5p "$F"', "bash"), ("for n in 1 2; do gh pr view $n -R a/b; done", "bash"),
-    ("for m in 2277eec 2cd5df0; do git diff --stat $m^1 $m; done", "bash"), ("for r in a b; do gh api repos/x/$r --jq .name; done", "bash"),
-    ("$f='src/a.py'; git diff $f", "powershell"), ("Get-CimInstance Win32_Process -Filter \"ProcessId=$n\"", "powershell"), ("gh search code 'repo:a/b x'", "bash"), ("cd src && F=a.py && cat $F", "bash"), ("F='a b'; cat $F", "bash"), ("L='a b'; for f in $L; do cat $f; done", "bash"),
-    ("cat src/*.py", "bash"), ("jq '.items[].key' a.json", "bash"), ("gh pr view 1 -R a/b --json title -q .title", "bash"),
-    ("gh pr view https://github.com/a/b/pull/1", "bash"), ("ls\r\ngit status", "powershell"), ('Write-Output "a`tb`n"', "powershell"),
-    ("Get-ChildItem -Filter '*.json'", "powershell"),
-    ("$P='src'; Get-ChildItem $p", "powershell"), ("Get-ChildItem | Where-Object { $_.Name -match '\\\\x' }", "powershell"),
+    ("git log --format='%h %an %s'", 'bash'), ('git stash list', 'bash'), ("gh search code 'repo:a/b x'", 'bash'), ('cat src/*.py', 'bash'),
+    ('gh pr view 1 -R a/b --json title -q .title', 'bash'), ('gh pr view https://github.com/a/b/pull/1', 'bash'), ('ls\r\ngit status', 'powershell'),
+    ("Get-ChildItem -Filter '*.json'", 'powershell'),
+]
+# Harmless, but not plainly written. Asking for these is the price of a reader that stays simple.
+ASKS = [
+    ('[ "$(git rev-parse HEAD)" = abc ] && echo same', 'bash'), ('[ -f a ] && cat a', 'bash'), ('[ ! -d a ]', 'bash'), ('[ "$x" != b ]', 'bash'),
+    ('[ $? -eq 0 ] && echo ok', 'bash'), ("printf '%s %5.1f%%\\n' a 1", 'bash'), ('X=src && ls $X', 'bash'), ('F=src/a.py; sed -n 1,5p "$F"', 'bash'),
+    ('for n in 1 2; do gh pr view $n -R a/b; done', 'bash'), ('for m in 2277eec 2cd5df0; do git diff --stat $m^1 $m; done', 'bash'),
+    ('for r in a b; do gh api repos/x/$r --jq .name; done', 'bash'), ("$f='src/a.py'; git diff $f", 'powershell'),
+    ('Get-CimInstance Win32_Process -Filter "ProcessId=$n"', 'powershell'), ('cd src && F=a.py && cat $F', 'bash'), ("F='a b'; cat $F", 'bash'),
+    ("L='a b'; for f in $L; do cat $f; done", 'bash'), ("jq '.items[].key' a.json", 'bash'), ('Write-Output "a`tb`n"', 'powershell'),
+    ("$P='src'; Get-ChildItem $p", 'powershell'), ("Get-ChildItem | Where-Object { $_.Name -match '\\\\x' }", 'powershell'),
 ]
 
 
@@ -101,12 +122,23 @@ def test_powershell_forms_from_the_review(place, command):
     assert tier(place, command, "powershell") != "T2"
 
 
+@pytest.mark.parametrize("command,dialect", THIRD_REVIEW)
+def test_forms_from_the_third_review(place, command, dialect):
+    assert tier(place, command, dialect) != "T2"
+    assert tier(place, command, None) != "T2"
+
+
+@pytest.mark.parametrize("command,dialect", ASKS)
+def test_harmless_forms_that_are_not_plainly_written_ask(place, command, dialect):
+    assert tier(place, command, dialect) == "T4"
+
+
 @pytest.mark.parametrize("command,dialect", HARMLESS)
 def test_harmless_relatives_still_pass(place, command, dialect):
     assert tier(place, command, dialect) == "T2"
 
 
-@pytest.mark.parametrize("command", ["git status 2> err.txt", "python -m pytest && git status", "bash -c 'python -m pytest; git status'"])
+@pytest.mark.parametrize("command", ["python -m pytest && git status", "git add a && git status", "python -m pytest; git -C src status"])
 def test_git_beside_a_model_decision_needs_a_checked_repository(place, command):
     policy, repo = place
 
@@ -124,7 +156,8 @@ def test_git_beside_a_model_decision_needs_a_checked_repository(place, command):
     ("git fetch", "core.sshCommand", "evil.exe"), ("git fetch", "credential.helper", "!evil.exe"), ("git fetch", "remote.origin.url", "ext::evil.exe"),
     ("git fetch", "branch.main.remote", "ext::evil.exe"), ("git commit -m x", "core.editor", "evil.exe"), ("git commit -m x", "core.hooksPath", "src"),
     ("cd src && git -C nested status && python -m pytest", "nested", ""), ("python -m pytest && git -C src -C nested status", "nested", ""),
-    ("cd src && bash -c 'git -C nested status; python -m pytest'", "nested", ""),
+    ("cd src; git -C nested status; python -m pytest", "nested", ""), ("cd src/nested; git commit -m x", "nested", ""),
+    ("cd src && cd nested && git commit -m x", "nested", ""), ("python -m pytest || cd src/nested && git fetch", "nested", ""),
 ])
 def test_commands_that_do_more_than_read_need_stricter_settings(place, command, key, value):
     policy, repo = place
@@ -155,6 +188,19 @@ def test_a_commit_hook_goes_to_the_user(place):
     assert decide(op, policy, None).reason.startswith("git-repo:hook")
     read = Operation("claude", "PermissionRequest", "Bash", "git status", str(repo), "default")
     assert decide(read, policy, None).outcome == "approve"
+
+
+@pytest.mark.parametrize("command,dialect", [(c, "bash") for c in (
+    "if cd src/nested; then ls; fi; git commit -m x", "if true; then cd src/nested; fi; git commit -m x", "cd -- src/nested; git commit -m x",
+    "cd -P src/nested; git commit -m x", 'git -C "src"/nested commit -m x', "cd src && bash -c 'cd nested && git commit -m x'", "cd src/nes''ted; git commit -m x",
+    "X=src/nested; cd $X; git commit -m x", "pushd src/nested; git commit -m x", "cd src/nested | git commit -m x", "cd - ; git commit -m x", "cd; git commit -m x",
+    "cd src/x/../nested; git commit -m x", "uv run git commit -m x", "GIT commit -m x", "/usr/bin/git commit -m x", "git commit -m $(evil)", "bash -c 'git status; python x.py'",
+)] + [(c, "powershell") for c in (
+    "Set-Location -Path src/nested; git commit -m x", "Set-Location -LiteralPath src/nested; git commit -m x", "'src/nested' | Set-Location; git commit -m x",
+    "cd (Join-Path src nested); git commit -m x", "sl src/nested; git commit -m x", "GIT.EXE commit -m x", "& git commit -m x",
+)])
+def test_git_beside_a_model_decision_must_be_plainly_written(place, command, dialect):
+    assert tier(place, command, dialect) in ("T1", "T4")
 
 
 @pytest.mark.parametrize("command", ["GIT_DIR=x git add a", "git --git-dir=x add a", "git -c core.editor=evil commit", "GIT_SSH_COMMAND=evil git fetch"])
