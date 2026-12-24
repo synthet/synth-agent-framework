@@ -180,6 +180,7 @@ def add_own_pick(receipt, path):
         if len(found) != 1:
             return [f"--pick: no single choice for topic {receipt.get('topic')!r}"]
         errors = [f"--pick: {k} differs from the receipt" for k in ("question", "options") if found[0][k] != receipt.get(k)]
+        errors += [f"--pick: {e}" for e in pick_problems([{k: found[0][k] for k in PICK_FIELDS}])]
         receipt["own_pick"], receipt["own_pick_at"] = found[0]["own_pick"], found[0]["picked_at"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return [f"--pick: not a file written by pick ({type(exc).__name__})"]
@@ -261,9 +262,13 @@ def main(argv=None):
         else:
             result = {"ok": True, **tally(votes)}
     elif args.cmd == "pick":
-        picks = load_reply(_read(args.input))
-        picks = picks if isinstance(picks, list) else [picks]
-        errors = pick_problems(picks)
+        try:
+            picks = load_reply(_read(args.input))
+        except ValueError as exc:
+            errors = [f"unparseable input: {exc}"]
+        else:
+            picks = picks if isinstance(picks, list) else [picks]
+            errors = pick_problems(picks)
         if not errors:
             stamped = [{**p, "picked_at": _now()} for p in picks]
             out = Path(args.out)

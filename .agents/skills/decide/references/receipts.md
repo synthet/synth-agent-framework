@@ -10,7 +10,7 @@ python <decide skill>/scripts/decision_tool.py receipt draft.json --pick <eviden
 Leave out `--pick` when no own choice was recorded before the call, or Jev wasn't asked.
 
 The schema is [../assets/receipt.schema.json](../assets/receipt.schema.json). Every field is required;
-use `[]` or `""` when a field doesn't apply. `own_pick`, `own_pick_at` and `recorded_at` are filled in by the tool.
+use `[]` or `""` when a field doesn't apply. The tool fills in `own_pick` and `own_pick_at`, and `recorded_at` when the draft has none.
 
 | Field | Content |
 |---|---|
@@ -39,6 +39,7 @@ python <decide skill>/scripts/decision_tool.py pick picks.json --out <evidence d
 python <decide skill>/scripts/decision_tool.py effect <evidence dir> [more folders or receipts]
 ```
 
+- Keep your own choice out of Jev's state and out of the question: Jev would see it, and it would steer the answer.
 - `topic`, `question` and `options` must be the same in the receipt. `pick` never overwrites a file, so a re-ask keeps the
   first choice.
 - `effect` counts only receipts with `decided_by: jev`. `changed_rate` is the share of compared decisions where Jev

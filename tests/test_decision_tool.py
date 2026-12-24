@@ -173,6 +173,22 @@ def test_receipt_refuses_a_typed_choice_and_a_foreign_pick_file(tmp_path: Path) 
     assert not out_path.exists()
 
 
+def test_receipt_refuses_an_edited_pick_file(tmp_path: Path) -> None:
+    pick, out_path = tmp_path / "pick.json", tmp_path / "r.json"
+    run("pick", "-", "--out", str(pick), stdin=json.dumps(own()))
+    pick.write_text(pick.read_text().replace('"own_pick": "merge"', '"own_pick": "delete"'))
+    code, out = run("receipt", "-", "--pick", str(pick), "--out", str(out_path), stdin=json.dumps(receipt()))
+    assert code == 1
+    assert "'delete' is not one of the options" in out["errors"][0]
+    assert not out_path.exists()
+
+
+def test_pick_reports_unparseable_input(tmp_path: Path) -> None:
+    code, out = run("pick", "-", "--out", str(tmp_path / "pick.json"), stdin="merge, I think")
+    assert code == 1
+    assert out["errors"][0].startswith("unparseable input")
+
+
 def test_effect_counts_followed_kept_and_missing_choices(tmp_path: Path) -> None:
     def save(name: str, own_pick: str | None, answer: str, done: str, by: str = "jev") -> None:
         data = {"decided_by": by, "answer": answer, "carried_out": done}
