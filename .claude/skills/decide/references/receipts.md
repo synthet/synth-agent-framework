@@ -17,10 +17,10 @@ use `[]` or `""` when a field doesn't apply. The tool fills in `own_pick` and `o
 | `schema_version` | `2` |
 | `topic`, `question` | Short slug; the neutral question |
 | `options` | Every option offered, without "defer" (the tool accepts `defer` as an answer anyway) |
-| `decided_by` | `recommendation`, `check`, `jev`, `review` or `owner` |
+| `decided_by` | `recommendation`, `check`, `jev`, `review` or `owner`. Always `jev` when Jev was asked, also when it was overruled |
 | `model` | The Jev model that answered (`jev-1.13.0`), the reviewer model, or `""` |
 | `own_pick`, `own_pick_at` | Your choice before the Jev call and its time, from `--pick`. The tool refuses them in the draft |
-| `answer`, `probabilities` | The pick, and `[{option, p}]` from Jev only. Never copy self-reported confidence here |
+| `answer`, `probabilities` | The pick (Jev's own when Jev was asked), and `[{option, p}]` from Jev only. Never copy self-reported confidence here |
 | `evidence`, `research` | Paths, PR or issue numbers, commit SHAs; sub-agent or panel reports the decision rested on |
 | `action` | What was done, or "left for the user: <command>" |
 | `carried_out` | The option that really happened: one of `options`, or `defer` when nothing was done or the item went to the user |
@@ -45,6 +45,8 @@ python <decide skill>/scripts/decision_tool.py effect <evidence dir> [more folde
 - `effect` counts only receipts with `decided_by: jev`. `changed_rate` is the share of compared decisions where Jev
   disagreed and the agent then did what Jev said. Receipts without an own choice, such as those of version 1, are counted in
   `without_own_pick` and left out of the rate.
+- `own_pick_but_not_jev` counts receipts with an own choice but another `decided_by`. They are most likely decisions where Jev
+  was overruled and that carry the wrong label, so the rate is too high while this number isn't 0. Report both.
 - The rate shows influence, not quality: a changed decision can be a worse one. The tool can't prove that the choice was
   made before the call, only when it was stored. Give the number of compared decisions with every rate; a handful proves nothing.
 

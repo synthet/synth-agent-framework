@@ -148,6 +148,8 @@ These hold whatever Jev, a reviewer, the swarm or a sub-agent says:
 
 Write a receipt beside the evidence for every decision that changed something or was handed back:
 `python <this skill>/scripts/decision_tool.py receipt <draft.json> --pick <evidence dir>/jev-pick-<topic>.json --out <evidence dir>/jev-decision-<topic>.json`.
+When Jev was asked, keep `decided_by: jev` and Jev's pick as `answer`, even if you or the user then did something else:
+`carried_out` shows that, and any other label hides that Jev was overruled.
 When the user asks whether Jev makes a difference, run `decision_tool.py effect <evidence dir>` over the receipts.
 Fields and the exact `approved_by` wording: [references/receipts.md](references/receipts.md).
 

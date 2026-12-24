@@ -183,10 +183,21 @@ def test_receipt_refuses_an_edited_pick_file(tmp_path: Path) -> None:
     assert not out_path.exists()
 
 
-def test_pick_reports_unparseable_input(tmp_path: Path) -> None:
-    code, out = run("pick", "-", "--out", str(tmp_path / "pick.json"), stdin="merge, I think")
+@pytest.mark.parametrize("cmd", ["pick", "receipt"])
+def test_unreadable_input_is_a_result_not_a_traceback(tmp_path: Path, cmd: str) -> None:
+    out_path = tmp_path / "out.json"
+    for source, text in (("-", "merge, I think"), (str(tmp_path / "nowhere.json"), None)):
+        code, out = run(cmd, source, "--out", str(out_path), stdin=text)
+        assert code == 1
+        assert out["errors"][0].startswith("unreadable input")
+        assert not out_path.exists()
+
+
+@pytest.mark.parametrize("over", [{"options": 5}, {"options": None}, {"probabilities": 5}])
+def test_receipt_with_a_wrong_field_type_is_a_result_not_a_traceback(tmp_path: Path, over: dict) -> None:
+    code, out = run("receipt", "-", "--out", str(tmp_path / "r.json"), stdin=json.dumps(receipt(**over)))
     assert code == 1
-    assert out["errors"][0].startswith("unparseable input")
+    assert out["ok"] is False
 
 
 def test_effect_counts_followed_kept_and_missing_choices(tmp_path: Path) -> None:
@@ -201,13 +212,14 @@ def test_effect_counts_followed_kept_and_missing_choices(tmp_path: Path) -> None
     save("empty", "", "hold", "hold")
     save("version1", None, "hold", "hold")
     save("by-owner", "merge", "hold", "hold", by="owner")
+    save("by-check", None, "hold", "hold", by="check")
     (tmp_path / "broken.json").write_text("{")
     run("pick", "-", "--out", str(tmp_path / "pick.json"), stdin=json.dumps(own()))
     code, out = run("effect", str(tmp_path), str(tmp_path / "agreed.json"))
     assert code == 0, out
     assert [Path(p).name for p in out.pop("unreadable")] == ["broken.json"]
     assert out == {"ok": True, "jev_receipts": 6, "without_own_pick": 2, "compared": 4, "agreed": 1, "disagreed": 3,
-                   "followed_jev": 1, "kept_own": 1, "did_something_else": 1, "changed_rate": 0.25}
+                   "followed_jev": 1, "kept_own": 1, "did_something_else": 1, "own_pick_but_not_jev": 1, "changed_rate": 0.25}
 
 
 def test_effect_without_data_has_no_rate_and_a_missing_path_is_an_error(tmp_path: Path) -> None:
