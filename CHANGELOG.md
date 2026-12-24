@@ -472,6 +472,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- The global setup no longer copies `github`, `openaiDeveloperDocs` and `jev-engineering` from one tool's user-level MCP settings to
+  the others. Only some projects need them, so they came back after they had been removed on purpose. Existing entries stay (scf-8tvk5).
 - `session-watch` brings a tab forward in the window that is open, Synth Mux first. Before, `watch.py show` used Herdr's window only
   (scf-ei0xp). agent-ops 0.8.31.
 - `session-recommend` says that it can't confirm a question when a status timestamp or session-watch is missing, and leaves

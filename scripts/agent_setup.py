@@ -1311,9 +1311,12 @@ def _mcp_sources(root: Path, global_scope: bool) -> dict:
     if global_scope:
         # Project endpoints are never promoted just because they appear in a
         # user-level config. Keep existing registrations, but do not spread them.
+        # The same goes for servers that only some projects need, such as github,
+        # openaiDeveloperDocs and jev-engineering: they may have been taken out of a
+        # global config on purpose.
         servers = {name: value for name, value in servers.items()
-                   if any(x in name.lower() for x in ["llmwiki", "jev", "agent-mail", "openaideveloperdocs", "context7", "fff", "graphify", "github", "docker-mcp", "subagent-orchestrator"])
-                   and not any(x in name.lower() for x in ["project-twelve", "unity", "is-be", "ingame"])}
+                   if any(x in name.lower() for x in ["llmwiki", "jev", "agent-mail", "context7", "fff", "graphify", "docker-mcp", "subagent-orchestrator"])
+                   and not any(x in name.lower() for x in ["project-twelve", "unity", "is-be", "ingame", "jev-engineering"])}
     return servers
 
 

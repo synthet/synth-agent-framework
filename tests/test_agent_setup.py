@@ -338,6 +338,34 @@ def test_memory_helpers_are_portable_and_use_target_workspace(tmp_path):
     assert "Target context" in proc.stdout
 
 
+def _global_mcp_names(home: Path) -> dict[str, set[str]]:
+    files, _, _ = setup.mcp_files(home, global_scope=True)
+    codex = tomllib.loads(files[".codex/config.toml"].decode()).get("mcp_servers", {})
+    return {"codex": set(codex), **{rel: set(json.loads(data).get("mcpServers", {})) for rel, data in files.items() if rel.endswith(".json")}}
+
+
+def _codex_home(home: Path, names: list[str]) -> None:
+    (home / ".codex").mkdir()
+    (home / ".codex/config.toml").write_text(
+        "".join(f"[mcp_servers.{name}]\ncommand = {json.dumps(sys.executable)}\n" for name in names), encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["jev-engineering", "github", "openaiDeveloperDocs"])
+def test_global_mcp_sync_leaves_project_only_servers_where_they_are(tmp_path, name):
+    _codex_home(tmp_path, [name])
+    names = _global_mcp_names(tmp_path)
+    assert names.pop("codex") == {name}
+    assert names and not any(names.values())
+
+
+def test_global_mcp_sync_still_spreads_core_servers(tmp_path):
+    core = ["agent-mail", "jev-rw-systemone", "llmwiki-ro-core"]
+    _codex_home(tmp_path, [*core, "jev-engineering"])
+    names = _global_mcp_names(tmp_path)
+    names.pop("codex")
+    assert names and all(found == set(core) for found in names.values())
+
+
 def test_mcp_inherited_environment_transfers_without_values():
     output, issues = setup.convert_server({"command": "tool", "env_vars": ["ACCESS_TOKEN"]}, "claude")
     assert output["env"] == {"ACCESS_TOKEN": "${ACCESS_TOKEN}"}
