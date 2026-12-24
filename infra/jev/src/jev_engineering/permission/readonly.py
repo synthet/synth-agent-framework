@@ -1,0 +1,1196 @@
+"""Proof that a command only reads. The single way into tier T2.
+
+The policy's T2 patterns look at how a segment starts. That is not enough: an option, an environment variable,
+a quote or a shell keyword can still write a file or start a program (``git diff --output=F``, ``if evil.exe``).
+So a T2 candidate must also be read completely here. The reader knows a small part of Bash and PowerShell and a
+list of allowed options per command. Everything it doesn't know raises ``Unproven``, and the user is asked.
+
+Rules for changes:
+
+- Add what is allowed, never what is forbidden. Git and GNU tools accept shortened and grouped options.
+- An argument that starts with a variable or a wildcard can turn into an option. Only commands without a writing
+  or starting option (``FREE``) may take one.
+- Bash and PowerShell read quotes differently. When the shell is unknown, both readings must be proven.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+class Unproven(Exception):
+    """The command isn't proven to only read."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason[:80]
+
+
+@dataclass
+class Proof:
+    ok: bool
+    reason: str = ""
+    writes: bool = False  # everything is proven except a plain redirect into a file
+    git: list[tuple[Path | None, str]] = field(default_factory=list)  # (folder, subcommand) of each git call
+
+
+@dataclass
+class Arg:
+    """One word. In ``value``, an expansion of variable ``x`` is written as ``\\0x\\0``, or as ``\\1x\\1`` when every
+    value it can have is known to be plain: one word that is no option."""
+
+    value: str
+    quoted: bool = False  # any part was quoted or escaped
+    loose: bool = False   # an unquoted expansion or wildcard: the shell may turn it into several words
+    glob: bool = False    # an unquoted wildcard
+    raw: str = ""
+
+    @property
+    def expands(self) -> bool:
+        return "\0" in self.value or "\1" in self.value
+
+
+EXPANSION = re.compile(r"\0([^\0]*)\0")
+UNC = re.compile(r"^(?:-\w|--[\w-]+=)?(?:[/\\]{2,}[\w.$?\0\1]|[/\\][\0\1])")
+PLAIN = re.compile(r"(?!//|/$)[\w./:@^~%+=][\w./:@^~%+=,-]*")
+SPECIAL_CHARS = re.compile("[\u2018-\u201f\u2010-\u2015\u2212]")  # PowerShell reads these as quotes and dashes
+
+
+# --------------------------------------------------------------------------- where the command runs
+
+@dataclass
+class Context:
+    roots: list[Path] | None
+    here: set[Path | None]              # folders the next command may run in
+    seen: set[Path | None] = field(default_factory=set)
+    variables: dict[str, str | None] = field(default_factory=dict)
+    plain: set[str] = field(default_factory=set)   # loop variables whose listed values are all plain
+    used: set[str] = field(default_factory=set)    # variables that an earlier command relied on
+    git: list[tuple[Path | None, str]] = field(default_factory=list)
+    loops: int = 0
+    either: bool = False                # after "||" or "!": a later "&&" doesn't prove that the last cd worked
+    writes: bool = False                # a plain redirect into a file; the policy judges its target
+    container: bool = False
+    depth: int = 0
+
+    def __post_init__(self) -> None:
+        self.seen |= self.here
+
+    def separator(self, sep: str) -> None:
+        if sep != "&&":
+            self.either = sep == "||"
+        if sep != "&&":  # the last cd may have failed or run in a subshell: any earlier folder is possible
+            self.here = set(self.seen)
+
+    def folders(self, target: Arg, base: set[Path | None]) -> set[Path | None]:
+        from .grammar import _resolve_target, is_within
+
+        text = target.value
+        if target.expands or target.glob or not text or text == "-" or "\n" in text:
+            raise Unproven("folder")
+        if self.container:
+            return {None}
+        found: set[Path | None] = set()
+        for folder in base:
+            resolved = _resolve_target(text, folder)
+            if resolved is None or not is_within(resolved, self.roots or []):
+                raise Unproven("folder-outside")
+            found.add(Path(resolved))
+        return found
+
+    def cd(self, target: Arg) -> None:
+        if self.loops:
+            raise Unproven("cd-in-loop")
+        self.here = self.folders(target, self.here)
+        self.seen |= self.here
+        if self.either:
+            self.here = set(self.seen)
+
+    def subshell(self) -> Context:
+        return Context(self.roots, set(self.here), variables=dict(self.variables), plain=set(self.plain), used=self.used, git=self.git,
+                       loops=self.loops, container=self.container, depth=self.depth + 1)
+
+    def assign(self, name: str, value: Arg | None) -> None:
+        if name.upper() in {k.upper() for k in os.environ} or ENVIRONMENT.match(name):
+            raise Unproven(f"variable:{name}")
+        if self.loops and name in self.used:
+            raise Unproven(f"variable-changes-in-loop:{name}")  # the next round would use the new value
+        if value and (UNC.search(value.value) or re.fullmatch(r"[/\\]+", value.value)):
+            raise Unproven("network-path")
+        self.plain.discard(name)
+        known = value.value if value and not value.expands and not value.glob else None
+        self.variables[name] = None if name in self.variables or self.loops else known
+
+    def fill(self, arg: Arg) -> Arg:
+        """Replace variables that this command set to a plain text."""
+        names = EXPANSION.findall(arg.value)
+        if not names or any(self.variables.get(n) is None and n not in self.plain for n in names):
+            return arg
+        self.used.update(names)
+        value = EXPANSION.sub(lambda m: f"\1{m.group(1)}\1" if m.group(1) in self.plain else self.variables[m.group(1)] or "", arg.value)
+        if arg.loose and (arg.glob or re.search(r"[\s*?\[]", value) or not value):
+            return arg
+        return Arg(value, arg.quoted, False, False, arg.raw)
+
+
+# Variables that programs read. Setting one can start a program or change what a command does.
+ENVIRONMENT = re.compile(
+    r"^(?:PATH|PATHEXT|IFS|ENV|HOME|CDPATH|GLOBIGNORE|SHELL|SHELLOPTS|COMSPEC|SYSTEMROOT|WINDIR|TE?MP|TMPDIR|VISUAL|PS\w*|"
+    r"(?:PROMPT|BASH|GIT|GH|GITHUB|DOCKER|COMPOSE|LD|DYLD|LESS|RIPGREP|GREP|PYTHON|NODE|NPM|XDG|MSYS|MSYS2|CYGWIN|AWK|GAWK|"
+    r"POSIX\w*|TERM|SSH|GPG|GNUPG|LC|LANG|JQ|JAVA|JDK|UV|OPENSSL|CLAUDE|CODEX|LLMWIKI|USERPROFILE|APPDATA|LOCALAPPDATA)(?:_?\w*)|"
+    r"\w*(?:PAGER|EDITOR|PROXY|PRELOAD|_COMMAND|OPTIONS|OPTS)|Error\w*|OutputEncoding|input|args|executioncontext)$", re.I)
+SAFE_ENVIRONMENT = {"LC_ALL", "LC_CTYPE", "LANG", "TZ", "NO_COLOR", "COLUMNS", "MSYS_NO_PATHCONV", "MSYS2_ARG_CONV_EXCL",
+                    "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONDONTWRITEBYTECODE", "GIT_OPTIONAL_LOCKS", "GIT_TERMINAL_PROMPT"}
+PAGER_ENVIRONMENT = {"GIT_PAGER", "PAGER", "GH_PAGER"}
+
+
+def _environment(name: str, value: Arg) -> None:
+    if value.expands or value.glob:
+        raise Unproven(f"environment:{name}")
+    if name in SAFE_ENVIRONMENT and re.fullmatch(r"[\w.,:*/+-]*", value.value):
+        return
+    if name in PAGER_ENVIRONMENT and value.value in ("", "cat"):
+        return
+    raise Unproven(f"environment:{name}")
+
+
+# --------------------------------------------------------------------------- options
+
+@dataclass
+class Options:
+    """Allowed options, exact and case-sensitive. ``flags``/``values`` are single letters."""
+
+    flags: str = ""
+    values: str = ""
+    long: str = ""             # long options without a value, or with one after "="
+    long_values: str = ""      # long options that take the next word, or a value after "="
+    words: str = ""            # complete words, such as "-sb"
+    number: bool = False       # -5
+    grouped: bool = True       # -abc means -a -b -c
+    positional: int | None = None
+    check: Callable[[list[str], list[tuple[str, str]]], None] | None = None
+
+    def read(self, args: list[Arg]) -> list[str]:
+        long, long_values, words = self.long.split(), self.long_values.split(), self.words.split()
+        rest: list[str] = []
+        used: list[tuple[str, str]] = []
+        i = 0
+
+        def following(option: str) -> str:
+            nonlocal i
+            i += 1
+            # Some options take a value only after "=". Then the next word is an option of its own (--pretty --output=F).
+            if i >= len(args) or args[i].loose or args[i].value[:1] in ("-", "\0"):
+                raise Unproven(f"option-value:{option}")
+            return args[i].value
+
+        while i < len(args):
+            arg = args[i]
+            text = arg.value
+            if text == "--" and not arg.expands:
+                rest += [a.value for a in args[i + 1:]]
+                break
+            if arg.loose and (arg.expands or text[:1] in "*?[") or text.startswith("\0"):
+                raise Unproven("argument-may-be-an-option")
+            if not text.startswith("-") or text == "-":
+                rest.append(text)
+            elif arg.expands and "=" not in text.split("\0")[0]:
+                raise Unproven("option-with-variable")
+            elif text in words:
+                used.append((text, ""))
+            elif self.number and re.fullmatch(r"-\d+", text):
+                pass
+            elif text.startswith("--"):
+                name, eq, value = text[2:].partition("=")
+                if name in long_values:
+                    used.append((name, value if eq else following(name)))
+                elif name in long:
+                    used.append((name, value))
+                else:
+                    raise Unproven(f"option:--{name}")
+            else:
+                j = 1
+                while j < len(text):
+                    letter = text[j]
+                    if letter in self.values:
+                        used.append((letter, text[j + 1:] or following(letter)))
+                        break
+                    if letter not in self.flags or (not self.grouped and len(text) > 2):
+                        raise Unproven(f"option:-{letter}")
+                    used.append((letter, ""))
+                    j += 1
+            i += 1
+        if self.positional is not None and len(rest) > self.positional:
+            raise Unproven("too-many-arguments")
+        if self.check:
+            self.check(rest, used)
+        return rest
+
+
+# --------------------------------------------------------------------------- git
+
+LOG_OPTIONS = (
+    "stat numstat shortstat dirstat summary name-only name-status patch no-patch raw oneline graph all branches remotes tags decorate "
+    "no-decorate abbrev-commit no-abbrev-commit abbrev reverse first-parent merges no-merges follow cached staged word-diff color "
+    "no-color ignore-all-space ignore-space-change ignore-space-at-eol ignore-blank-lines ignore-cr-at-eol find-renames find-copies "
+    "no-renames no-ext-diff no-textconv minimal patience histogram merge-base no-index exit-code quiet check function-context "
+    "full-index binary topo-order date-order author-date-order left-right left-only right-only cherry-pick cherry-mark boundary "
+    "simplify-by-decoration full-history ancestry-path source text root cc pickaxe-regex pickaxe-all invert-grep "
+    "regexp-ignore-case all-match fixed-strings extended-regexp perl-regexp relative walk-reflogs count objects parents children "
+    "full-diff no-prefix notes no-notes")
+LOG_VALUES = ("format pretty date since until after before author committer grep max-count skip unified diff-filter diff-algorithm "
+              "inter-hunk-context max-parents min-parents glob exclude encoding ignore-submodules")
+
+
+def _no_signature(_rest: list[str], used: list[tuple[str, str]]) -> None:
+    for name, value in used:
+        if name in ("format", "pretty") and re.search(r"%G|signature|[\0\1]", value):
+            raise Unproven("format-runs-gpg")
+
+
+def _log(**extra: str) -> Options:
+    return Options(flags="psuwbzRacmigEFPq" + extra.get("flags", ""), values="nSGLUMC", long=LOG_OPTIONS + " " + extra.get("long", ""),
+                   long_values=LOG_VALUES, words="-M -C -sn -sne -ns " + extra.get("words", ""), number=True, grouped=False, check=_no_signature)
+
+
+def _branch(rest: list[str], used: list[tuple[str, str]]) -> None:
+    lists = {"list", "contains", "no-contains", "merged", "no-merged", "points-at"}
+    if rest and not lists & {name for name, _ in used}:
+        raise Unproven("git-branch-with-a-name")
+    _no_signature(rest, used)
+
+
+def _config(rest: list[str], used: list[tuple[str, str]]) -> None:
+    names = {name for name, _ in used}
+    if not ({"get", "get-all"} & names or ({"list", "l"} & names and not rest)):
+        raise Unproven("git-config")
+
+
+def _remote(rest: list[str], _used: list[tuple[str, str]]) -> None:
+    if rest and not (rest[0] == "get-url" and len(rest) == 2):
+        raise Unproven("git-remote")
+
+
+def _first_word(*allowed: str) -> Callable[[list[str], list[tuple[str, str]]], None]:
+    def check(rest: list[str], used: list[tuple[str, str]]) -> None:
+        if not rest or rest[0] not in allowed:
+            raise Unproven("subcommand")
+        _no_signature(rest, used)
+    return check
+
+
+_stash = _log()
+_stash.check = _first_word("list", "show")
+GIT = {
+    "status": Options(flags="sbvz", long="short branch porcelain untracked-files ignored ignore-submodules show-stash ahead-behind no-ahead-behind "
+                      "long no-renames renames", words="-u -uno -unormal -uall -sb -bs -sbuno"),
+    "diff": _log(), "log": _log(), "show": _log(), "rev-list": _log(), "shortlog": _log(flags="ne", long="summary numbered email"), "stash": _stash,
+    "branch": Options(flags="arv", long="all remotes verbose list show-current merged no-merged contains no-contains no-color ignore-case",
+                      long_values="sort format points-at", words="-vv -av -avv -rv -ra", check=_branch),
+    "rev-parse": Options(flags="q", long="verify quiet short abbrev-ref symbolic symbolic-full-name all branches tags remotes show-toplevel "
+                         "show-prefix show-cdup show-superproject-working-tree git-dir absolute-git-dir git-common-dir is-inside-work-tree "
+                         "is-inside-git-dir is-bare-repository is-shallow-repository show-object-format revs-only no-revs",
+                         long_values="git-path path-format default prefix"),
+    "ls-files": Options(flags="cdmoiskutvz", values="x", long="cached deleted modified others ignored stage unmerged killed exclude-standard "
+                        "error-unmatch full-name eol abbrev directory no-empty-directory deduplicate", long_values="exclude format"),
+    "ls-tree": Options(flags="drtlz", long="long name-only name-status object-only full-name full-tree abbrev", long_values="format"),
+    "merge-base": Options(flags="a", long="all octopus independent is-ancestor fork-point"),
+    "describe": Options(long="all tags contains always long exact-match dirty broken first-parent", long_values="abbrev candidates match exclude"),
+    "blame": Options(flags="wbcfnsletp", values="LMC", long="porcelain line-porcelain show-name show-number show-email root", number=False,
+                     long_values="since date abbrev ignore-rev", words="-M -C"),
+    "grep": Options(flags="niIlLcwvEFPGohHqpWa", values="eABCm", number=True, long="line-number ignore-case files-with-matches name-only "
+                    "files-without-match count word-regexp invert-match extended-regexp fixed-strings perl-regexp basic-regexp cached untracked "
+                    "no-index all-match and or not heading break show-function function-context only-matching column full-name quiet no-color "
+                    "color text", long_values="max-depth context after-context before-context threads max-count"),
+    "check-ignore": Options(flags="qvnz", long="quiet verbose non-matching no-index"),
+    "cat-file": Options(flags="tspe", long="batch batch-check batch-all-objects unordered follow-symlinks"),
+    "for-each-ref": Options(long="ignore-case omit-empty merged no-merged contains no-contains", long_values="format sort count points-at exclude",
+                            check=_no_signature),
+    "name-rev": Options(long="tags all always name-only no-undefined", long_values="refs exclude"),
+    "remote": Options(flags="v", long="verbose all push", check=_remote),
+    "worktree": Options(flags="vz", long="porcelain verbose", positional=1, check=_first_word("list")),
+    "config": Options(flags="lz", long="list get get-all show-origin show-scope global local system worktree name-only null includes", positional=2,
+                      check=_config),
+}
+
+
+def _git(args: list[Arg], ctx: Context) -> None:
+    here, i = set(ctx.here), 0
+    while i < len(args) and args[i].value.startswith("-"):
+        option = args[i]
+        if option.value == "-C" and i + 1 < len(args):
+            here = ctx.folders(args[i + 1], here)
+            i += 1
+        elif option.value not in ("--no-pager", "--no-optional-locks"):
+            raise Unproven(f"git-option:{option.value.split('=')[0]}")
+        i += 1
+    if i >= len(args) or args[i].expands or args[i].loose:
+        raise Unproven("git-subcommand")
+    name = args[i].value
+    if name not in GIT:
+        raise Unproven(f"git-{name}")
+    GIT[name].read(args[i + 1:])
+    ctx.git += [(folder, name) for folder in here]
+
+
+# --------------------------------------------------------------------------- sed, awk, find, test, gh, docker
+
+def _sed_script(script: str) -> None:
+    """Allow addresses, blocks, p d = q l n and s/// or y/// without a flag that writes or runs."""
+    i, n = 0, len(script)
+
+    def delimited(delimiter: str) -> None:
+        nonlocal i
+        while i < n and script[i] != delimiter:
+            if script[i] == "[":  # sed reads the delimiter inside [...] as text
+                m = re.compile(r"\[\^?\]?[^\]]*\]").match(script, i)
+                if not m or delimiter in m.group() or "\\]" in m.group():
+                    raise Unproven("sed-brackets")
+                i = m.end()
+            else:
+                i += 2 if script[i] == "\\" else 1
+        if i >= n:
+            raise Unproven("sed-script")
+        i += 1
+
+    def address() -> bool:
+        nonlocal i
+        if i < n and script[i] == "/":
+            i += 1
+            delimited("/")
+            while i < n and script[i] in "IM":
+                i += 1
+            return True
+        m = re.compile(r"\d+(?:~\d+)?|\$|[+~]\d+").match(script, i)
+        i = m.end() if m else i
+        return bool(m)
+
+    if "\0" in script or "\1" in script:
+        raise Unproven("sed-script-with-variable")
+    while i < n:
+        if script[i] in " \t\n;}":
+            i += 1
+            continue
+        if address():
+            while i < n and script[i] == " ":
+                i += 1
+            if i < n and script[i] == ",":
+                i += 1
+                if not address():
+                    raise Unproven("sed-script")
+        while i < n and script[i] in " !":
+            i += 1
+        command = script[i:i + 1]
+        i += 1
+        if command == "{":
+            continue
+        if command in ("s", "y"):
+            delimiter = script[i:i + 1]
+            i += 1
+            if not delimiter or delimiter in "\\\n":
+                raise Unproven("sed-script")
+            delimited(delimiter)
+            delimited(delimiter)
+            while command == "s" and i < n and script[i] in "gpiI0123456789":
+                i += 1
+        elif command == "q":
+            while i < n and script[i].isdigit():
+                i += 1
+        elif not command or command not in "pd=lnNDPhHgGx":
+            raise Unproven("sed-script")
+        while i < n and script[i] in " \t":
+            i += 1
+        if i < n and script[i] not in ";\n}":
+            raise Unproven("sed-script")
+
+
+def _sed(args: list[Arg], _ctx: Context) -> None:
+    def check(rest: list[str], used: list[tuple[str, str]]) -> None:
+        scripts = [value for name, value in used if name in ("e", "expression")] or rest[:1]
+        if not scripts:
+            raise Unproven("sed-script")
+        for script in scripts:
+            _sed_script(script)
+    Options(flags="nErsuz", values="e", long="quiet silent regexp-extended separate unbuffered null-data", long_values="expression", check=check).read(args)
+
+
+def _awk(args: list[Arg], _ctx: Context) -> None:
+    def check(rest: list[str], _used: list[tuple[str, str]]) -> None:
+        program = rest[0] if rest else "\0"
+        if "\0" in program or "\1" in program or re.search(r"[>@]|getline|system|\|", program.replace("||", "").replace(">=", "")):
+            raise Unproven("awk-program")
+    Options(values="Fv", grouped=False, check=check).read(args)
+
+
+FIND_TESTS = {"-empty", "-print", "-print0", "-ls", "-prune", "-not", "!", "-o", "-or", "-a", "-and", "(", ")", "-xdev", "-mount", "-quit",
+              "-true", "-false", "-readable", "-writable", "-executable", "-follow", "-L", "-H", "-P", "-depth", "-daystart"}
+FIND_VALUES = {"-name", "-iname", "-path", "-ipath", "-wholename", "-regex", "-iregex", "-type", "-size", "-mtime", "-mmin", "-atime", "-amin",
+               "-ctime", "-cmin", "-newer", "-newermt", "-maxdepth", "-mindepth", "-perm", "-user", "-group", "-links", "-inum", "-samefile",
+               "-printf", "-regextype", "-xtype", "-lname"}
+
+
+def _find(args: list[Arg], _ctx: Context) -> None:
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg.loose or arg.value.startswith("\0"):
+            raise Unproven("argument-may-be-an-option")
+        if arg.value in FIND_VALUES:
+            i += 1
+            if i >= len(args) or args[i].loose:
+                raise Unproven("find-value")
+        elif arg.value not in FIND_TESTS and arg.value[:1] in "-(!),":
+            raise Unproven(f"find:{arg.value}")
+        i += 1
+
+
+def _test(args: list[Arg], _ctx: Context) -> None:
+    for arg in args:
+        if arg.value.startswith("-") and arg.value not in ("-e", "-f", "-d", "-n", "-z", "-r", "-w", "-x", "-s", "-L", "-h", "-a", "-o",
+                                                           "-eq", "-ne", "-gt", "-ge", "-lt", "-le", "-nt", "-ot"):
+            raise Unproven(f"test:{arg.value}")
+
+
+def _date(rest: list[str], _used: list[tuple[str, str]]) -> None:
+    if any(not word.startswith("+") for word in rest):
+        raise Unproven("date-sets-the-clock")
+
+
+def _pager(rest: list[str], _used: list[tuple[str, str]]) -> None:
+    if any(word.startswith("+") for word in rest):
+        raise Unproven("pager-command")
+
+
+def _printf(args: list[Arg], _ctx: Context) -> None:
+    if not args or args[0].value.startswith(("-", "\0")):
+        raise Unproven("printf")
+
+
+GH_READ = {"pr": "view list diff checks status", "issue": "view list status", "run": "view list watch", "repo": "view", "release": "view list",
+           "search": "code commits issues prs repos", "workflow": "view list", "label": "list", "project": "view list item-list field-list"}
+GH = Options(flags="c", values="RqLsAlSHBjbaetu", long="comments log log-failed name-only patch required exit-status watch fail-fast verbose draft "
+             "closed archived include-prs merged compact", long_values="repo json jq template limit state author label search head base job workflow "
+             "branch event status user commit interval attempt assignee app milestone mention owner format color order sort language "
+             "created updated match extension filename visibility")
+
+
+def _gh_api(rest: list[str], used: list[tuple[str, str]]) -> None:
+    endpoint = re.sub("\1[^\1]*\1", "x", rest[0]) if len(rest) == 1 else ""
+    if rest and rest[0].lstrip("/").startswith("\1") or not re.fullmatch(r"/?(?!graphql\b)\w[\w./?=&%:+,{}-]*", endpoint) or "://" in endpoint:
+        raise Unproven("gh-api")
+    if any(name in ("H", "header") and not re.match(r"(?:Accept|X-GitHub-Api-Version):", value) for name, value in used):
+        raise Unproven("gh-api-header")
+
+
+def _gh(args: list[Arg], _ctx: Context) -> None:
+    words = [a.value for a in args[:2]]
+    if words[:1] == ["api"]:
+        Options(flags="i", values="qtH", long="paginate slurp include", long_values="jq template cache header", check=_gh_api).read(args[1:])
+    elif len(words) == 2 and words[1] in GH_READ.get(words[0], "").split():
+        GH.read(args[2:])
+    else:
+        raise Unproven("gh")
+
+
+COMPOSE = {"ps": "services quiet all", "logs": "timestamps no-color no-log-prefix follow", "ls": "all quiet",
+           "config": "services images volumes profiles quiet"}
+
+
+def _compose_config(_rest: list[str], used: list[tuple[str, str]]) -> None:
+    if not used:
+        raise Unproven("compose-config-prints-values")  # the full output holds the values of the environment file
+
+
+def _docker(args: list[Arg], _ctx: Context) -> None:
+    words = [a.value for a in args[:2]]
+    if words[:1] == ["compose"] and len(words) == 2 and words[1] in COMPOSE:
+        Options(flags="aqtf" if words[1] != "config" else "q", long=COMPOSE[words[1]],
+                long_values="tail since until format filter status" if words[1] != "config" else "",
+                check=_compose_config if words[1] == "config" else None).read(args[2:])
+    elif words[:1] and words[0] in ("ps", "inspect", "logs", "images", "version", "info", "stats"):
+        if words[0] == "stats" and "--no-stream" not in [a.value for a in args]:
+            raise Unproven("docker-stats")
+        Options(flags="aqslt", values="fn", long="all quiet size latest no-trunc digests timestamps details no-stream",
+                long_values="format filter tail since until type last").read(args[1:])
+    else:
+        raise Unproven("docker")
+
+
+def _docker_follow(args: list[Arg], ctx: Context) -> None:
+    if args and args[0].value == "logs":  # here -f is "follow", without a value
+        args = [a for a in args if a.value != "-f"]
+    _docker(args, ctx)
+
+
+def _llmwiki(args: list[Arg], _ctx: Context) -> None:
+    if not args or args[0].value not in ("search", "stats", "sources", "get", "list"):
+        raise Unproven("llmwiki")
+    Options(long="json", long_values="limit offset id").read(args[1:])
+
+
+def _shell(args: list[Arg], ctx: Context, dialect: str) -> None:
+    flags = ("-c", "-lc") if dialect == "bash" else ("-command", "-c")
+    skip = 0
+    while dialect == "powershell" and skip < len(args) and args[skip].value.lower() in ("-noprofile", "-noninteractive", "-nologo"):
+        skip += 1
+    args = args[skip:]
+    if len(args) != 2 or args[0].value.lower() not in flags or args[1].expands or args[1].loose or ctx.depth > 1:
+        raise Unproven("nested-shell")
+    inner = Context(ctx.roots, set(ctx.here), container=ctx.container, depth=ctx.depth + 1)
+    READERS[dialect](args[1].value, inner)
+    if inner.writes:
+        raise Unproven("nested-write")
+    ctx.git += inner.git
+
+
+# --------------------------------------------------------------------------- commands
+
+# No option of these writes a file or starts a program, so any argument is fine.
+FREE = {"ls", "dir", "cat", "head", "tail", "wc", "cut", "tr", "nl", "cmp", "stat", "du", "df", "which", "whoami", "pwd", "echo", "true", "false",
+        ":", "basename", "dirname", "realpath", "readlink", "sha256sum", "sha1sum", "md5sum", "column", "seq", "sleep", "grep", "egrep", "fgrep",
+        "jq", "findstr", "netstat", "type", "where"}
+OPTIONS = {
+    "rg": Options(flags="iSsvwxclnNoFUHILaqupP0.", values="ABCegtTmMrfdjE", long="files files-with-matches files-without-match hidden no-ignore "
+                  "no-ignore-vcs no-ignore-parent no-ignore-global line-number no-line-number heading no-heading count count-matches ignore-case "
+                  "smart-case case-sensitive fixed-strings multiline multiline-dotall only-matching stats json vimgrep word-regexp line-regexp "
+                  "invert-match pcre2 with-filename no-filename no-messages trim type-list passthru follow null text no-config column pretty "
+                  "unrestricted quiet no-unicode crlf byte-offset one-file-system",
+                  long_values="glob iglob type type-not max-count max-depth max-columns max-filesize context after-context before-context "
+                  "color sort sortr replace encoding regexp file threads context-separator path-separator"),
+    "sort": Options(flags="bdfghiMnRrVcCmsuz", values="ktS", long="numeric-sort reverse unique human-numeric-sort version-sort ignore-case "
+                    "general-numeric-sort month-sort ignore-leading-blanks dictionary-order check merge stable zero-terminated",
+                    long_values="key field-separator buffer-size"),
+    "uniq": Options(flags="cdDiuz", values="fsw", long="count repeated all-repeated unique ignore-case zero-terminated", positional=1,
+                    long_values="skip-fields skip-chars check-chars"),
+    "diff": Options(flags="uqrsNwbBiaycpt", values="UCxW", long="brief unified recursive report-identical-files new-file ignore-all-space "
+                    "ignore-space-change ignore-blank-lines ignore-case ignore-trailing-space text side-by-side suppress-common-lines "
+                    "strip-trailing-cr color minimal", long_values="exclude label width"),
+    "less": Options(flags="RFXSN", check=_pager), "more": Options(check=_pager),
+    "file": Options(flags="biLs", long="brief mime mime-type mime-encoding dereference"),
+    "tree": Options(flags="adfishDCFpugJXA", values="LIP", long="noreport dirsfirst gitignore prune du"),
+    "fd": Options(flags="HIsigaLpF0u", values="tedEjcS", long="hidden no-ignore glob absolute-path full-path fixed-strings follow print0",
+                  long_values="type extension max-depth min-depth exclude color size changed-within changed-before"),
+    "hostname": Options(positional=0),
+    "date": Options(flags="uRI", values="dr", long="utc universal iso-8601 rfc-3339 rfc-email", long_values="date reference", words="-Iseconds -Idate",
+                    check=_date),
+    "graphify": Options(check=_first_word("query", "search", "stats", "get", "list")),
+}
+CHECKS: dict[str, Callable[[list[Arg], Context], None]] = {
+    "git": _git, "sed": _sed, "awk": _awk, "find": _find, "test": _test, "printf": _printf, "gh": _gh, "docker": _docker_follow, "llmwiki": _llmwiki,
+    "bash": lambda a, c: _shell(a, c, "bash"), "sh": lambda a, c: _shell(a, c, "bash"),
+    "pwsh": lambda a, c: _shell(a, c, "powershell"), "powershell": lambda a, c: _shell(a, c, "powershell"),
+}
+# Tools that take their version from the project (cargo, yarn, dotnet, go, pytest) can run its files: not listed.
+# Only words that the tool itself knows: "python version" runs a file, and "python -v" runs what it reads from a pipe.
+VERSION_TOOLS = {name: {"--version", "--help", *extra.split()} for name, extra in {
+    "python": "-V -h", "python3": "-V -h", "py": "-V -h", "node": "-v -h", "npm": "-v -h", "npx": "-v -h", "uv": "-V -h", "java": "-version",
+    "pwsh": "-v -h", "git": "version -v -h", "gh": "version -h", "docker": "version -v -h", "codex": "-V -h", "claude": "-v -h", "agy": "",
+    "grok": "-V -h", "rg": "-V -h", "jq": "-V -h", "ruff": "-V -h", "bash": ""}.items()}
+
+
+FOLDER_COMMANDS = ("cd", "pushd", "chdir", "set-location", "push-location", "sl")
+
+
+def _command(words: list[Arg], ctx: Context) -> None:
+    words = [ctx.fill(w) for w in words]
+    head, args = words[0], words[1:]
+    name = head.value
+    if head.expands or head.glob:
+        raise Unproven("command-from-variable")
+    if any(UNC.search(a.value) for a in args):
+        raise Unproven("network-path")
+    if name in VERSION_TOOLS and len(args) == 1 and args[0].value in VERSION_TOOLS[name]:
+        return
+    if name in FOLDER_COMMANDS:
+        if len(args) != 1:
+            raise Unproven("cd")
+        ctx.cd(args[0])
+    elif name in FREE:
+        return
+    elif name in OPTIONS:
+        OPTIONS[name].read(args)
+    elif name in CHECKS:
+        CHECKS[name](args, ctx)
+    else:
+        raise Unproven(f"command:{name}")
+
+
+# --------------------------------------------------------------------------- Bash
+
+BASH_NAME = re.compile(r"[A-Za-z_]\w*|[0-9?#@*!$-]")
+ASSIGNMENT = re.compile(r"([A-Za-z_]\w*)(\+?)=")
+# ${x}, ${#x}, ${x[0]}, ${x:-text}, ${x##*/} and ${x:0:7}. Not ${x:=text}, which sets the variable.
+BRACES = re.compile(r"\{(#?)([A-Za-z_]\w*)((?:\[(?:\d+|@|\*)\])?(?:(?::?-|##?|%%?)[\w./*-]*|:\d+(?::\d+)?)?)\}")
+NULL = "/dev/null"
+
+
+@dataclass
+class Statement:
+    separator: str                                      # what stands before it
+    words: list[Arg]
+    inner: list[list[Statement]] = field(default_factory=list)  # its $(...) commands
+
+
+def _bash_words(text: str, ctx: Context, i: int = 0, nested: bool = False) -> tuple[list[Statement], int]:
+    """Split into statements. ``nested``: stop after the ``)`` that closes a ``$(``. Raises outside the known subset."""
+    out: list[Statement] = []
+    words: list[Arg] = []
+    inner: list[list[Statement]] = []
+    before = ";"
+    redirected = False
+    n = len(text)
+
+    def end(sep: str) -> None:
+        nonlocal words, before, inner, redirected
+        if redirected and not words:
+            raise Unproven("redirect-without-command")
+        redirected = False
+        if words:
+            out.append(Statement(before, words, inner))
+            before = sep
+        elif inner:
+            raise Unproven("substitution")
+        elif sep not in ("\n", ";"):
+            raise Unproven("empty-command")
+        elif before in ("\n", ";"):
+            before = sep
+        words, inner = [], []
+
+    def variable(quoted: bool) -> str:
+        nonlocal i
+        m = BASH_NAME.match(text, i + 1)
+        if text.startswith("${", i):
+            m = BRACES.match(text, i + 1)
+            if not m:
+                raise Unproven("expansion")
+            i = m.end()
+            return "\0(\0" if m.group(1) or m.group(3) else f"\0{m.group(2)}\0"
+        if text.startswith("$(", i) and not text.startswith("$((", i):
+            statements, i = _bash_words(text, ctx, i + 2, True)
+            inner.append(statements)
+            return "\0(\0"
+        if not m:
+            if text[i + 1:i + 2] in ("(", "[") or (not quoted and text[i + 1:i + 2] in ("'", '"')):
+                raise Unproven("substitution")
+            i += 1
+            return "$"
+        i = m.end()
+        return f"\0{m.group(0)}\0"
+
+    def word() -> Arg:
+        nonlocal i
+        value, quoted, loose, glob, brace, start = "", False, False, False, False, i
+        while i < n:
+            ch = text[i]
+            if ch in " \t\n;|&<>":
+                break
+            if ch == ")" and nested:
+                break
+            if ch in "()`":
+                raise Unproven("shell-syntax")
+            if ch == "'":
+                j = text.find("'", i + 1)
+                if j < 0:
+                    raise Unproven("quote")
+                value, quoted, i = value + text[i + 1:j], True, j + 1
+            elif ch == '"':
+                quoted, i = True, i + 1
+                while True:
+                    if i >= n:
+                        raise Unproven("quote")
+                    if text[i] == '"':
+                        i += 1
+                        break
+                    if text[i] == "`":
+                        raise Unproven("substitution")
+                    if text[i] == "\\" and text[i + 1:i + 2] in tuple('$`"\\\n'):
+                        value, i = value + text[i + 1].replace("\n", ""), i + 2
+                    elif text[i] == "$":
+                        value += variable(True)
+                    else:
+                        value, i = value + text[i], i + 1
+            elif ch == "\\":
+                if i + 1 >= n:
+                    raise Unproven("escape")
+                if text[i + 1] != "\n":
+                    value, quoted = value + text[i + 1], True
+                i += 2
+            elif ch == "$":
+                value, loose = value + variable(False), True
+            else:
+                if ch in "*?[":
+                    glob = loose = True
+                brace = brace or ch == "{"
+                value, i = value + ch, i + 1
+        if brace and re.search(r"\{.*(?:,|\.\.).*\}", text[start:i], re.S):
+            raise Unproven("brace-expansion")
+        return Arg(value, quoted, loose, glob, text[start:i])
+
+    while i < n:
+        ch = text[i]
+        if ch in " \t":
+            i += 1
+        elif ch == ")" and nested:
+            if words or inner or redirected:
+                end(";")
+            return out, i + 1
+        elif text.startswith("\\\n", i):
+            i += 2
+        elif ch == "#":
+            i = text.find("\n", i)
+            i = n if i < 0 else i
+        elif text.startswith((";;", ";&"), i):
+            raise Unproven("case")
+        elif text.startswith(("&&", "||"), i):
+            end(text[i:i + 2])
+            i += 2
+        elif m := re.compile(r"(\d*|&)(>>|>\||>&|<>|<<|<&|<|>)").match(text, i):
+            operator = m.group(2)
+            i = m.end()
+            if operator in ("<<", "<>") or (operator == "<" and text[i:i + 1] == "("):
+                raise Unproven("heredoc")
+            if operator in (">&", "<&") and (d := re.compile(r"(?:\d|-)(?=[\s;|&)]|$)").match(text, i)):
+                i = d.end()
+                continue
+            while text[i:i + 1] in (" ", "\t"):
+                i += 1
+            target = word()
+            if not target.raw:
+                raise Unproven("redirect")
+            if operator == "<":
+                if target.expands or target.glob or UNC.search(target.value) or target.value.startswith("/dev/") and target.value != NULL:
+                    raise Unproven("input-redirect")  # /dev/tcp/host/port opens a connection
+            elif target.value != NULL:
+                ctx.writes = redirected = True
+        elif ch in ";|&\n":
+            end("|" if ch == "&" else ch)
+            i += 2 if text.startswith("|&", i) else 1
+        else:
+            words.append(word())
+    if nested:
+        raise Unproven("substitution")
+    if words or inner or redirected:
+        end(";")
+    return out, i
+
+
+def _bash(text: str, ctx: Context) -> None:
+    text = text.replace("\r\n", "\n")
+    if re.search(r"[\0\1\r]", text):
+        raise Unproven("control-character")
+    _bash_statements(_bash_words(text, ctx)[0], ctx)
+
+
+def _bash_statements(statements: list[Statement], ctx: Context) -> None:
+    for statement in statements:
+        ctx.separator(statement.separator)
+        for inner in statement.inner:
+            _bash_statements(inner, ctx.subshell())
+        _bash_command(statement.words, ctx)
+
+
+def _bash_command(words: list[Arg], ctx: Context) -> None:
+    while words:
+        word = words[0].raw  # a keyword only counts when it is written without quotes
+        if word in ("if", "elif", "then", "else", "do", "while", "until", "!", "time"):
+            ctx.loops += word in ("while", "until")
+            ctx.either |= word == "!"
+            words = words[1:]
+            continue
+        if word in ("done", "fi", "break", "continue"):
+            ctx.loops -= word == "done" and ctx.loops > 0
+            if len(words) > 1:
+                raise Unproven("keyword")
+            return
+        if word == "for":
+            if len(words) < 3 or words[2].raw != "in" or not re.fullmatch(r"[A-Za-z_]\w*", words[1].raw):
+                raise Unproven("for")
+            # The loop may not run at all: an older value of the variable must be plain too.
+            plain = words[1].raw not in ctx.variables or words[1].raw in ctx.plain
+            ctx.assign(words[1].raw, None)
+            ctx.loops += 1
+            if any(UNC.search(w.value) or re.fullmatch(r"[/\\]+", w.value) for w in words[3:]):
+                raise Unproven("network-path")
+            if plain and all(PLAIN.fullmatch(w.value) for w in words[3:]):
+                ctx.plain.add(words[1].raw)
+            return
+        if m := ASSIGNMENT.match(word):
+            value = Arg(words[0].value[m.end():], words[0].quoted, words[0].loose, words[0].glob)
+            if len(words) == 1:
+                ctx.assign(m.group(1), value if not m.group(2) else None)
+                return
+            _environment(m.group(1), value)
+            words = words[1:]
+            continue
+        if word in ("export", "exit", "set"):
+            _bash_builtin(word, words[1:])
+            return
+        if word == "timeout" and len(words) > 2 and re.fullmatch(r"\d+[smh]?", words[1].raw):
+            if words[2].value in FOLDER_COMMANDS:
+                raise Unproven("timeout-cd")  # a child process can't change this shell's folder
+            _command(words[2:], ctx)
+            return
+        if word == "[":
+            if words[-1].raw != "]":
+                raise Unproven("test")
+            _test(words[1:-1], ctx)
+            return
+        _command(words, ctx)
+        return
+
+
+def _bash_builtin(name: str, args: list[Arg]) -> None:
+    for arg in args:
+        if name == "export" and (m := ASSIGNMENT.match(arg.raw)) and not m.group(2):
+            _environment(m.group(1), Arg(arg.value[m.end():], arg.quoted, arg.loose, arg.glob))
+        elif not (name == "exit" or name == "set" and arg.raw in ("-e", "-u", "-x", "-eu", "-ex", "-euo", "-o", "pipefail")):
+            raise Unproven(name)
+
+
+# --------------------------------------------------------------------------- PowerShell
+
+@dataclass
+class Token:
+    kind: str           # word, str, var, or the punctuation itself
+    text: str = ""
+    glued: bool = False  # no space before it
+
+
+PS_ALIASES = {"ls": "get-childitem", "dir": "get-childitem", "cat": "get-content", "type": "get-content", "echo": "write-output",
+              "sort": "sort-object", "diff": "compare-object", "sleep": "start-sleep", "pwd": "get-location", "where": "where-object"}
+PS_CMDLETS = set((
+    "get-content get-childitem get-item get-itemproperty get-location get-date get-process get-command get-help get-member get-filehash "
+    "get-ciminstance get-psdrive get-service get-variable get-acl get-host get-culture get-timezone get-computerinfo get-nettcpconnection "
+    "start-sleep select-object select-string where-object foreach-object sort-object group-object measure-object compare-object format-table "
+    "format-list format-wide format-custom out-string out-null out-host convertto-json convertto-csv convertfrom-json convertfrom-csv join-path "
+    "split-path resolve-path test-path write-output write-host write-verbose import-csv").split())
+PS_BLOCKS = {"where-object", "foreach-object", "sort-object", "group-object", "select-object", "measure-object", "format-table", "format-list"}
+PS_OPERATORS = set("-eq -ne -gt -ge -lt -le -like -notlike -match -notmatch -contains -notcontains -in -notin -and -or -xor -is -isnot -split -join "
+                   "-replace -f -ceq -cne -clike -cmatch -ieq -ilike -imatch + - * / % ..".split())
+PS_PARAMETERS = PS_OPERATORS | set((
+    "-path -literalpath -filter -include -exclude -recurse -depth -force -name -file -directory -hidden -system -attributes -raw -tail -head -first "
+    "-last -skip -totalcount -encoding -delimiter -property -expandproperty -excludeproperty -unique -index -descending -casesensitive -pattern "
+    "-simplematch -allmatches -list -context -notmatch -quiet -line -word -character -sum -average -maximum -minimum -object -inputobject -nonewline "
+    "-foregroundcolor -backgroundcolor -separator -autosize -wrap -groupby -hidetableheaders -width -stream -compress -asarray -format -uformat -date "
+    "-algorithm -pathtype -parent -leaf -leafbase -extension -qualifier -noqualifier -childpath -resolve -relative -id -processname -classname "
+    "-listavailable -all -commandtype -seconds -milliseconds -erroraction -ea -warningaction -ashashtable -notypeinformation -referenceobject "
+    "-differenceobject -includeequal -excludedifferent -membertype -static -begin -process -end -filterscript -not -psprovider -localport -state "
+    "-localaddress -noenumerate -isvalid -olderthan -newerthan -nonewwindow -module -header").split())
+PS_NUMBER = re.compile(r"-?\d[\d.]*(?:[kmg]b)?$|\d+\.\.-?\d+$", re.I)
+PS_CLOSERS = {";", "\n", "|", "&&", "||", ")", "}"}
+
+
+def _ps_tokens(text: str, ctx: Context) -> list[Token]:
+    if SPECIAL_CHARS.search(text) or re.search(r"[\0\1]", text) or re.search(r"[^\S \t\r\n]", text):
+        raise Unproven("special-character")
+    text = text.replace("\r\n", "\n")
+    out: list[Token] = []
+    i, n = 0, len(text)
+    glued = False
+
+    def variable() -> str:
+        nonlocal i
+        m = re.compile(r"\$((?:[A-Za-z]+:)?\w+|[?^$])").match(text, i)
+        if not m:
+            raise Unproven("expansion")
+        i = m.end()
+        return m.group(1)
+
+    while i < n:
+        ch = text[i]
+        start = i
+        if ch in " \t":
+            i, glued = i + 1, False
+            continue
+        if text.startswith("`\n", i):
+            i, glued = i + 2, False
+            continue
+        if ch == "#" and not glued:
+            i = text.find("\n", i)
+            i = n if i < 0 else i
+            continue
+        if ch == "'":
+            value = ""
+            i += 1
+            while True:
+                j = text.find("'", i)
+                if j < 0:
+                    raise Unproven("quote")
+                value, i = value + text[i:j], j + 1
+                if text[i:i + 1] != "'":
+                    break
+                value, i = value + "'", i + 1
+            out.append(Token("str", value, glued))
+        elif ch == '"':
+            value, i = "", i + 1
+            while True:
+                if i >= n:
+                    raise Unproven("quote")
+                if text[i] == "`":
+                    if i + 1 >= n:
+                        raise Unproven("quote")
+                    value, i = value + text[i + 1], i + 2
+                elif text.startswith('""', i):
+                    value, i = value + '"', i + 2
+                elif text[i] == '"':
+                    i += 1
+                    break
+                elif text[i] == "$" and re.match(r"[\w({?^$:]", text[i + 1:i + 2]):
+                    value += f"\0{variable()}\0"
+                else:
+                    value, i = value + text[i], i + 1
+            out.append(Token("str", value, glued))
+        elif ch == "$":
+            out.append(Token("var", variable(), glued))
+        elif text.startswith(("&&", "||"), i):
+            i += 2
+            out.append(Token(text[start:i], "", glued))
+        elif m := re.compile(r"(?:[1-6*])?>>?(&1)?").match(text, i):
+            i = m.end()
+            if not m.group(1):
+                target = re.compile(r"\s*\$null(?![\w:.\[])", re.I).match(text, i)
+                if not target:
+                    target = re.compile(r"""\s*(?:'[^']+'|"[^"$`]+"|[^\s;|&(){}'"`,$<>@]+)(?=[\s;|)}]|$)""").match(text, i)
+                    if not target:
+                        raise Unproven("redirect")
+                    ctx.writes = True
+                i = target.end()
+        elif m := re.compile(r"[+-]?=").match(text, i) if out and out[-1].kind == "var" else None:
+            i = m.end()
+            out.append(Token("=", m.group(0), glued))
+        elif ch in ";\n|(){},":
+            i += 1
+            out.append(Token(ch, "", glued))
+        elif ch == "[" and glued and out[-1].kind == "var":
+            m = re.compile(r"\[\s*(?:-?\d+(?:\.\.-?\d+)?(?:\s*,\s*-?\d+)*|\$\w+|'[^']*')\s*\]").match(text, i)
+            if not m:
+                raise Unproven("index")
+            i = m.end()
+            out.append(Token("index", "", True))
+        elif ch in "&@`<[":
+            raise Unproven("shell-syntax")
+        else:
+            m = re.compile(r"[^\s;|&(){}'\"`,$<>]+").match(text, i)
+            assert m
+            i = m.end()
+            if m.group(0) == "--%":
+                raise Unproven("stop-parsing")
+            out.append(Token("word", m.group(0), glued))
+        glued = True
+    return out
+
+
+class _PowerShell:
+    def __init__(self, text: str, ctx: Context) -> None:
+        self.tokens, self.i, self.ctx = _ps_tokens(text, ctx), 0, ctx
+
+    def peek(self, offset: int = 0) -> Token:
+        j = self.i + offset
+        return self.tokens[j] if j < len(self.tokens) else Token("end")
+
+    def take(self, kind: str) -> Token:
+        token = self.peek()
+        if token.kind != kind:
+            raise Unproven(f"syntax:{token.kind.strip() or 'newline'}")
+        self.i += 1
+        return token
+
+    def skip_lines(self) -> None:
+        while self.peek().kind == "\n":
+            self.i += 1
+
+    def block(self, closer: str) -> None:
+        while True:
+            while self.peek().kind in ("\n", ";"):
+                self.i += 1
+                self.ctx.separator(";")
+            if self.peek().kind == closer:
+                return
+            self.statement()
+            if self.peek().kind not in ("\n", ";", closer, "}"):
+                raise Unproven("syntax")
+            if self.peek().kind == "}" and closer != "}":
+                raise Unproven("syntax")
+
+    def braces(self) -> None:
+        self.skip_lines()
+        self.take("{")
+        self.block("}")
+        self.take("}")
+
+    def statement(self) -> None:
+        token, following = self.peek(), self.peek(1)
+        word = token.text.lower() if token.kind == "word" else ""
+        if token.kind == "var" and following.kind == "=":
+            self.i += 2
+            literal = self.peek() if self.peek().kind == "str" and self.peek(1).kind in PS_CLOSERS | {"end"} else None
+            self.ctx.assign(token.text, Arg(literal.text, True) if literal and following.text == "=" else None)
+            if ":" in token.text:
+                raise Unproven("scoped-variable")
+            self.chain()
+        elif word in ("if", "elseif", "while"):
+            self.i += 1
+            self.ctx.loops += word == "while"
+            self.take("(")
+            self.chain()
+            self.take(")")
+            self.braces()
+            self.ctx.loops -= word == "while"
+            if self.peek().kind == "word" and self.peek().text.lower() in ("elseif", "else"):
+                self.statement()
+        elif word == "else":
+            self.i += 1
+            self.braces()
+        elif word == "foreach" and following.kind == "(":
+            self.i += 2
+            self.ctx.loops += 1
+            self.ctx.assign(self.take("var").text, None)
+            if self.take("word").text.lower() != "in":
+                raise Unproven("foreach")
+            self.chain()
+            self.take(")")
+            self.braces()
+            self.ctx.loops -= 1
+        elif word in ("break", "continue", "exit"):
+            self.i += 1
+        else:
+            if word == "return":
+                self.i += 1
+            self.chain()
+
+    def chain(self) -> None:
+        self.pipeline()
+        while self.peek().kind in ("&&", "||"):
+            self.ctx.separator(self.peek().kind)
+            self.i += 1
+            self.skip_lines()
+            self.pipeline()
+
+    def pipeline(self) -> None:
+        token = self.peek()
+        if token.kind in ("str", "var", "(") or token.kind == "word" and (
+                PS_NUMBER.match(token.text) or token.text == "!" or token.text.lower() == "-not"):
+            self.expression()
+        else:
+            self.command()
+        while self.peek().kind == "|":
+            self.i += 1
+            self.skip_lines()
+            self.command()
+
+    def expression(self) -> None:
+        self.term()
+        while True:
+            token = self.peek()
+            if token.kind != "," and not (token.kind == "word" and token.text.lower() in PS_OPERATORS):
+                return
+            self.i += 1
+            self.skip_lines()
+            self.term()
+
+    def term(self) -> None:
+        token = self.peek()
+        self.i += 1
+        if token.kind == "word" and (token.text == "!" or token.text.lower() == "-not"):
+            self.term()
+        elif token.kind == "(":
+            self.chain()
+            self.take(")")
+        elif token.kind == "var":
+            while self.peek().glued and (self.peek().kind == "index" or
+                                         self.peek().kind == "word" and re.fullmatch(r"(?:\.[A-Za-z_]\w*)+", self.peek().text)):
+                self.i += 1
+        elif not (token.kind == "str" or token.kind == "word" and PS_NUMBER.match(token.text)):
+            raise Unproven("expression")
+        following = self.peek()
+        if following.glued and following.kind not in PS_CLOSERS | {",", "end"}:
+            raise Unproven("member-call")
+
+    def command(self) -> None:
+        token = self.take("word")
+        head = token.text.lower() if token.text.lower() in PS_ALIASES or "-" in token.text else token.text
+        head = PS_ALIASES.get(head, head)
+        cmdlet = head in PS_CMDLETS
+        args: list[Arg] = []
+        while self.peek().kind not in PS_CLOSERS | {"end"}:
+            token = self.peek()
+            if token.kind == ",":
+                self.i += 1
+            elif token.kind == "{" and head in PS_BLOCKS and not token.glued:
+                self.ctx.loops += 1
+                self.braces()
+                self.ctx.loops -= 1
+            elif token.kind == "(" and cmdlet and not token.glued:
+                self.i += 1
+                self.chain()
+                self.take(")")
+                if self.peek().glued and self.peek().kind not in PS_CLOSERS | {","}:
+                    raise Unproven("member-call")
+            else:
+                args.append(self.argument())
+        if cmdlet:
+            self.cmdlet(head, args)
+        elif "-" in head and head not in ("set-location", "push-location"):
+            raise Unproven(f"command:{head}")
+        else:
+            args = [self.ctx.fill(a) for a in args]
+            # Windows PowerShell passes these to a program unescaped, so one argument can become two or none.
+            if any('"' in a.value or not a.value or a.value.endswith("\\") and re.search(r"\s", a.value) for a in args):
+                raise Unproven("native-argument-quoting")
+            _command([Arg(head), *args], self.ctx)
+
+    def argument(self) -> Arg:
+        value, quoted, loose, first = "", False, False, True
+        while self.peek().kind in ("word", "str", "var", "index") and (first or self.peek().glued):
+            token = self.peek()
+            if token.kind == "var":
+                value, loose = value + f"\0{token.text}\0", True
+            else:
+                value, quoted = value + token.text, quoted or token.kind == "str"
+            self.i, first = self.i + 1, False
+        if first or self.peek().glued and self.peek().kind in ("(", "{", "="):
+            raise Unproven("argument")
+        return Arg(value, quoted, loose)
+
+    def cmdlet(self, head: str, args: list[Arg]) -> None:
+        for arg in args:
+            text = self.ctx.fill(arg).value.lower()
+            if any(UNC.search(part) for part in (text, text.partition(":")[2])) or re.match(r"(?:microsoft\.powershell\.core\\)?filesystem::", text):
+                raise Unproven("network-path")
+            if text.startswith("-") and not arg.quoted and text.split(":")[0] not in PS_PARAMETERS and not PS_NUMBER.match(text):
+                raise Unproven(f"parameter:{text}")
+            if head == "foreach-object":
+                raise Unproven("foreach-object-member")  # a name here can call a method, such as Delete
+
+
+def _powershell(text: str, ctx: Context) -> None:
+    parser = _PowerShell(text, ctx)
+    parser.block("end")
+
+
+# --------------------------------------------------------------------------- entry point
+
+READERS: dict[str, Callable[[str, Context], None]] = {"bash": _bash, "powershell": _powershell}
+
+
+def prove(command: str, dialect: str | None, cwd: Path | None, roots: list[Path] | None, *, container: bool = False) -> Proof:
+    """``dialect`` is ``bash``, ``powershell`` or None (unknown: both readings must hold)."""
+    git: list[tuple[Path | None, str]] = []
+    writes = False
+    for name in (dialect,) if dialect else ("bash", "powershell"):
+        if name not in READERS:
+            return Proof(False, f"shell:{name}")
+        ctx = Context(roots, {cwd}, container=container)
+        try:
+            READERS[name](command, ctx)
+        except Unproven as exc:
+            return Proof(False, exc.reason)
+        except RecursionError:
+            return Proof(False, "too-deep")
+        git += [use for use in ctx.git if use not in git]
+        writes = writes or ctx.writes
+    return Proof(not writes, "writes-a-file" if writes else "", writes, git)

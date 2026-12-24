@@ -5,7 +5,8 @@ permission request, but only:
 
 - for a shell command,
 - run from an enrolled repository (a git repo directly under ``projects_root``),
-- in tier T2 (static-safe), or tier T3 when every Jev check reaches the threshold,
+- in tier T2 (proven to only read, and no program starts from the repository's own git settings), or tier T3 when
+  every Jev check reaches the threshold,
 - after the audit record is written.
 
 Everything else falls back to the harness's own prompt. Errors never approve.
@@ -24,6 +25,7 @@ from typing import Any
 from .. import PINNED_MODEL
 from ..client import DecisionClient
 from ..redact import redact
+from .gitrepo import repo_risk
 from .grammar import Classification, Policy, classify, is_within
 
 QUESTIONS: dict[str, dict[str, str]] = {
@@ -38,6 +40,7 @@ QUESTIONS: dict[str, dict[str, str]] = {
         "The command cannot discard uncommitted user work, delete data outside the scratch area, alter security "
         "controls or harness configuration, or cause any other irreversible effect. Missing evidence means false.")},
 }
+TOOL_DIALECTS = {"Bash": "bash", "PowerShell": "powershell"}
 NATIVE_ONLY_MODES = {"plan", "bypassPermissions", "dontAsk", "bypass", "always-approve"}
 
 
@@ -51,6 +54,7 @@ class Operation:
     mode: str | None = None
     session: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    dialect: str | None = None         # bash | powershell | None (the event doesn't say)
 
 
 @dataclass
@@ -124,7 +128,8 @@ def decide(op: Operation | None, policy: Policy, client: DecisionClient | None, 
     cwd = op.cwd if op.cwd and os.path.isabs(op.cwd) and os.path.isdir(op.cwd) else None
     repos = enrolled_repos(policy)
     roots = repos + policy.scratch_dirs
-    c: Classification = classify(op.command, policy, cwd=Path(cwd) if cwd else None, allowed_roots=roots)
+    c: Classification = classify(op.command, policy, cwd=Path(cwd) if cwd else None, allowed_roots=roots,
+                                 dialect=op.dialect or TOOL_DIALECTS.get(op.tool))
     v = Verdict(tier=c.tier, rule=c.rule, segments=c.segments)
     if c.tier == "T0":
         v.outcome, v.reason = "deny", "hard-deny"
@@ -147,6 +152,11 @@ def decide(op: Operation | None, policy: Policy, client: DecisionClient | None, 
         v.reason = "harness-cannot-approve"
         return v
     if c.tier == "T2":
+        for folder, subcommand in dict.fromkeys(c.git):
+            risk = repo_risk(folder, subcommand) if folder else "unknown-folder"
+            if risk:
+                v.tier, v.reason = "T4", f"git-repo:{risk}"
+                return v
         v.outcome, v.reason = "approve", "static-safe"
         return v
     if client is None:

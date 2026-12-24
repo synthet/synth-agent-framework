@@ -1,6 +1,7 @@
 """``python -m jev_engineering.permission`` entry points.
 
-    hook --harness H            read one hook event on stdin, print the harness-native decision
+    hook --harness H [--no-jev] read one hook event on stdin, print the harness-native decision
+                                (--no-jev: never call a model, so T3 goes to the native prompt)
     classify --cwd DIR -- CMD   show the tier of a command (no Jev call)
     classify-catalog FILE       tier table for a harness_logs catalog (policy review)
     audit [--since 7d]          summarize audited decisions
@@ -34,7 +35,7 @@ def _root() -> Path:
 
 
 def run_hook(harness: str, raw: str, *, root: Path | None = None, policy_file: Path | None = None,
-             backend: Backend | None = None) -> dict[str, Any]:
+             backend: Backend | None = None, use_jev: bool = True) -> dict[str, Any]:
     """One decision, audited. Any failure returns the harness's native fallback."""
     from ..state_store import StateStore
 
@@ -49,7 +50,7 @@ def run_hook(harness: str, raw: str, *, root: Path | None = None, policy_file: P
     try:
         policy = Policy.load(policy_file or policy_path())
         op = normalize(harness, event)
-        verdict = decide(op, policy, DecisionClient(backend), approve_allowed=CAN_APPROVE[harness])
+        verdict = decide(op, policy, DecisionClient(backend) if use_jev else None, approve_allowed=CAN_APPROVE[harness])
     except Exception as exc:  # noqa: BLE001 - errors must fall back, never approve
         op, verdict = None, Verdict(reason=f"gate-error:{type(exc).__name__}")
     try:
@@ -65,7 +66,7 @@ def run_hook(harness: str, raw: str, *, root: Path | None = None, policy_file: P
     return encode(harness, verdict, event)
 
 
-def hook_main(harness: str) -> int:
+def hook_main(harness: str, *, use_jev: bool = True) -> int:
     if hasattr(sys.stdin, "reconfigure"):
         sys.stdin.reconfigure(encoding="utf-8", errors="replace")
     if hasattr(sys.stdout, "reconfigure"):
@@ -76,7 +77,7 @@ def hook_main(harness: str) -> int:
     else:
         os.environ.setdefault("JEV_TIMEOUT_SECONDS", "5")
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        future = pool.submit(run_hook, harness, raw)
+        future = pool.submit(run_hook, harness, raw, use_jev=use_jev)
         try:
             out = future.result(timeout=HOOK_DEADLINE_SECONDS)
         except Exception:  # noqa: BLE001 - timeout or crash: native fallback
@@ -159,8 +160,10 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     h = sub.add_parser("hook")
     h.add_argument("--harness", choices=HARNESSES, required=True)
+    h.add_argument("--no-jev", action="store_true", help="never call a model: T3 goes to the native prompt")
     c = sub.add_parser("classify")
     c.add_argument("--cwd", type=Path, default=None)
+    c.add_argument("--shell", choices=("bash", "powershell"), default=None)
     c.add_argument("command", nargs=argparse.REMAINDER)
     cc = sub.add_parser("classify-catalog")
     cc.add_argument("catalog", type=Path)
@@ -175,12 +178,13 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     if args.cmd == "hook":
-        return hook_main(args.harness)
+        return hook_main(args.harness, use_jev=not args.no_jev)
     policy = Policy.load(policy_path())
     if args.cmd == "classify":
         command = " ".join(args.command[1:] if args.command[:1] == ["--"] else args.command)
         roots = enrolled_repos(policy) + policy.scratch_dirs
-        print(json.dumps(classify(command, policy, cwd=args.cwd, allowed_roots=roots).as_dict(), indent=2))
+        print(json.dumps(classify(command, policy, cwd=args.cwd, allowed_roots=roots, dialect=args.shell).as_dict(),
+                         indent=2))
         return 0
     if args.cmd == "classify-catalog":
         rows = classify_catalog(json.loads(args.catalog.read_text(encoding="utf-8")), policy,

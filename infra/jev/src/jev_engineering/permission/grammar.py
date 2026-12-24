@@ -6,11 +6,12 @@ Tiers (riskiest wins across the segments of a compound command):
 - ``T1`` human: always ask the user; Jev is not called.
 - ``T4`` unknown: not classified; native fallback; Jev is not called.
 - ``T3`` Jev-eligible: approved only if every Jev check passes the threshold.
-- ``T2`` static-safe: read-only inspection; approved without Jev.
+- ``T2`` static-safe: proven to only read (``readonly.py``); approved without Jev.
 
 T0/T1 patterns are searched anywhere in the command (including heredoc bodies and script
 blocks), so a dangerous word anywhere forces a human decision. T2/T3 patterns are anchored at
-the start of each segment after navigation/environment prefixes are removed.
+the start of each segment after navigation/environment prefixes are removed. A T2 pattern only makes a segment a
+candidate: ``readonly.prove`` must then read the whole command, or it becomes T4.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from ..policy import screen
+from .readonly import prove
 
 ORDER = {"T0": 0, "T1": 1, "T4": 2, "T3": 3, "T2": 4}  # lower = riskier
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
@@ -33,7 +35,9 @@ SH_ASSIGN = re.compile(r"^(?:export\s+|local\s+|declare\s+)?[A-Za-z_][A-Za-z0-9_
 NAV = re.compile(r"^(?:cd|pushd|popd|chdir|Set-Location|sl|Push-Location|Pop-Location)\b\s*(.*)$", re.I)
 WRAPPERS = re.compile(r"^(?:timeout(?:\s+-\S+(?:\s+\S+)?)*\s+\d+[smhd]?|time|nice(?:\s+-n\s+-?\d+)?|nohup|env|command|exec|sudo|MSYS_NO_PATHCONV=\S+)\s+", re.I)
 CALL_OP = re.compile(r"^[&.]\s+")
-REDIRECT = re.compile(r"(?<![0-9&<>])(?:[1]?>>?|\*>)\s*(\"[^\"]+\"|'[^']+'|[^\s;|&)]+)")
+REDIRECT = re.compile(r"(?<![<>-])(?:>>?\|?|>&(?![\d-]))\s*(\"[^\"]+\"|'[^']+'|[^\s;|&)]+)")
+# A file in one of these folders can start programs or change what an agent may do.
+PROTECTED = re.compile(r"(?:^|[\\/])(?:\.git|\.claude|\.codex|\.cursor|\.gemini|\.grok|\.agents?|\.husky|\.vscode)(?:[\\/]|$)", re.I)
 NULL_TARGETS = re.compile(r"^(?:/dev/null|nul|\$null|&\d|con)$", re.I)
 EXPRESSION = re.compile(r"^(?:\$|\[|@?['\"]|\d|-?\$)")
 GIT_C = re.compile(r"\bgit\s+-C\s+(\"[^\"]+\"|'[^']+'|\S+)")
@@ -133,6 +137,7 @@ class Classification:
     tier: str
     rule: str
     segments: list[dict[str, str]] = field(default_factory=list)
+    git: list[tuple[Path | None, str]] = field(default_factory=list)  # (folder, subcommand) of each git call in a T2 command
 
     def as_dict(self) -> dict[str, Any]:
         return {"tier": self.tier, "rule": self.rule, "segments": self.segments}
@@ -263,8 +268,10 @@ def _first(rules: list[Rule], text: str, anchored: bool) -> Rule | None:
 
 
 def classify(command: str, policy: Policy, *, cwd: Path | None = None,
-             allowed_roots: list[Path] | None = None, _depth: int = 0, _container: bool = False) -> Classification:
+             allowed_roots: list[Path] | None = None, dialect: str | None = None, _depth: int = 0,
+             _container: bool = False) -> Classification:
     """``allowed_roots`` are where navigation, ``git -C`` and redirects may point (repo + scratch).
+    ``dialect`` is the shell that will read the command: ``bash``, ``powershell`` or None (unknown).
     Inside ``docker exec`` (``_container``) host path checks do not apply."""
     command = command or ""
     if not command.strip():
@@ -289,6 +296,8 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
         resolved = _resolve_target(target, cwd)
         if resolved is None or not is_within(resolved, roots):
             return Classification("T1", f"redirect-outside:{m.group(1)[:60]}")
+        if PROTECTED.search(resolved):
+            return Classification("T1", f"redirect-protected:{m.group(1)[:60]}")
     for m in GIT_C.finditer(command) if not _container else ():
         resolved = _resolve_target(_substitute(m.group(1), variables), cwd)
         if resolved is None or not is_within(resolved, roots):
@@ -313,7 +322,7 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
         if wrapped and _depth < 2:
             container = wrapped.re is DOCKER_EXEC
             inner = _unquote(wrapped.group(3) if container else wrapped.group(1))
-            sub = classify(inner, policy, cwd=cwd, allowed_roots=allowed_roots, _depth=_depth + 1,
+            sub = classify(inner, policy, cwd=cwd, allowed_roots=allowed_roots, dialect=_inner_dialect(text, container), _depth=_depth + 1,
                            _container=_container or container)
             tier, rule_id = sub.tier, ("docker-exec:" if container else "wrap:") + sub.rule
             if container:
@@ -359,7 +368,23 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
         worst, worst_rule = _worse(worst, worst_rule, tier, rule_id)
     if inline and len(command) > policy.inline_max_chars and ORDER[worst] > ORDER["T4"]:
         return Classification("T4", "inline-too-long", segments)
+    if worst == "T2":
+        proof = prove(command, dialect, cwd, allowed_roots, container=_container)
+        if proof.ok:
+            return Classification("T2", worst_rule, segments, proof.git)
+        return Classification("T3", "file-redirect", segments) if proof.writes else Classification("T4", f"not-proven:{proof.reason}", segments)
+    if worst == "T3":  # Jev judges the T3 parts; it must not have to vouch for a read-only part that hides something
+        for entry in segments:
+            if entry["tier"] == "T2":
+                proof = prove(entry["segment"], dialect, cwd, allowed_roots, container=_container)
+                if not proof.ok and not proof.writes:
+                    return Classification("T4", f"not-proven:{proof.reason}", segments)
     return Classification(worst, worst_rule, segments)
+
+
+def _inner_dialect(text: str, container: bool) -> str:
+    head = re.split(r"[\s.]", text, maxsplit=1)[0].lower()
+    return "bash" if container or head in ("bash", "sh", "zsh", "wsl") else "powershell" if head in ("pwsh", "powershell") else head
 
 
 def _worse(cur: str, cur_rule: str, tier: str, rule: str) -> tuple[str, str]:

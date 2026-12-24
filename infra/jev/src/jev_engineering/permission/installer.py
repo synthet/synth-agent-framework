@@ -98,6 +98,19 @@ def _default_projects() -> Path:
     return Path(r"D:\Projects")
 
 
+def hook_command(harness: str) -> str:
+    """The command that starts the gate. ``-I`` keeps the project folder off Python's import path: a file such as
+    ``json.py`` in the project would otherwise run on every request."""
+    root = _default_root()
+    python = root / ".venv" / "Scripts" / "python.exe"
+    tail = f"-I -m jev_engineering.permission hook --harness {harness}"
+    if harness == "claude":  # runs in Git Bash on Windows, which drops unquoted backslashes
+        return f'"{python.as_posix()}" {tail}'
+    if harness == "antigravity":  # a desktop app without the terminal's PATH
+        return f'"{python}" {tail}'
+    return f"uv run --project {root} python {tail}"
+
+
 # --------------------------------------------------------------------------- Claude Code
 
 def plan_claude_global(home: Path, policy: Policy) -> FilePlan:
@@ -117,7 +130,7 @@ def plan_claude_global(home: Path, policy: Policy) -> FilePlan:
 
     hooks = data.setdefault("hooks", {})
     req_group = hooks.setdefault("PermissionRequest", [])
-    hook_cmd = f"uv run --project D:\\Projects\\_agent-infra\\jev python -m jev_engineering.permission hook --harness claude"
+    hook_cmd = hook_command("claude")
     gate_entry = {
         "matcher": "Bash|PowerShell",
         "hooks": [{"type": "command", "command": hook_cmd, "timeout": 15}],
@@ -187,8 +200,12 @@ def plan_codex_hooks(home: Path) -> FilePlan:
     except json.JSONDecodeError:
         data = {}
     hooks = data.setdefault("hooks", {})
-    hook_cmd = "uv run --project D:\\Projects\\_agent-infra\\jev python -m jev_engineering.permission hook --harness codex"
-    hooks["PermissionRequest"] = [{"type": "command", "command": hook_cmd, "timeout": 12}]
+    others = [
+        g for g in hooks.get("PermissionRequest", [])
+        if isinstance(g, dict) and "hooks" in g and not any("jev_engineering.permission hook" in h.get("command", "") for h in g["hooks"])
+    ]
+    # Codex reads event -> matcher group -> hooks. Without the group level it doesn't load the hook.
+    hooks["PermissionRequest"] = [{"hooks": [{"type": "command", "command": hook_command("codex"), "timeout": 12}]}, *others]
     after = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     action = "modify" if path.is_file() and before.strip() != after.strip() else ("create" if not path.is_file() else "unchanged")
     summary = "Attach PermissionRequest hook to Jev gate"
@@ -239,7 +256,7 @@ def plan_cursor_hooks(home: Path) -> FilePlan:
         data = json.loads(before)
     except json.JSONDecodeError:
         data = {}
-    hook_cmd = "uv run --project D:\\Projects\\_agent-infra\\jev python -m jev_engineering.permission hook --harness cursor"
+    hook_cmd = hook_command("cursor")
     data.setdefault("version", 1)  # Cursor ignores a hooks file without it
     hooks = data.setdefault("hooks", {})
     hooks["beforeShellExecution"] = [{"command": hook_cmd, "timeout": 12, "failClosed": True}]
@@ -385,8 +402,7 @@ def plan_antigravity_hooks(home: Path) -> FilePlan:
     except json.JSONDecodeError:
         data = {}
 
-    venv_py = _default_root() / ".venv" / "Scripts" / "python.exe"
-    hook_cmd = f'"{venv_py}" -m jev_engineering.permission hook --harness antigravity'
+    hook_cmd = hook_command("antigravity")
     # Antigravity requires top-level keys to be hook names mapping to JSONHookSpec.
     # Prune any incorrectly structured root-level "PreToolUse" array from older runs.
     if "PreToolUse" in data and isinstance(data["PreToolUse"], list):

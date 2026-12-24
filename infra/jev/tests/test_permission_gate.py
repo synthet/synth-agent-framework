@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -26,8 +27,8 @@ POLICY_FILE = ROOT / "config" / "permission-policy.json"
 def env(tmp_path):
     projects = tmp_path / "Projects"
     repo = projects / "app"
-    (repo / ".git").mkdir(parents=True)
-    (repo / "src").mkdir()
+    (repo / "src").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)  # the gate asks git about the repository
     (projects / "not-a-repo").mkdir()
     scratch = tmp_path / "scratch"
     scratch.mkdir()
@@ -39,7 +40,8 @@ def env(tmp_path):
 
 
 def tier(policy, repo, scratch, command):
-    return classify(command, policy, cwd=repo, allowed_roots=[repo, scratch]).tier
+    dialect = "powershell" if re.search(r"\b(?:Get|Set|Remove|ForEach|Test)-[A-Z]|^\$\w+ =|^& |\[IO", command) else "bash"
+    return classify(command, policy, cwd=repo, allowed_roots=[repo, scratch], dialect=dialect).tier
 
 
 SECRET_FILE = "." + "env"  # spelled apart so the advisory PreToolUse hook does not flag this test file
@@ -66,7 +68,7 @@ SECRET_FILE = "." + "env"  # spelled apart so the advisory PreToolUse hook does 
     ("curl -s http://127.0.0.1:7860/api/health", "T3"),
     ("git commit -m 'feat: x'", "T3"),
     ("git -C src commit -m 'feat: x'", "T3"),
-    ("echo hi > out.txt", "T2"),
+    ("echo hi > out.txt", "T3"),
     ("git push origin main", "T1"),
     ("gh pr merge 5 --merge", "T1"),
     ("docker exec db psql -c 'select 1'", "T1"),
@@ -193,6 +195,30 @@ def test_cursor_event_takes_the_folder_from_one_workspace_root(env):
     assert normalize("cursor", {**event, "cwd": str(repo.parent)}).cwd == str(repo.parent)
 
 
+def test_no_jev_sends_t3_to_the_native_prompt(env, tmp_path):
+    policy, repo, _, _ = env
+    policy_file = tmp_path / "policy.json"
+    policy_file.write_text(json.dumps(policy.raw), encoding="utf-8")
+    backend = FixtureBackend(SCORES_HIGH)
+
+    def answer(command, **kw):
+        event = {"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
+        return run_hook("claude", json.dumps(event), root=tmp_path / "r", policy_file=policy_file, backend=backend, **kw)
+
+    assert answer("python -m pytest -q", use_jev=False) == {} and backend.calls == 0
+    assert answer("git status", use_jev=False)["hookSpecificOutput"]["decision"]["behavior"] == "allow"
+    assert answer("python -m pytest -q") != {} and backend.calls == 1
+
+
+def test_codex_argument_lists_keep_their_words(env):
+    repo = env[1]
+    event = {"hook_event_name": "PermissionRequest", "tool_name": "Bash", "cwd": str(repo)}
+    direct = normalize("codex", {**event, "tool_input": {"command": ["git", "log", "a; b"]}})
+    assert (direct.command, direct.dialect) == ("git log 'a; b'", "bash")
+    assert normalize("codex", {**event, "tool_input": {"command": ["pwsh", "-Command", "ls"]}}).dialect == "powershell"
+    assert normalize("codex", {**event, "tool_input": {"command": ["bash", "-lc", "ls"]}}).dialect == "bash"
+
+
 def test_run_hook_audits_and_falls_back(env, tmp_path, monkeypatch):
     policy, repo, _, _ = env
     policy_file = tmp_path / "policy.json"
@@ -239,7 +265,7 @@ def test_render_native_rules(env):
             assert not inner.startswith("~"), f"Antigravity deny path must be absolute, got {entry}"
     # native allow prefixes must all be static-safe by the grammar
     for prefix in policy.raw["native"]["allow"]:
-        assert classify(prefix, policy).tier == "T2", prefix
+        assert classify(prefix, policy, dialect="powershell" if prefix[0].isupper() else None).tier == "T2", prefix
     for prefix in policy.raw["native"]["ask"]:
         assert classify(prefix + " x", policy).tier in ("T0", "T1"), prefix
 

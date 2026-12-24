@@ -11,6 +11,7 @@ import pytest
 
 from jev_engineering.permission.gate import Operation, decide
 from jev_engineering.permission.grammar import Policy, classify
+from jev_engineering.permission.readonly import prove
 
 POLICY_FILE = Path(__file__).resolve().parents[1] / "config" / "permission-policy.json"
 GIT = shutil.which("git")
@@ -76,6 +77,24 @@ RISKY_BASH = [
     "[[ $v -eq 1 ]]", "ls ${X:=evil}", "ls $((x))",
     # an option that only appears after the shell expands it
     "X=--output=F; git diff $X", 'git diff "$X"', "git diff a$X", "git diff *", "sort *", "sort {-o,F} a", "find . $X",
+    # an option that takes no separate value, words that a tool reads as a file, and a shell that reads a pipe
+    "git log --pretty --output=F", "git diff --ignore-submodules --output=F", "cat f | python -v", "python version", "node version", "bash -v",
+    'git diff {a"}",--output=F}', "sed 's/[/]/;p;/w F/p' f", "sed 's/a/[/w]/' f",
+    # the network through a path
+    "cat < /dev/tcp/h/80", "cat < //host/share", "cat < $x", "cat '/\\\\host/share'", "for x in /; do cat $x/host/share; done",
+    "for x in https://evil.example/a; do gh api $x; done",
+    # a loop that never runs keeps the old value
+    "x=--output=F; for x in ; do ls; done; git diff $x", "x=--output=F; false && for x in a; do ls; done; git diff $x",
+    "timeout 5 cd x && git status", "docker exec web rm a", "docker exec -u root web ls", "docker exec web sh -c 'ls > F'",
+    "ls > a; git diff --output=F", "> F", "ls | > F",
+    "for x in --output=F; do git diff $x; done", "for x in a '-o F'; do sort $x; done", "for x in *; do git diff $x; done",
+    "for x in a; do while true; do git diff $x; x=--output=F; done; done", "X=a; while true; do git diff $X; X=--output=F; done",
+    "for x in a; do git diff $x; done; x=--output=F; git diff $x", "for x in $(ls); do git diff $x; done",
+    # a command inside a substitution is read by the same rules
+    "echo $(git diff --output=F)", 'echo "$(ls; evil.exe)"', "echo $(echo $(evil.exe))", 'echo "a $(echo ")" ; evil.exe) b"', "$(echo evil.exe)",
+    "git diff $(cat f)", 'git diff "$(cat f)"', "echo $(ls > F)", "a=$(evil.exe)", "echo $(cd .. && git status)", "< $(evil.exe)", "echo $(evil.exe",
+    "for f in $(evil.exe); do ls; done", "echo ${X:-$(evil.exe)}", "echo ${X:-`evil.exe`}", "echo $((a[$(evil.exe)]))", "echo ${a[$(evil.exe)]}",
+    "for x in //host/share; do cat $x; done", "X='//host/a b'; cat \"$X\"", "for x in host/a; do cat /$x/b /$x; done",
     # files written by the shell
     "echo x > README.md", "git status 2> err.txt", "ls &> F", "ls >| F", "ls >& F", "echo x >> README.md", "ls <> F",
     # git run in another repository than the one that was checked
@@ -89,6 +108,9 @@ RISKY_BASH = [
 ]
 
 RISKY_POWERSHELL = [
+    # Windows PowerShell 5.1 passes embedded quotes, a last backslash and empty words to a program unescaped
+    "git diff 'x\" --output=F \"y'", "git diff 'a b\\' ' --output=F'", "git log --author '' -S --output=F",
+    "Get-Content -Path:\\\\host\\s", "$x='\\'; Get-Content \"$x\\host\\s\"", "Get-Content /\\host\\s", "ls > a; git diff --output=F",
     'Get-Content "a\\" ; evil.exe "x"', "Get-ChildItem | ForEach-Object Delete", "Get-Process x | ForEach-Object Close",
     "Get-ChildItem | ForEach-Object -MemberName Encrypt", "[IO.File]::OpenWrite('F')", "[Diagnostics.Process]::GetProcessById(1).CloseMainWindow()",
     "(Get-Item F).CreateSubdirectory('x')", "(Get-Item F).IsReadOnly = $true", "$x.Invoke()", "$x = Get-Item F; $x.OpenWrite()",
@@ -134,13 +156,18 @@ HARMLESS_BASH = [
     "cd src && git diff --stat | head -20", "cd ../other && git show origin/master:defaults/AGENTS.md", "cd src; git status",
     "rg -n 'foo|bar' src", "rg -tpy --files-with-matches foo", "rg -g '*.py' -A3 foo src", "rg \"it's\" src", "grep -rn foo src/ | head -5",
     "grep -c '>' a.txt", "sort -k2,2n a.txt | uniq -c | sort -rn | head", "sort -t, -k1 a", "find . -name '*.py' -not -path './.venv/*'",
-    "find src -type f -mtime -2 | wc -l", "find . \\( -name a -o -name b \\) -print", "sed -n '1,20p' a.txt", "sed -n 5p a", "sed 's/a/b/g' a",
+    "find src -type f -mtime -2 | wc -l", "sed -n '1,20p' a.txt", "sed -n 5p a", "sed 's/a/b/g' a",
     "sed -n '/start/,/end/p' a", "sed -e 's|a/b|c|' -e '3d' a", "sed '/^$/d;s/x/y/' a", "awk '{print $1}' f", "awk -F: '{print $1, $NF}' f",
     "awk 'NR==5 || NR==6' f", "ls -la", "ls *.py", "cat a b", "cat 'a b.txt' 2>/dev/null", "ls missing 2>&1 | tail -3", "wc -l < a.txt",
     "head -c 100 a", "tail -n +5 a", "diff -u a b", "du -sh .", "stat a", "jq -r '.a[] | .b' f.json", "echo \"$HOME\"", "echo hi; echo done",
     "for f in a b; do cat \"$f\"; done", "for f in src/*.py; do echo $f; wc -l $f; done", "if [ -f a ]; then cat a; else echo no; fi",
-    "[ -d src ] && ls src", "test -f a || echo missing", "while true; do ls; break; done", "timeout 10 git status", "LC_ALL=C sort a",
-    "NAME=x; echo $NAME", "GIT_PAGER=cat git log -3", "ls # a comment", "ls \\\n  -la", "python --version", "node -v", "gh --version",
+    "[ -d src ] && ls src", "test -f a || echo missing", "while true; do ls; break; done",
+    "for n in 17 18; do gh pr view $n --json state; done", "for m in 2277eec 2cd5df0; do git diff --stat $m^1 $m; done", "exit $?",
+    "sed 's/[[:space:]]*$//' f", "for f in a b; do cat $f; done; for f in c d; do cat $f; done",
+    'echo "$r -> $(gh api repos/a/b --jq .name 2>&1 | head -1)"', "wc -l docs/*.md $(git ls-files src)", "sha=$(git rev-parse HEAD); echo $sha",
+    "for i in $(seq 1 3); do sleep 1; done", 'echo "exit ${PIPESTATUS[0]}"', "echo \"${X:-unset} ${#X} ${X##*/}\"", "for r in a b; do gh api repos/x/$r --jq .name; done",
+    '[ "$(git rev-parse HEAD)" = abc ] && echo same', "awk '$1>=\"2026\"' f", "timeout 10 git status", "LC_ALL=C sort a",
+    "NAME=x; echo $NAME", "GIT_PAGER=cat git log -3", "ls # a comment", "python --version", "node -v", "gh --version",
     "gh pr view 5 --json state", "gh pr list -R a/b --state open --limit 5", "gh pr checks 5", "gh run view 5 --log-failed", "gh api repos/a/b/pulls --jq '.[].number'",
     "docker ps --format '{{.Names}}'", "docker logs --tail 5 x", "docker compose ps", "date +%F", "date -u '+%H:%M'", "which git", "pwd",
     "bash -c 'git status && ls'", "llmwiki search 'gate' --limit 5", "echo 'a; b && c > d $(x)'", "printf '%s\\n' a", "test -n \"$X\"", "git diff -- \"$X\"",
@@ -149,13 +176,13 @@ HARMLESS_BASH = [
 HARMLESS_POWERSHELL = [
     "git status", "git log --oneline -5", "Get-ChildItem -Recurse | Select-Object -First 5", "Get-ChildItem src -Filter *.py -Recurse -File",
     "$lines = Get-Content 'src/a.py'; $lines[0..5]", "Get-Content a.txt -Tail 20", "Get-Content \"a b.txt\" | Select-String -Pattern 'x' -Context 2",
-    "(Get-Content a).Count", "(Get-ChildItem src).Length", "Get-ChildItem | Where-Object { $_.Length -gt 100 } | Sort-Object Length -Descending",
+    "Get-ChildItem | Where-Object { $_.Length -gt 100 } | Sort-Object Length -Descending",
     "Get-ChildItem | ForEach-Object { $_.Name }", "Get-ChildItem | Select-Object Name, Length | Format-Table -AutoSize", "Test-Path a; Test-Path b",
     "if (Test-Path a) { Get-Content a } else { 'no' }", "foreach ($f in Get-ChildItem) { $f.Name }", "Get-Content a 2>$null", "ls src", "cat a",
     "$x = git status; $x", "git show HEAD:a | Select-Object -First 3", "Get-Command git -ErrorAction SilentlyContinue", "\"a $x b\"",
     "Get-Process | Measure-Object", "Get-FileHash a -Algorithm SHA256", "Set-Location src; git status", "Set-Location src && git status",
-    "Get-Content a | ConvertFrom-Json", "[math]::Round(1.5)", "'a b'.Split(' ')", "Write-Output 'done' # comment", "rg -n foo src",
-    "Get-Item 'D:\\x\\' | Select-Object Name", "(Get-Date).ToString('yyyy')", "$env:USERNAME", "Get-Date -Format 'yyyy-MM-dd'",
+    "Get-Content a | ConvertFrom-Json", "Write-Output 'done' # comment", "rg -n foo src",
+    "Get-Item 'D:\\x\\' | Select-Object Name", "$env:USERNAME", "Get-Date -Format 'yyyy-MM-dd'",
 ]
 
 
@@ -167,6 +194,15 @@ def test_harmless_bash_still_passes(env, command):
 @pytest.mark.parametrize("command", HARMLESS_POWERSHELL)
 def test_harmless_powershell_still_passes(env, command):
     assert tier(env, command, "powershell") == "T2"
+
+
+@pytest.mark.parametrize("command,dialect", [
+    ("find . \\( -name a -o -name b \\) -print", "bash"), ("ls \\\n  -la", "bash"), ("(Get-Content a).Count", "powershell"),
+    ("'a b'.Split(' ')", "powershell"), ("[math]::Round(1.5)", "powershell"), ("git ls-remote origin", "bash"), ("docker compose config", "bash"),
+])
+def test_harmless_forms_that_ask(env, command, dialect):
+    """Known cost of asking when unsure. Only the last three passed before."""
+    assert tier(env, command, dialect) == "T4"
 
 
 @pytest.mark.parametrize("command", ["git status", "git log --oneline -5", "rg -n foo src", "cd src && git diff --stat", "ls src", "cat a"])
@@ -290,3 +326,13 @@ def test_a_folder_without_a_repository_is_not_approved(repos):
     (empty / ".git").mkdir(parents=True)  # enrolled by name, but git finds no repository
     assert outcome(policy, empty, "git status")[0] == "fallback"
     assert outcome(policy, empty, "ls")[0] == "approve"
+
+
+@pytest.mark.parametrize("command,folders", [
+    ("cd a && git status", {"a"}), ("cd a; git status", {"", "a"}), ("cd a || cd b && git status", {"", "a", "b", "a/b"}), ("! cd a && git status", {"", "a"}),
+    ("cd a | git status", {"", "a"}), ("cd a && git -C b status", {"a/b"}), ("(git status)", None),
+])
+def test_every_folder_git_may_run_in_is_checked(tmp_path, command, folders):
+    proof = prove(command, "bash", tmp_path, [tmp_path])
+    assert proof.ok is (folders is not None)
+    assert folders is None or {folder for folder, _ in proof.git} == {tmp_path / f for f in folders}
