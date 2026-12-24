@@ -11,6 +11,8 @@ All notable changes to this framework are documented here. The format follows
 - `decide` can show whether Jev changes decisions. `decision_tool.py pick` stores the agent's own choice before the Jev call,
   `receipt --pick` puts it next to Jev's answer and the option that was carried out, and `effect` counts how often Jev
   disagreed and was followed. Receipts are now version 2; `effect` still reads version 1 (scf-lbfyy). decide 0.6.0.
+  A receipt names Jev as the decider also when it was overruled, and `effect` counts receipts with another label
+  (scf-54jvg). decide 0.6.1.
 - `session-shutdown` checks whether another program in a Herdr terminal makes progress. New output, processor time, file
   traffic, or a process that starts or ends holds the shutdown. A program with none of these for the stale time, such
   as an idle server, no longer keeps the PC on, and the watcher names it in its log (scf-nk991). agent-ops 0.8.29.

@@ -139,6 +139,14 @@ def tally(votes):
             "unanimous": len(counts) == 1 and not failed, "outcome": majority or "escalate"}
 
 
+def read_input(path):
+    """Read a JSON input. Return (value, errors), so that bad input is a result and not a traceback."""
+    try:
+        return load_reply(_read(path)), []
+    except (OSError, ValueError) as exc:
+        return None, [f"unreadable input: {exc}"]
+
+
 def _now():
     return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
 
@@ -194,14 +202,17 @@ def effect(paths):
         for file in path.rglob("*.json") if path.is_dir() else [path]:
             files[file.resolve()] = file
     out = {"jev_receipts": 0, "without_own_pick": 0, "compared": 0, "agreed": 0, "disagreed": 0,
-           "followed_jev": 0, "kept_own": 0, "did_something_else": 0, "unreadable": []}
+           "followed_jev": 0, "kept_own": 0, "did_something_else": 0, "own_pick_but_not_jev": 0, "unreadable": []}
     for file in sorted(files.values()):
         try:
             receipt = json.loads(file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             out["unreadable"].append(str(file))
             continue
-        if not isinstance(receipt, dict) or receipt.get("decided_by") != "jev" or "answer" not in receipt:
+        if not isinstance(receipt, dict) or "decided_by" not in receipt or "answer" not in receipt:
+            continue
+        if receipt["decided_by"] != "jev":
+            out["own_pick_but_not_jev"] += bool(receipt.get("own_pick"))
             continue
         out["jev_receipts"] += 1
         own, answer, done = receipt.get("own_pick"), receipt["answer"], receipt.get("carried_out")
@@ -262,11 +273,8 @@ def main(argv=None):
         else:
             result = {"ok": True, **tally(votes)}
     elif args.cmd == "pick":
-        try:
-            picks = load_reply(_read(args.input))
-        except ValueError as exc:
-            errors = [f"unparseable input: {exc}"]
-        else:
+        picks, errors = read_input(args.input)
+        if not errors:
             picks = picks if isinstance(picks, list) else [picks]
             errors = pick_problems(picks)
         if not errors:
@@ -283,18 +291,19 @@ def main(argv=None):
         missing = [p for p in args.paths if not Path(p).exists()]
         result = {"ok": False, "errors": [f"not found: {p}" for p in missing]} if missing else {"ok": True, **effect(args.paths)}
     else:
-        receipt = load_reply(_read(args.input))
+        receipt, errors = read_input(args.input)
         if not isinstance(receipt, dict):
-            print(json.dumps({"ok": False, "errors": ["receipt input must be a JSON object"], "path": None}))
+            errors = errors or ["receipt input must be a JSON object"]
+            print(json.dumps({"ok": False, "errors": errors, "path": None}, ensure_ascii=False))
             return 1
         receipt.setdefault("recorded_at", _now())
         errors = add_own_pick(receipt, args.pick)
         errors += validate(receipt, json.loads(RECEIPT_SCHEMA.read_text(encoding="utf-8")))
-        options = receipt.get("options", [])
+        options, rows = (receipt[k] if isinstance(receipt.get(k), list) else [] for k in ("options", "probabilities"))
         for field in ("answer", "carried_out"):
             if receipt.get(field) not in options + ["defer"]:
                 errors.append(f"$.{field}: {receipt.get(field)!r} is not one of the options")
-        for row in receipt.get("probabilities", []):
+        for row in rows:
             if isinstance(row, dict) and row.get("option") not in options + ["defer"]:
                 errors.append(f"$.probabilities: unknown option {row.get('option')!r}")
         if not errors:
