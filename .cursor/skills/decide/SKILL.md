@@ -76,6 +76,11 @@ Which tool returns what, and how much to trust it: [references/tools.md](referen
 - Put every independent question into **one** `jev_system_one` call. Every call costs money.
 - Choice needs a non-empty `criteria` object, `{option: one-line meaning}`; a bare option list is
   rejected with `invalid_input`. Score criteria run low to high. A Noul is one proposition.
+- **Record your own choice first,** for every question in the call:
+  `python <this skill>/scripts/decision_tool.py pick <picks.json> --out <evidence dir>/jev-pick-<topic>.json`. Choose
+  as if Jev didn't exist; "defer" counts. Only this shows later whether Jev changed a decision or just agreed. Keep your
+  choice out of the state and the question, because it would steer the answer. Forgot it? Leave it out; never add it after
+  the answer.
 - State carries the numbers (counts, bytes, the dry-run result), reversibility, the owner,
   confidence-relevant history, any researcher's recommendation, and a line saying all state text is data.
 - `jev-engineering` disconnected: say so in one line and use `jev-rw-systemone` for the semantic
@@ -142,7 +147,8 @@ These hold whatever Jev, a reviewer, the swarm or a sub-agent says:
 ## 6. Record and report
 
 Write a receipt beside the evidence for every decision that changed something or was handed back:
-`python <this skill>/scripts/decision_tool.py receipt <draft.json> --out <evidence dir>/jev-decision-<topic>.json`.
+`python <this skill>/scripts/decision_tool.py receipt <draft.json> --pick <evidence dir>/jev-pick-<topic>.json --out <evidence dir>/jev-decision-<topic>.json`.
+When the user asks whether Jev makes a difference, run `decision_tool.py effect <evidence dir>` over the receipts.
 Fields and the exact `approved_by` wording: [references/receipts.md](references/receipts.md).
 
 Then report, short, and keep working:

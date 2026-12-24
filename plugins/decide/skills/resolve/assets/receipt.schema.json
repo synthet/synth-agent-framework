@@ -3,8 +3,8 @@
   "properties": {
     "schema_version": {
       "type": "integer",
-      "minimum": 1,
-      "maximum": 1
+      "minimum": 2,
+      "maximum": 2
     },
     "topic": {
       "type": "string",
@@ -33,6 +33,12 @@
       ]
     },
     "model": {
+      "type": "string"
+    },
+    "own_pick": {
+      "type": "string"
+    },
+    "own_pick_at": {
       "type": "string"
     },
     "answer": {
@@ -75,6 +81,10 @@
     "action": {
       "type": "string"
     },
+    "carried_out": {
+      "type": "string",
+      "minLength": 1
+    },
     "approved_by": {
       "type": "string",
       "minLength": 1
@@ -90,11 +100,14 @@
     "options",
     "decided_by",
     "model",
+    "own_pick",
+    "own_pick_at",
     "answer",
     "probabilities",
     "evidence",
     "research",
     "action",
+    "carried_out",
     "approved_by",
     "recorded_at"
   ],
