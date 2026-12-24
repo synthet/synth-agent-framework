@@ -51,7 +51,9 @@ D:\Projects\_agent-infra\jev\
 - **Process Startup Latency:** On Windows, launching `pwsh -NoProfile` takes 1.5–2.5s; starting Python adds 0.5–1.0s. Under CPU/disk load, cold starts reach 2.5–3.5s.
 - **Hook Timeouts:** Harness hook timeouts must be configured to at least **12–15s** (e.g. `timeout: 15` in `~/.claude/settings.json`). Hardcoded 3s or 5s timeouts will intermittently trigger failures during background compilations or test runs.
 - **GUI Environment Execution:** Desktop GUI applications (Antigravity, Cursor) do not inherit shell profile PATHs where `uv` or WinGet binaries live. GUI hook entries must execute the virtual environment Python directly:
-  `D:\Projects\_agent-infra\jev\.venv\Scripts\python.exe -m jev_engineering.permission hook --harness <harness>`
+  `D:\Projects\_agent-infra\jev\.venv\Scripts\python.exe -I -m jev_engineering.permission hook --harness <harness>`
+  `-I` keeps modules in the project folder from being imported. Claude Code runs hooks in Git Bash, so its entry quotes the path and uses forward slashes.
+- **Without a model:** add `--no-jev`. T2 is approved by rules and T3 goes to the native prompt.
 
 ---
 
