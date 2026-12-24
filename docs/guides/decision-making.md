@@ -94,7 +94,8 @@ inventory is [permissions-full-inventory.md](../permissions-full-inventory.md).
 ## Provenance
 
 Write a receipt beside the evidence, for example `jev-decision-<topic>.json`, with the question, the
-options, the model, the choice, the probabilities and the research it rested on. Record who approved:
+options, the model, the choice, the probabilities and the research it rested on. The agent stores its own choice before the
+call (`decision_tool.py pick`), so `decision_tool.py effect` can count how often Jev changed one. Record who approved:
 
 - `approved_by: "owner, delegated to Jev (<model> <choice> p=<p>)"` when the user only delegated;
 - `approved_by: "owner, explicit approval <date>"` once the user said yes.

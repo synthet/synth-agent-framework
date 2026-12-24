@@ -7,7 +7,12 @@
                                  Accepts a bare object or the last fenced json block of a
                                  Markdown reply. --field/--options checks option membership.
   tally INPUT                    Count votes; strict majority wins, anything else escalates.
+  pick INPUT --out PATH          Before the Jev call: store the agent's own choice for one question
+                                 or a list of them. Never overwrites a file.
   receipt INPUT --out PATH       Validate a decision receipt, stamp recorded_at, write it.
+                                 --pick FILE copies the stored own choice into it.
+  effect PATH...                 Over receipts (files or folders): how often Jev disagreed with the
+                                 agent's own choice, and how often the agent then followed Jev.
 
 Every command prints one JSON object and exits 0 when ok, 1 when not, 2 on bad usage.
 """
@@ -23,6 +28,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RECEIPT_SCHEMA = HERE.parent / "assets" / "receipt.schema.json"
+PICK_FIELDS = {"topic", "question", "options", "own_pick"}
 TYPES = {"object", "array", "string", "number", "integer", "boolean", "null"}
 KEYWORDS = {"type", "properties", "required", "additionalProperties", "items", "enum", "const",
             "minimum", "maximum", "minItems", "maxItems", "minLength", "maxLength"}
@@ -133,6 +139,84 @@ def tally(votes):
             "unanimous": len(counts) == 1 and not failed, "outcome": majority or "escalate"}
 
 
+def _now():
+    return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def pick_problems(picks):
+    """List what is wrong with the own choices of a `pick` input."""
+    if not picks:
+        return ["no picks"]
+    errors, topics = [], set()
+    for i, pick in enumerate(picks):
+        if not isinstance(pick, dict) or set(pick) != PICK_FIELDS:
+            errors.append(f"$[{i}]: needs exactly {sorted(PICK_FIELDS)}")
+            continue
+        options = pick["options"]
+        if not all(isinstance(pick[k], str) and pick[k] for k in ("topic", "question", "own_pick")):
+            errors.append(f"$[{i}]: topic, question and own_pick must be non-empty text")
+        elif not isinstance(options, list) or not options or not all(isinstance(o, str) and o for o in options):
+            errors.append(f"$[{i}].options: must be a list of non-empty text")
+        elif pick["own_pick"] not in options + ["defer"]:
+            errors.append(f"$[{i}].own_pick: {pick['own_pick']!r} is not one of the options")
+        elif pick["topic"] in topics:
+            errors.append(f"$[{i}].topic: {pick['topic']!r} is there twice")
+        else:
+            topics.add(pick["topic"])
+    return errors
+
+
+def add_own_pick(receipt, path):
+    """Copy the choice stored by `pick` into RECEIPT. Return a list of errors."""
+    typed = [k for k in ("own_pick", "own_pick_at") if k in receipt]
+    if typed:
+        return [f"$.{k}: comes from --pick, never from the draft" for k in typed]
+    receipt["own_pick"] = receipt["own_pick_at"] = ""
+    if not path:
+        return []
+    try:
+        picks = json.loads(_read(path))["picks"]
+        found = [p for p in picks if p["topic"] == receipt.get("topic")]
+        if len(found) != 1:
+            return [f"--pick: no single choice for topic {receipt.get('topic')!r}"]
+        errors = [f"--pick: {k} differs from the receipt" for k in ("question", "options") if found[0][k] != receipt.get(k)]
+        receipt["own_pick"], receipt["own_pick_at"] = found[0]["own_pick"], found[0]["picked_at"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return [f"--pick: not a file written by pick ({type(exc).__name__})"]
+    return errors
+
+
+def effect(paths):
+    """Compare Jev's answers with the agent's own choices over all receipts under PATHS."""
+    files = {}
+    for path in map(Path, paths):
+        for file in path.rglob("*.json") if path.is_dir() else [path]:
+            files[file.resolve()] = file
+    out = {"jev_receipts": 0, "without_own_pick": 0, "compared": 0, "agreed": 0, "disagreed": 0,
+           "followed_jev": 0, "kept_own": 0, "did_something_else": 0, "unreadable": []}
+    for file in sorted(files.values()):
+        try:
+            receipt = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            out["unreadable"].append(str(file))
+            continue
+        if not isinstance(receipt, dict) or receipt.get("decided_by") != "jev" or "answer" not in receipt:
+            continue
+        out["jev_receipts"] += 1
+        own, answer, done = receipt.get("own_pick"), receipt["answer"], receipt.get("carried_out")
+        if not own:
+            out["without_own_pick"] += 1
+            continue
+        out["compared"] += 1
+        if own == answer:
+            out["agreed"] += 1
+            continue
+        out["disagreed"] += 1
+        out["followed_jev" if done == answer else "kept_own" if done == own else "did_something_else"] += 1
+    out["changed_rate"] = round(out["followed_jev"] / out["compared"], 3) if out["compared"] else None
+    return out
+
+
 def _read(path):
     return sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
 
@@ -146,6 +230,9 @@ def main(argv=None):
     p.add_argument("--options", help="comma-separated allowed values for --field")
     p = sub.add_parser("tally"); p.add_argument("input")
     p = sub.add_parser("receipt"); p.add_argument("input"); p.add_argument("--out", required=True)
+    p.add_argument("--pick", help="file written by pick, with the agent's own choice")
+    p = sub.add_parser("pick"); p.add_argument("input"); p.add_argument("--out", required=True)
+    p = sub.add_parser("effect"); p.add_argument("paths", nargs="+")
     args = parser.parse_args(argv)
 
     if args.cmd == "check-schema":
@@ -173,16 +260,35 @@ def main(argv=None):
             result = {"ok": False, "errors": ["tally input must be a JSON array of votes"]}
         else:
             result = {"ok": True, **tally(votes)}
+    elif args.cmd == "pick":
+        picks = load_reply(_read(args.input))
+        picks = picks if isinstance(picks, list) else [picks]
+        errors = pick_problems(picks)
+        if not errors:
+            stamped = [{**p, "picked_at": _now()} for p in picks]
+            out = Path(args.out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                with out.open("x", encoding="utf-8") as handle:
+                    handle.write(json.dumps({"schema_version": 1, "picks": stamped}, indent=2, ensure_ascii=False) + "\n")
+            except FileExistsError:
+                errors.append(f"{args.out} exists: a choice is recorded once, before the call")
+        result = {"ok": not errors, "errors": errors, "path": args.out if not errors else None}
+    elif args.cmd == "effect":
+        missing = [p for p in args.paths if not Path(p).exists()]
+        result = {"ok": False, "errors": [f"not found: {p}" for p in missing]} if missing else {"ok": True, **effect(args.paths)}
     else:
         receipt = load_reply(_read(args.input))
         if not isinstance(receipt, dict):
             print(json.dumps({"ok": False, "errors": ["receipt input must be a JSON object"], "path": None}))
             return 1
-        receipt.setdefault("recorded_at", _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"))
-        errors = validate(receipt, json.loads(RECEIPT_SCHEMA.read_text(encoding="utf-8")))
+        receipt.setdefault("recorded_at", _now())
+        errors = add_own_pick(receipt, args.pick)
+        errors += validate(receipt, json.loads(RECEIPT_SCHEMA.read_text(encoding="utf-8")))
         options = receipt.get("options", [])
-        if receipt.get("answer") not in options + ["defer"]:
-            errors.append(f"$.answer: {receipt.get('answer')!r} is not one of the options")
+        for field in ("answer", "carried_out"):
+            if receipt.get(field) not in options + ["defer"]:
+                errors.append(f"$.{field}: {receipt.get(field)!r} is not one of the options")
         for row in receipt.get("probabilities", []):
             if isinstance(row, dict) and row.get("option") not in options + ["defer"]:
                 errors.append(f"$.probabilities: unknown option {row.get('option')!r}")
