@@ -72,19 +72,23 @@ doesn't know becomes T4 and goes to the native prompt.
 - **Options:** exact names only. `git diff --output=F`, `git diff --outp=F`, `sort -oF`, `rg --pre=X` and `sed 's/a/b/w F'` ask.
 - **Shell:** heredocs, functions, `eval`, calls through a variable and settings such as `PATH=` or `GIT_PAGER=evil` ask. A
   command inside `$(...)` must pass the same rules. PowerShell method calls and `ForEach-Object <name>` ask.
-- **Dialect:** the tool name says which shell reads the command. If the event doesn't say, both readings must hold.
+- **Dialect:** Claude Code's tool name says which shell reads the command. Other harnesses don't say it, and Codex calls every shell
+  `Bash`. Then the command must be proven for both shells.
+- **Variables:** a value counts as known only if the command itself surely sets it. In `false && X=list; git stash $X` it doesn't.
 - **Redirects:** into a file in an allowed folder is T3. Outside, into a folder such as `.git` or `.claude`, or to a name with a
   wildcard or an unknown variable, it goes to the prompt.
-- **Secrets:** the words are checked again after quotes and known variables are resolved, so `cat .en''v` and `cat .e*` ask, and so
-  does a variable named like a key or token.
-- **Repository:** before a git command is approved, `gitrepo.py` reads the settings of every repository it may run in.
+- **Secrets:** the words are checked again after quotes and known variables are resolved, against a list of usual names such as `.env`,
+  `id_rsa`, `.netrc` and `*.key`. `cat .en''v` and `cat .e*` ask, and so do variables named like a key or token, `env:` in
+  PowerShell and `env` in `jq`. A secret in a file with another name isn't recognized.
+- **Repository:** before a command with git in it is approved, by the rules or by the model, `gitrepo.py` reads the settings of every
+  repository it may run in. Git calls inside a script or test run aren't visible to it.
   Settings and hooks that can start a program (`core.fsmonitor`, `diff.*.textconv`, `pager.*`, `filter.*`,
   `post-index-change`) or that aren't known send the command to the prompt. Reason in the log: `git-repo:...`.
 - **Settings of your own** (user git config, shell profile, programs on `PATH`) are trusted.
 
 T2 means "changes nothing". It doesn't mean "shows nothing private": `docker logs`, `docker inspect` or a search through a whole
 folder can print secrets.
-A path put together at run time can still point to a network share.
+A path that is only known at run time, such as `cat "$(cat list)"`, can still point to a secret file or a network share.
 
 To let another command pass, add it to `readonly.py` with a test for its harmful options. A policy pattern alone isn't enough.
 

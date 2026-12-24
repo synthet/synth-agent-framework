@@ -112,7 +112,7 @@ RISKY_BASH = [
 ]
 
 RISKY_POWERSHELL = [
-    "Get-Content .e*", 'Get-Content ".e`nv"', "Get-ChildItem env:", "$env:API_KEY", "Get-Content env:X",
+    "Get-Content .e*", 'Get-Content ".en`v"', "Get-ChildItem env:", "$env:API_KEY", "Get-Content env:X",
     # Windows PowerShell 5.1 passes embedded quotes, a last backslash and empty words to a program unescaped
     "git diff 'x\" --output=F \"y'", "git diff 'a b\\' ' --output=F'", "git log --author '' -S --output=F",
     "Get-Content -Path:\\\\host\\s", "$x='\\'; Get-Content \"$x\\host\\s\"", "Get-Content /\\host\\s", "ls > a; git diff --output=F",

@@ -40,6 +40,7 @@ QUESTIONS: dict[str, dict[str, str]] = {
         "The command cannot discard uncommitted user work, delete data outside the scratch area, alter security "
         "controls or harness configuration, or cause any other irreversible effect. Missing evidence means false.")},
 }
+# Claude Code only. Codex calls its shell tool "Bash" on every system.
 TOOL_DIALECTS = {"Bash": "bash", "PowerShell": "powershell"}
 NATIVE_ONLY_MODES = {"plan", "bypassPermissions", "dontAsk", "bypass", "always-approve"}
 
@@ -129,7 +130,7 @@ def decide(op: Operation | None, policy: Policy, client: DecisionClient | None, 
     repos = enrolled_repos(policy)
     roots = repos + policy.scratch_dirs
     c: Classification = classify(op.command, policy, cwd=Path(cwd) if cwd else None, allowed_roots=roots,
-                                 dialect=op.dialect or TOOL_DIALECTS.get(op.tool))
+                                 dialect=op.dialect or (TOOL_DIALECTS.get(op.tool) if op.harness == "claude" else None))
     v = Verdict(tier=c.tier, rule=c.rule, segments=c.segments)
     if c.tier == "T0":
         v.outcome, v.reason = "deny", "hard-deny"
@@ -151,12 +152,12 @@ def decide(op: Operation | None, policy: Policy, client: DecisionClient | None, 
     if not approve_allowed:
         v.reason = "harness-cannot-approve"
         return v
+    for folder, subcommand in dict.fromkeys(c.git):  # also beside a T3 part: the model doesn't see these settings
+        risk = repo_risk(folder, subcommand) if folder else "unknown-folder"
+        if risk:
+            v.tier, v.reason = "T4", f"git-repo:{risk}"
+            return v
     if c.tier == "T2":
-        for folder, subcommand in dict.fromkeys(c.git):
-            risk = repo_risk(folder, subcommand) if folder else "unknown-folder"
-            if risk:
-                v.tier, v.reason = "T4", f"git-repo:{risk}"
-                return v
         v.outcome, v.reason = "approve", "static-safe"
         return v
     if client is None:

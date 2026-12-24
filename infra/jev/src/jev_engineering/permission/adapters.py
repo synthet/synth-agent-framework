@@ -23,7 +23,9 @@ CODEX_KEYS = {"command", "cmd", "description", "cwd", "workdir", "timeout", "tim
               "sandbox_permissions", "justification", "with_escalated_permissions", "yield_time_ms",
               "max_output_tokens", "shell", "login", "tty"}
 CLAUDE_KEYS = {"command", "description", "timeout", "run_in_background", "dangerouslyDisableSandbox"}
-PWSH = re.compile(r"(?:^|[\\/])(?:pwsh|powershell)(?:\.exe)?$", re.I)
+# By name or from a system folder. A file in the project with the same name is not PowerShell.
+PWSH = re.compile(r"(?:[a-z]:\\(?:Program Files(?: \(x86\))?|Windows)\\(?:[\w .-]+\\)*)?(?:pwsh|powershell)(?:\.exe)?", re.I)
+PWSH_FLAGS = {"-noprofile", "-nologo", "-noninteractive"}
 
 
 def _command(value: Any) -> tuple[str | None, str | None]:
@@ -31,7 +33,8 @@ def _command(value: Any) -> tuple[str | None, str | None]:
     if isinstance(value, str):
         return value, None
     if isinstance(value, list) and all(isinstance(v, str) for v in value) and value:
-        if PWSH.search(value[0]) and len(value) >= 3 and value[-2].lower() in ("-command", "-c"):
+        if (PWSH.fullmatch(value[0]) and ".." not in value[0] and len(value) >= 3 and value[-2].lower() in ("-command", "-c")
+                and {flag.lower() for flag in value[1:-2]} <= PWSH_FLAGS):
             return value[-1], "powershell"
         if value[0] in ("bash", "sh", "/bin/bash", "/bin/sh") and len(value) == 3 and value[1] in ("-c", "-lc"):
             return value[2], "bash"

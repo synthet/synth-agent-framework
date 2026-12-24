@@ -135,7 +135,7 @@ class Classification:
     tier: str
     rule: str
     segments: list[dict[str, str]] = field(default_factory=list)
-    git: list[tuple[Path | None, str]] = field(default_factory=list)  # (folder, subcommand) of each git call in a T2 command
+    git: list[tuple[Path | None, str]] = field(default_factory=list)  # (folder, subcommand) of each git call to check before approval
 
     def as_dict(self) -> dict[str, Any]:
         return {"tier": self.tier, "rule": self.rule, "segments": self.segments}
@@ -312,6 +312,8 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
     worst = "T2"
     worst_rule = "static-safe"
     inline = False
+    read_only: list[str] = []  # whole parts; `segments` is shortened for the log
+    git: list[tuple[Path | None, str]] = []
     for seg in split_segments(command):
         text, nav = strip_prefixes(seg)
         for target in nav if not _container else ():
@@ -335,6 +337,9 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
                     tier = "T3"  # a container is shared state: never approve without Jev
                 elif tier == "T4":
                     tier = "T1"  # unknown container payload: require human review
+            git += sub.git
+            if tier == "T2":
+                read_only.append(seg)
             segments.append({"segment": seg[:200], "tier": tier, "rule": rule_id})
             worst, worst_rule = _worse(worst, worst_rule, tier, rule_id)
             continue
@@ -357,6 +362,7 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
             text = re.sub(r"^(['\"])([^'\"]+)\1", lambda m: m.group(2).replace(" ", "_"), text)
             text = re.sub(r"^\S*[\\/](python|py|node|pwsh|powershell)(?:\.exe)?\b", r"\1", text, flags=re.I)
         elif EXPRESSION.match(text):
+            read_only.append(seg)
             segments.append({"segment": seg[:200], "tier": "T2", "rule": "expression"})
             continue
         rule = _first(policy.rules["T2"], text, anchored=True)
@@ -369,6 +375,8 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
         else:
             rule_id = rule.id
             inline = inline or rule.id == "inline-code"
+        if tier == "T2":
+            read_only.append(seg)
         segments.append({"segment": seg[:200], "tier": tier, "rule": rule_id})
         worst, worst_rule = _worse(worst, worst_rule, tier, rule_id)
     if inline and len(command) > policy.inline_max_chars and ORDER[worst] > ORDER["T4"]:
@@ -377,14 +385,16 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
         proof = prove(command, dialect, cwd, allowed_roots, container=_container)
         if proof.ok:
             return Classification("T2", worst_rule, segments, proof.git)
-        return Classification("T3", "file-redirect", segments) if proof.writes else Classification("T4", f"not-proven:{proof.reason}", segments)
+        return Classification("T3", "file-redirect", segments, proof.git) if proof.writes else Classification("T4", f"not-proven:{proof.reason}", segments)
     if worst == "T3":  # Jev judges the T3 parts; it must not have to vouch for a read-only part that hides something
-        for entry in segments:
-            if entry["tier"] == "T2":
-                proof = prove(entry["segment"], dialect, cwd, allowed_roots, container=_container)
-                if not proof.ok and not proof.writes:
-                    return Classification("T4", f"not-proven:{proof.reason}", segments)
-    return Classification(worst, worst_rule, segments)
+        for part in read_only:
+            proof = prove(part, dialect, cwd, allowed_roots, container=_container)
+            if not proof.ok and not proof.writes:
+                return Classification("T4", f"not-proven:{proof.reason}", segments)
+        if not _container and re.search(r"\bgit\b", command, re.I):
+            named = [Path(p) for m in GIT_C.finditer(command) if (p := _resolve_target(_substitute(m.group(1), variables), cwd))]
+            git += [(folder, "status") for folder in dict.fromkeys(folders + named)]
+    return Classification(worst, worst_rule, segments, git)
 
 
 def _inner_dialect(text: str, container: bool) -> str:

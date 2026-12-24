@@ -59,12 +59,16 @@ class Arg:
 
 EXPANSION = re.compile(r"\0([^\0]*)\0")
 UNC = re.compile(r"^(?:-\w|--[\w-]+=)?(?:[/\\]{2,}[\w.$?\0\1]|[/\\][\0\1])")
-PLAIN = re.compile(r"(?!//|/$)[\w./:@^~%+=][\w./:@^~%+=,-]*")
+PLAIN = re.compile(r"(?!//|/$|.*://)[\w./:@^~%+=][\w./:@^~%+=,-]*")
 # The policy looks for secret files in the command as written. These cover what the shell puts together: quotes, variables, wildcards.
-SECRET_FILES = (".env", ".env.local", "secrets.json", ".credentials.json", "credentials", "id_rsa", "id_ed25519", "auth.json", "oauth_creds.json",
+SECRET_FILES = (".env", ".env.local", ".git-credentials", ".netrc", ".npmrc", "id_ecdsa", "secrets.json", ".credentials.json", "credentials", "id_rsa", "id_ed25519", "auth.json", "oauth_creds.json",
                 "server.pem", "server.key")
 SECRET_FOLDERS = re.compile(r"(?:^|[\\/])\.(?:ssh|gnupg|aws|azure|kube)(?:[\\/]|$)", re.I)
-SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL", re.I)
+SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|(?:^|[_:])PAT(?:_|$)", re.I)
+SECRET_FILE = re.compile(r"\.env(?:\..*)?|secrets?\.json|\.credentials\.json|\.git-credentials|[._]netrc|\.npmrc|\.pypirc|id_(?:rsa|dsa|ecdsa|ed25519)|"
+                         r"hosts\.yml|auth\.json|oauth_creds\.json|\w[\w.-]*\.(?:pem|key|p12|pfx)", re.I)
+BRACKET = re.compile(r"\[[!^]?\]?(?:\[[:.=]\w+[:.=]\]|[^\]])*\]")
+READS_ENVIRONMENT = re.compile(r"(?<![\w.\"-])\$?(?:env|ENV)\b")  # in a jq program
 # A file in one of these folders can start programs or change what an agent may do.
 PROTECTED = re.compile(r"(?:^|[\\/])(?:\.git|\.claude|\.codex|\.cursor|\.gemini|\.grok|\.agents?|\.husky|\.vscode)(?:[\\/]|$)", re.I)
 SPECIAL_CHARS = re.compile("[\u2018-\u201f\u2010-\u2015\u2212]")  # PowerShell reads these as quotes and dashes
@@ -79,6 +83,8 @@ class Context:
     seen: set[Path | None] = field(default_factory=set)
     variables: dict[str, str | None] = field(default_factory=dict)
     plain: set[str] = field(default_factory=set)   # loop variables whose listed values are all plain
+    pending: set[str] = field(default_factory=set)  # set after "&&": known only until that chain ends
+    blocks: int = 0                                 # inside if: an assignment may not happen
     used: set[str] = field(default_factory=set)    # variables that an earlier command relied on
     git: list[tuple[Path | None, str]] = field(default_factory=list)
     loops: int = 0
@@ -94,6 +100,9 @@ class Context:
     def separator(self, sep: str) -> None:
         if sep != "&&":
             self.either = sep == "||"
+            for name in self.pending:  # the assignment may have been skipped
+                self.variables[name] = None
+            self.pending.clear()
         if sep != "&&":  # the last cd may have failed or run in a subshell: any earlier folder is possible
             self.here = set(self.seen)
 
@@ -131,7 +140,8 @@ class Context:
         return Context(self.roots, set(self.here), variables=dict(self.variables), plain=set(self.plain), used=self.used, git=self.git,
                        loops=self.loops, container=self.container, depth=self.depth + 1)
 
-    def assign(self, name: str, value: Arg | None) -> None:
+    def assign(self, name: str, value: Arg | None, sep: str = ";") -> None:
+        """``sep`` stands before the assignment. Only one that surely happens makes the value known."""
         if name.upper() in {k.upper() for k in os.environ} or ENVIRONMENT.match(name):
             raise Unproven(f"variable:{name}")
         if self.loops and name in self.used:
@@ -140,7 +150,9 @@ class Context:
             raise Unproven("network-path")
         self.plain.discard(name)
         known = value.value if value and not value.expands and not value.glob else None
-        self.variables[name] = None if name in self.variables or self.loops else known
+        self.variables[name] = None if name in self.variables or self.loops or self.blocks or sep not in (";", "\n", "&&") else known
+        if sep == "&&":
+            self.pending.add(name)
 
     def fill(self, arg: Arg) -> Arg:
         """Replace variables that this command set to a plain text."""
@@ -149,9 +161,16 @@ class Context:
             return arg
         self.used.update(names)
         value = EXPANSION.sub(lambda m: f"\1{m.group(1)}\1" if m.group(1) in self.plain else self.variables[m.group(1)] or "", arg.value)
-        if arg.loose and (arg.glob or re.search(r"[\s*?\[]", value) or not value):
-            return arg
-        return Arg(value, arg.quoted, False, False, arg.raw)
+        return Arg(value, arg.quoted, False, arg.glob or arg.loose and bool(re.search(r"[*?\[]", value)), arg.raw)
+
+    def split(self, arg: Arg) -> list[Arg]:
+        """``fill``, then cut an unquoted value into words as Bash does."""
+        filled = self.fill(arg)
+        if filled is arg or not arg.loose or filled.value and not re.search(r"\s", filled.value):
+            return [filled]
+        if arg.quoted:
+            raise Unproven("variable-splits")
+        return [Arg(word, glob=bool(re.search(r"[*?\[]", word)), loose=bool(re.search(r"[*?\[]", word))) for word in filled.value.split()]
 
 
 # Variables that programs read. Setting one can start a program or change what a command does.
@@ -189,9 +208,12 @@ class Options:
     number: bool = False       # -5
     grouped: bool = True       # -abc means -a -b -c
     positional: int | None = None
+    first: str = ""            # the first word must be one of these, before any option or "--"
     check: Callable[[list[str], list[tuple[str, str]]], None] | None = None
 
     def read(self, args: list[Arg]) -> list[str]:
+        if self.first and (not args or args[0].expands or args[0].value not in self.first.split()):
+            raise Unproven("subcommand")
         long, long_values, words = self.long.split(), self.long_values.split(), self.words.split()
         rest: list[str] = []
         used: list[tuple[str, str]] = []
@@ -265,7 +287,7 @@ LOG_VALUES = ("format pretty date since until after before author committer grep
 
 def _no_signature(_rest: list[str], used: list[tuple[str, str]]) -> None:
     for name, value in used:
-        if name in ("format", "pretty") and re.search(r"%G|signature|[\0\1]", value):
+        if name in ("format", "pretty", "sort") and re.search(r"%[^A-Za-z]{0,3}G|signature|[\0\1]", value):  # %G?, %+G?, % GS
             raise Unproven("format-runs-gpg")
 
 
@@ -292,16 +314,8 @@ def _remote(rest: list[str], _used: list[tuple[str, str]]) -> None:
         raise Unproven("git-remote")
 
 
-def _first_word(*allowed: str) -> Callable[[list[str], list[tuple[str, str]]], None]:
-    def check(rest: list[str], used: list[tuple[str, str]]) -> None:
-        if not rest or rest[0] not in allowed:
-            raise Unproven("subcommand")
-        _no_signature(rest, used)
-    return check
-
-
 _stash = _log()
-_stash.check = _first_word("list", "show")
+_stash.first = "list show"
 GIT = {
     "status": Options(flags="sbvz", long="short branch porcelain untracked-files ignored ignore-submodules show-stash ahead-behind no-ahead-behind "
                       "long no-renames renames", words="-u -uno -unormal -uall -sb -bs -sbuno"),
@@ -329,7 +343,7 @@ GIT = {
                             check=_no_signature),
     "name-rev": Options(long="tags all always name-only no-undefined", long_values="refs exclude"),
     "remote": Options(flags="v", long="verbose all push", check=_remote),
-    "worktree": Options(flags="vz", long="porcelain verbose", positional=1, check=_first_word("list")),
+    "worktree": Options(flags="vz", long="porcelain verbose", positional=1, first="list"),
     "config": Options(flags="lz", long="list get get-all show-origin show-scope global local system worktree name-only null includes", positional=2,
                       check=_config),
 }
@@ -445,8 +459,10 @@ def _awk(args: list[Arg], _ctx: Context) -> None:
     def check(rest: list[str], _used: list[tuple[str, str]]) -> None:
         program = rest[0] if rest else "\0"
         _plain_script(program, args)
-        if "\0" in program or "\1" in program or re.search(r"[>@]|getline|system|\|", program.replace("||", "").replace(">=", "")):
+        if "\0" in program or "\1" in program or re.search(r"[>@]|getline|system|\||ENVIRON|PROCINFO", program.replace("||", "").replace(">=", "")):
             raise Unproven("awk-program")
+        if any(re.match(r"/+inet", word) for word in rest[1:]):
+            raise Unproven("awk-network")
     Options(values="Fv", grouped=False, check=check).read(args)
 
 
@@ -472,11 +488,21 @@ def _find(args: list[Arg], _ctx: Context) -> None:
         i += 1
 
 
+TEST_UNARY = set("-e -f -d -n -z -r -w -x -s -L -h".split())
+TEST_BINARY = set("= == != -eq -ne -gt -ge -lt -le -nt -ot".split())
+
+
 def _test(args: list[Arg], _ctx: Context) -> None:
-    for arg in args:
-        if arg.value.startswith("-") and arg.value not in ("-e", "-f", "-d", "-n", "-z", "-r", "-w", "-x", "-s", "-L", "-h", "-a", "-o",
-                                                           "-eq", "-ne", "-gt", "-ge", "-lt", "-le", "-nt", "-ot"):
-            raise Unproven(f"test:{arg.value}")
+    """The operator must be written out. An operand that turns into -v makes Bash run a command in the next one."""
+    def written(i: int, operators: set[str]) -> bool:
+        return not args[i].expands and args[i].value in operators
+
+    if any(a.loose and a.value not in ("\0?\0", "\0#\0") for a in args):
+        raise Unproven("test")
+    if args and written(0, {"!"}):
+        args = args[1:]
+    if not (len(args) == 1 or len(args) == 2 and written(0, TEST_UNARY) or len(args) == 3 and written(1, TEST_BINARY)):
+        raise Unproven("test")
 
 
 def _date(rest: list[str], _used: list[tuple[str, str]]) -> None:
@@ -490,8 +516,9 @@ def _pager(rest: list[str], _used: list[tuple[str, str]]) -> None:
 
 
 def _printf(args: list[Arg], _ctx: Context) -> None:
-    if not args or args[0].value.startswith(("-", "\0")):
-        raise Unproven("printf")
+    template = args[0].value if args else "-"
+    if template.startswith("-") or args[0].expands or "%" in re.sub(r"%(?:%|[-+ #0]*[\d*]*(?:\.[\d*]*)?[sdiouxXeEfgGcbq])", "", template):
+        raise Unproven("printf")  # %n sets a variable, such as PATH
 
 
 GH_READ = {"pr": "view list diff checks status", "issue": "view list status", "run": "view list watch", "repo": "view", "release": "view list",
@@ -502,10 +529,30 @@ GH = Options(flags="c", values="RqLsAlSHBjbaetu", long="comments log log-failed 
              "created updated match extension filename visibility")
 
 
+def _gh_values(rest: list[str], used: list[tuple[str, str]]) -> None:
+    for name, value in used:
+        if name in ("q", "jq") and READS_ENVIRONMENT.search(value):
+            raise Unproven("prints-environment")
+        if name in ("R", "repo") and not re.fullmatch(r"[\w.\1-]+/[\w.\1-]+", value):
+            raise Unproven("gh-other-host")
+    for word in rest:
+        if "://" in word and not word.startswith("https://github.com/") or re.fullmatch(r"[^/]+/[^/]+/[^/]+", word):
+            raise Unproven("gh-other-host")
+
+
+GH.check = _gh_values
+
+
+def _jq(args: list[Arg], _ctx: Context) -> None:
+    if any(READS_ENVIRONMENT.search(a.value) or re.match(r"-[A-Za-z]*[fL]|--from-file|--library-path", a.value) for a in args):
+        raise Unproven("prints-environment")
+
+
 def _gh_api(rest: list[str], used: list[tuple[str, str]]) -> None:
     endpoint = re.sub("\1[^\1]*\1", "x", rest[0]) if len(rest) == 1 else ""
     if rest and rest[0].lstrip("/").startswith("\1") or not re.fullmatch(r"/?(?!graphql\b)\w[\w./?=&%:+,{}-]*", endpoint) or "://" in endpoint:
         raise Unproven("gh-api")
+    _gh_values([], used)
     if any(name in ("H", "header") and not re.match(r"(?:Accept|X-GitHub-Api-Version):", value) for name, value in used):
         raise Unproven("gh-api-header")
 
@@ -576,7 +623,7 @@ def _shell(args: list[Arg], ctx: Context, dialect: str) -> None:
 # No option of these writes a file or starts a program, so any argument is fine.
 FREE = {"ls", "dir", "cat", "head", "tail", "wc", "cut", "tr", "nl", "cmp", "stat", "du", "df", "which", "whoami", "pwd", "echo", "true", "false",
         ":", "basename", "dirname", "realpath", "readlink", "sha256sum", "sha1sum", "md5sum", "column", "seq", "sleep", "grep", "egrep", "fgrep",
-        "jq", "findstr", "netstat", "type", "where"}
+        "findstr", "netstat", "type", "where"}
 OPTIONS = {
     "rg": Options(flags="iSsvwxclnNoFUHILaqupP0.", values="ABCegtTmMrfdjE", long="files files-with-matches files-without-match hidden no-ignore "
                   "no-ignore-vcs no-ignore-parent no-ignore-global line-number no-line-number heading no-heading count count-matches ignore-case "
@@ -601,10 +648,10 @@ OPTIONS = {
     "hostname": Options(positional=0),
     "date": Options(flags="uRI", values="dr", long="utc universal iso-8601 rfc-3339 rfc-email", long_values="date reference", words="-Iseconds -Idate",
                     check=_date),
-    "graphify": Options(check=_first_word("query", "search", "stats", "get", "list")),
+    "graphify": Options(first="query search stats get list"),
 }
 CHECKS: dict[str, Callable[[list[Arg], Context], None]] = {
-    "git": _git, "sed": _sed, "awk": _awk, "find": _find, "test": _test, "printf": _printf, "gh": _gh, "docker": _docker_follow, "llmwiki": _llmwiki,
+    "git": _git, "sed": _sed, "awk": _awk, "find": _find, "test": _test, "printf": _printf, "gh": _gh, "jq": _jq, "docker": _docker_follow, "llmwiki": _llmwiki,
     "bash": lambda a, c: _shell(a, c, "bash"), "sh": lambda a, c: _shell(a, c, "bash"),
     "pwsh": lambda a, c: _shell(a, c, "powershell"), "powershell": lambda a, c: _shell(a, c, "powershell"),
 }
@@ -620,21 +667,26 @@ NO_CONTENT = {"ls", "dir", "echo", "printf", "test", "stat", "du", "find", "whic
 
 
 def _no_secrets(args: list[Arg]) -> None:
-    text = " ".join(EXPANSION.sub("", a.value).replace(":", " ") for a in args)  # HEAD:.env
-    if screen(text)["reason"] == "sensitive_path_or_secret" or any(SECRET_FOLDERS.search(a.value) for a in args):
+    text = " ".join(re.sub("\1[^\1]*\1", "", EXPANSION.sub("", a.value)).replace(":", " ") for a in args)  # HEAD:.env
+    if screen(text)["reason"] == "sensitive_path_or_secret" or any(
+            SECRET_FOLDERS.search(a.value) or SECRET_FILE.fullmatch(re.split(r"[\\/:=]", a.value)[-1]) or a.value.startswith("/proc/") for a in args):
         raise Unproven("secret-file")
     for arg in args:
         # "*" also matches hidden files in PowerShell. A wildcard without a fixed part ("*", "docs/*") names nothing secret on purpose.
-        pattern = re.split(r"[\\/:]", arg.value)[-1].lower()
-        if arg.glob and re.search(r"^\.|\w\w", re.sub(r"\[[^\]]*\]", "", pattern)) and any(fnmatch.fnmatchcase(f, pattern) for f in SECRET_FILES):
-            raise Unproven("secret-file")
+        # Bash and Python read [...] differently, so it counts as any character.
+        for pattern in re.split(r"[\\/:]", BRACKET.sub("?", arg.value).replace("[", "?").lower()) if arg.glob else ():
+            if re.search(r"[*?]", pattern) and re.search(r"^\.|\w\w", pattern) and any(
+                    fnmatch.fnmatchcase(name, pattern) for name in (*SECRET_FILES, ".ssh", ".gnupg", ".aws", ".azure", ".kube")):
+                raise Unproven("secret-file")
 
 
 FOLDER_COMMANDS = ("cd", "pushd", "chdir", "set-location", "push-location", "sl")
 
 
 def _command(words: list[Arg], ctx: Context) -> None:
-    words = [ctx.fill(w) for w in words]
+    words = [part for word in words for part in ctx.split(word)]
+    if not words:
+        raise Unproven("empty-command")
     head, args = words[0], words[1:]
     name = head.value
     if head.expands or head.glob:
@@ -824,14 +876,16 @@ def _bash_words(text: str, ctx: Context, i: int = 0, nested: bool = False) -> tu
 
 
 def _bash(text: str, ctx: Context) -> None:
+    if "\\\r" in text:  # the backslash applies to the carriage return, so the next line is a command
+        raise Unproven("control-character")
     text = text.replace("\r\n", "\n")
-    if re.search(r"[\0\1\r]", text):
+    if re.search(r"[\x00-\x08\x0b-\x1f\x7f]", text):
         raise Unproven("control-character")
     _bash_statements(_bash_words(text, ctx)[0], ctx)
 
 
 def _bash_statements(statements: list[Statement], ctx: Context) -> None:
-    for statement in statements:
+    for i, statement in enumerate(statements):
         ctx.separator(statement.separator)
         for inner in statement.inner:
             shell = ctx.subshell()
@@ -841,19 +895,22 @@ def _bash_statements(statements: list[Statement], ctx: Context) -> None:
             if target.value.startswith("/dev/"):
                 raise Unproven("redirect-device")
             ctx.write(target, ctx.here)
-        _bash_command(statement.words, ctx)
+        piped = statements[i + 1].separator == "|" if i + 1 < len(statements) else False
+        _bash_command(statement.words, ctx, "|" if piped else statement.separator)
 
 
-def _bash_command(words: list[Arg], ctx: Context) -> None:
+def _bash_command(words: list[Arg], ctx: Context, sep: str = ";") -> None:
     while words:
         word = words[0].raw  # a keyword only counts when it is written without quotes
         if word in ("if", "elif", "then", "else", "do", "while", "until", "!", "time"):
             ctx.loops += word in ("while", "until")
             ctx.either |= word == "!"
+            ctx.blocks += word == "if"
             words = words[1:]
             continue
         if word in ("done", "fi", "break", "continue"):
             ctx.loops -= word == "done" and ctx.loops > 0
+            ctx.blocks -= word == "fi" and ctx.blocks > 0
             if len(words) > 1:
                 raise Unproven("keyword")
             return
@@ -864,16 +921,17 @@ def _bash_command(words: list[Arg], ctx: Context) -> None:
             plain = words[1].raw not in ctx.variables or words[1].raw in ctx.plain
             ctx.assign(words[1].raw, None)
             ctx.loops += 1
-            if any(UNC.search(w.value) or re.fullmatch(r"[/\\]+", w.value) for w in words[3:]):
+            listed = [part for w in words[3:] for part in ctx.split(w)]
+            if any(UNC.search(w.value) or re.fullmatch(r"[/\\]+", w.value) for w in listed):
                 raise Unproven("network-path")
-            _no_secrets(words[3:])
-            if plain and all(PLAIN.fullmatch(w.value) for w in words[3:]):
+            _no_secrets(listed)
+            if plain and all(PLAIN.fullmatch(w.value) for w in listed):
                 ctx.plain.add(words[1].raw)
             return
         if m := ASSIGNMENT.match(word):
             value = Arg(words[0].value[m.end():], words[0].quoted, words[0].loose, words[0].glob)
             if len(words) == 1:
-                ctx.assign(m.group(1), value if not m.group(2) else None)
+                ctx.assign(m.group(1), value if not m.group(2) else None, sep)
                 return
             _environment(m.group(1), value)
             words = words[1:]
@@ -937,9 +995,9 @@ PS_CLOSERS = {";", "\n", "|", "&&", "||", ")", "}"}
 
 
 def _ps_tokens(text: str, ctx: Context) -> list[Token]:
-    if SPECIAL_CHARS.search(text) or re.search(r"[\0\1]", text) or re.search(r"[^\S \t\r\n]", text):
-        raise Unproven("special-character")
     text = text.replace("\r\n", "\n")
+    if SPECIAL_CHARS.search(text) or re.search(r"[\x00-\x08\x0b-\x1f\x7f]|[^\S \t\n]", text):  # a lone \r ends a line here
+        raise Unproven("special-character")
     out: list[Token] = []
     i, n = 0, len(text)
     glued = False
@@ -952,7 +1010,7 @@ def _ps_tokens(text: str, ctx: Context) -> list[Token]:
         i = m.end()
         if SECRET_NAME.search(m.group(1)):
             raise Unproven("secret-variable")
-        return m.group(1)
+        return m.group(1).lower()  # names ignore case
 
     while i < n:
         ch = text[i]
@@ -985,9 +1043,11 @@ def _ps_tokens(text: str, ctx: Context) -> list[Token]:
                 if i >= n:
                     raise Unproven("quote")
                 if text[i] == "`":
-                    if i + 1 >= n:
-                        raise Unproven("quote")
-                    value, i = value + text[i + 1], i + 2
+                    # Only escapes that every version reads the same way. `u{2d} is a dash in PowerShell 7.
+                    escaped = {"$": "$", '"': '"', "`": "`", "n": "\n", "t": "\t"}.get(text[i + 1:i + 2])
+                    if escaped is None:
+                        raise Unproven("escape")
+                    value, i = value + escaped, i + 2
                 elif text.startswith('""', i):
                     value, i = value + '"', i + 2
                 elif text[i] == '"':
@@ -1034,8 +1094,23 @@ def _ps_tokens(text: str, ctx: Context) -> list[Token]:
             if m.group(0) == "--%":
                 raise Unproven("stop-parsing")
             out.append(Token("word", m.group(0), glued))
+        if out and out[-1].kind in ("str", "word"):
+            _ps_text(out[-1].text, regex=len(out) > 1 and out[-2].text.lower() in PS_REGEX_OPERATORS)
         glued = True
     return out
+
+
+PS_REGEX_OPERATORS = {"-match", "-notmatch", "-cmatch", "-imatch", "-replace", "-split", "-pattern"}
+PS_COMPARE = PS_REGEX_OPERATORS | {"-like", "-notlike", "-clike", "-ilike", "-eq", "-ne", "-ceq", "-ieq", "-contains", "-notcontains", "-in", "-notin"}
+
+
+def _ps_text(text: str, regex: bool) -> None:
+    """Any text can end up as a path, also through a pipe or parentheses."""
+    path = re.sub(r"^-\w+:", "", text.strip()).strip().lower()
+    if re.match(r"(?:env|variable|function|alias|cert|wsman|hk\w+):|[\w.\\]+::", path):
+        raise Unproven("provider-path")  # such as env:, which holds tokens
+    if not regex and re.match(r"[\\/]{2,}[\w.?$\0]", path):
+        raise Unproven("network-path")
 
 
 class _PowerShell:
@@ -1073,7 +1148,9 @@ class _PowerShell:
     def braces(self) -> None:
         self.skip_lines()
         self.take("{")
+        self.ctx.blocks += 1
         self.block("}")
+        self.ctx.blocks -= 1
         self.take("}")
 
     def statement(self) -> None:
@@ -1144,11 +1221,13 @@ class _PowerShell:
                 return
             self.i += 1
             self.skip_lines()
-            self.term()
+            self.term(compared=token.text.lower() in PS_COMPARE)
 
-    def term(self) -> None:
+    def term(self, compared: bool = False) -> None:
         token = self.peek()
         self.i += 1
+        if token.kind == "str" and not compared:
+            _no_secrets([Arg(token.text, True, glob=bool(re.search(r"[*?\[]", token.text)))])
         if token.kind == "word" and (token.text == "!" or token.text.lower() == "-not"):
             self.term()
         elif token.kind == "(":
@@ -1170,10 +1249,11 @@ class _PowerShell:
         head = PS_ALIASES.get(head, head)
         cmdlet = head in PS_CMDLETS
         args: list[Arg] = []
+        lists = False
         while self.peek().kind not in PS_CLOSERS | {"end"}:
             token = self.peek()
             if token.kind == ",":
-                self.i += 1
+                self.i, lists = self.i + 1, True
             elif token.kind == "{" and head in PS_BLOCKS and not token.glued:
                 self.ctx.loops += 1
                 self.braces()
@@ -1191,6 +1271,8 @@ class _PowerShell:
         elif "-" in head and head not in ("set-location", "push-location"):
             raise Unproven(f"command:{head}")
         else:
+            if lists:  # versions differ in whether "a,b" reaches a program as one word or two
+                raise Unproven("native-argument-list")
             args = [self.ctx.fill(a) for a in args]
             # Windows PowerShell passes these to a program unescaped, so one argument can become two or none.
             if any('"' in a.value or not a.value or a.value.endswith("\\") and re.search(r"\s", a.value) for a in args):
@@ -1216,9 +1298,10 @@ class _PowerShell:
             _no_secrets(args)
         for arg in args:
             text = arg.value.lower()
-            if re.match(r"(?:-\w+:)?(?:env|variable|function|cert|hk\w+):", text):
-                raise Unproven("provider-path")  # such as env:, which holds tokens
-            if any(UNC.search(part) for part in (text, text.partition(":")[2])) or re.match(r"(?:microsoft\.powershell\.core\\)?filesystem::", text):
+            _ps_text(text, regex=True)
+            if "win32_product" in text:
+                raise Unproven("starts-installer")  # listing it makes Windows check and repair each package
+            if any(UNC.search(part) for part in (text, text.partition(":")[2])):
                 raise Unproven("network-path")
             if text.startswith("-") and not arg.quoted and text.split(":")[0] not in PS_PARAMETERS and not PS_NUMBER.match(text):
                 raise Unproven(f"parameter:{text}")
