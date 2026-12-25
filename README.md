@@ -1,3 +1,5 @@
+<img src="assets/icon-256.png" width="96" height="96" alt="Synth Agent Framework icon">
+
 # Synth Agent Framework
 
 A generic, reusable **agentic-AI starting point** for new projects. It bundles the agent
@@ -39,7 +41,7 @@ path (for example Zed's `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` containing `.rul
 untouched so `--adopt` does not rewrite the pointer or the target `.rules` file.
 
 ```bash
-python bootstrap.py --target ../warp --name "Synth Warp" --stack rust --adopt --auto-detect --no-include-ci
+python bootstrap.py --target ../synth-term --name "Synth Term" --stack rust --adopt --auto-detect --no-include-ci
 ```
 
 Keep authoring skills under `.claude/skills/`. Install shared common-skills globally
@@ -87,8 +89,9 @@ Cursor uses `.cursor-plugin/marketplace.json`. Add this repository as a local ma
 
 ## Optional dependency
 
-The external-CLI-review cluster (`subagent-review` skill, `/run-codex-review`, etc.) depends on a
-sibling **`subagent-orchestrator`** MCP server, which is **not bundled** here. See
+The external-CLI-review cluster (`subagent-review` skill, `/run-codex-review`, etc.) depends on
+the [Synth Agent Swarm](https://github.com/synthet/synth-agent-swarm) MCP server
+(`synthet-agent-swarm`), which is **not bundled** here. See
 [`docs/EXTERNAL_CLI_REVIEWS.md`](docs/EXTERNAL_CLI_REVIEWS.md). The rest of the framework works
 without it.
 
