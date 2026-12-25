@@ -322,7 +322,7 @@ def move(source: Path, target: Path, digest: str) -> bool:
     """Move into a new place, never over a file, and only the content that has this hash.
 
     Across drives: copy, compare the copy, and remove the original only if it is still the file that was copied."""
-    part = target.with_name(target.name + ".part")
+    part, copying = target.with_name(target.name + ".part"), False
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         before = mark(source)
@@ -333,16 +333,22 @@ def move(source: Path, target: Path, digest: str) -> bool:
                 raise OSError(f"{source} changed during the move")
             os.rename(source, target)
         else:
+            copying = True
             shutil.copy2(source, part)
             if sha(part) != digest or mark(source) != before or os.path.lexists(target):
-                part.unlink()  # this run's own copy; the original stays
                 raise OSError(f"{source} changed during the copy")
             os.rename(part, target)
+            copying = False
             if mark(source) != before:
                 raise OSError(f"{source} changed after the copy: both files stay")
             source.unlink()
     except OSError as error:
         print(f"error: {error}", file=sys.stderr)
+        if copying:  # only this run's own copy goes; the original stays
+            try:
+                part.unlink(missing_ok=True)
+            except OSError:
+                print(f"error: remove {part} before the next try", file=sys.stderr)
         return False
     return target.is_file() and not source.exists()
 

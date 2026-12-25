@@ -8,6 +8,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-sync archive` keeps a question that was sent after the archived done note, and `cross-pc-share-housekeeping` removes its own
+  partial copy after a failed move to another drive (scf-32peb). cross-pc 0.9.10.
 - `cross-pc-share-housekeeping` keeps a synced share in order: `share_housekeeping.py check` compares it with the layout, size and age
   limits stored in the share, `tidy` moves a reviewed list of files with SHA-256 and an undo list, `weekly` writes one report per PC and
   archives that PC's own finished threads when the share allows it, `compare` checks that all PCs hold the same files, and `schedule`

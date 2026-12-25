@@ -375,6 +375,17 @@ class Archive(ShareTest):
         self.assertIn("archive alpha lamp-2026-10-02 (done)", out)
         self.assertEqual([p.name for p in self.in_dir.iterdir()], ["fan-2026-10-02-question.md"])
 
+    def test_a_question_after_the_done_note_stays(self):
+        self.put("alpha-to-beta/fan-2026-10-02.md")
+        self.put("alpha-to-beta/fan-2026-10-02-done.md")
+        self.put("beta-to-alpha/fan-2026-10-02-question.md", "# x\n- **Reply needed:** yes\n")
+        self.assertEqual(self.run_cli("archive", "--older-than", "30", "--apply")[0], 0, self.stderr)
+        self.assertEqual(list(self.out_dir.iterdir()), [])
+        with mock.patch.dict(os.environ, {"CROSS_PC_HOST": "beta"}):
+            out = self.run_cli("archive", "--older-than", "14", "--apply")[1]
+        self.assertIn("skipped fan-2026-10-02: waiting on alpha", out)
+        self.assertEqual([p.name for p in self.in_dir.iterdir()], ["fan-2026-10-02-question.md"])
+
     def test_undated_thread_archives_under_its_name(self):
         self.put("alpha-to-beta/keys.md")
         self.put("beta-to-alpha/keys-done.md")

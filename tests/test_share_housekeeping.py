@@ -234,6 +234,23 @@ def test_an_original_that_changes_during_the_move_stays(share, tmp_path, other_d
     assert source.read_text(encoding="utf-8") == "newer"
 
 
+def test_a_failed_copy_can_be_tried_again(share, tmp_path, other_drive, monkeypatch):
+    source, rows, out = put(share, "private/docs/a.md", "a"), plan(tmp_path, ["private/docs/a.md", None]), tmp_path / "out"
+
+    def full(_, target):
+        target.write_text("half", encoding="utf-8")
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(tool.shutil, "copy2", full)
+        assert run("tidy", rows, "--out", out, "--apply", root=share) == 1
+    assert source.read_text(encoding="utf-8") == "a" and not list(out.rglob("*.part"))
+    foreign = put(out, "private/docs/a.md.part", "not ours")
+    assert run("tidy", rows, "--out", out, "--apply", root=share) == 1 and foreign.read_text(encoding="utf-8") == "not ours"
+    foreign.unlink()
+    assert run("tidy", rows, "--out", out, "--apply", root=share) == 0 and not source.exists()
+
+
 def test_a_changed_original_is_not_renamed(share, tmp_path, monkeypatch):
     source, real = put(share, "private/docs/a.md", "a"), tool.save
     monkeypatch.setattr(tool, "save", lambda *args: (real(*args), source.write_text("newer", encoding="utf-8")) if source.exists() else real(*args))
