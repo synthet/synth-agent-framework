@@ -36,11 +36,11 @@ D:\Projects\_agent-infra\jev\
 ├── scripts\
 │   ├── hook-prompt.ps1         # UserPromptSubmit hook entrypoint
 │   ├── hook-pre-tool.ps1       # PreToolUse advisory risk hook entrypoint
-│   ├── run_mcp.py              # jev-engineering MCP server launcher
-│   └── install.ps1             # Local setup installer
+│   ├── run_mcp.py              # Launcher of the old MCP server, which no client uses any more
+│   └── install.ps1             # Adds the two hooks to Claude Code; registers no MCP server
 └── src\jev_engineering\
     ├── permission\             # Gate, grammar, classifier, and harness adapters
-    ├── install_config.py       # Global config merger and permissions orchestrator
+    ├── install_config.py       # Claude Code hooks installer and permissions orchestrator
     └── hook.py                 # Hook payload handler (prompt & pre-tool)
 ```
 

@@ -99,6 +99,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- The installer of the permission gate's hooks (`infra/jev/scripts/install.ps1`) only adds the two hooks to Claude Code's settings. It no
+  longer registers the dropped MCP server `jev-engineering` in the clients, and it writes no instructions for that server's tools. The
+  prompt hook doesn't name them either. `rollback` still takes older installations back (scf-gqc1k).
 - The skills know the wiki and Jev MCP servers under their new names, `synth-agent-wiki` and `jev-mcp`, and under the older ones,
   `llmwiki-ro-core` and `jev-rw-systemone`. Either name is enough, so PCs can switch their client entries one after the other.
   `check_mcp_config.py` accepts the new names, `everypixel-mcp` included, and checks their access class (scf-4j7hu).

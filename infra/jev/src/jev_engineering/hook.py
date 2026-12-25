@@ -11,8 +11,7 @@ from .redact import is_sensitive
 
 PROMPT_HINT = (
     "Jev engineering: implement the request from local files and project conventions. "
-    "Call jev_route_task before a model handoff and keep that choice for the task. "
-    "jev_assess_risk never permits an action. Deterministic deny rules win."
+    "Deterministic deny rules win."
 )
 SECRET_HINT = (
     "Jev engineering: credential material is in this prompt. "

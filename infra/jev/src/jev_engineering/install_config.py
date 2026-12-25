@@ -1,85 +1,27 @@
-"""Merge local harness config. Never prints file bodies or credentials."""
+"""Add the hooks to Claude Code's settings, or manage the permission gate. Never prints file bodies or credentials."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import os
-import shutil
 import sys
-import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(os.environ.get("JEV_ENGINEERING_ROOT", r"D:\Projects\_agent-infra\jev"))
-MARKER = "<!-- BEGIN JEV ENGINEERING -->"
-SERVER_KEY = "jev-engineering"
 HOOK_PRE = "hook-pre-tool.ps1"
 HOOK_PROMPT = "hook-prompt.ps1"
 
-INSTRUCTION_TARGETS = (
-    Path.home() / ".claude" / "CLAUDE.md",
-    Path.home() / ".codex" / "AGENTS.md",
-    Path.home() / ".gemini" / "GEMINI.md",
-)
-
-
-def mcp_entry(root: Path = ROOT) -> dict[str, Any]:
-    uv = shutil.which("uv") or str(
-        Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-        / "Microsoft" / "WinGet" / "Packages"
-        / "astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe" / "uv.EXE"
-    )
-    return {
-        "command": uv,
-        "args": [
-            "run",
-            "--project",
-            str(root),
-            "python",
-            str(root / "scripts" / "run_mcp.py"),
-        ],
-        "env": {
-            "JEV_ENV_FILE": os.environ.get("JEV_ENV_FILE", r"D:\Projects\jev-mcp\.env"),
-            "JEV_ENGINEERING_ROOT": str(root),
-        },
-    }
-
 
 def apply(home: Path | None = None, root: Path = ROOT) -> dict[str, Any]:
+    """Add the prompt and pre-tool hooks. It registers no MCP server and writes no instructions."""
     home = home or Path.home()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     backup_dir = root / "backups" / stamp
     backup_dir.mkdir(parents=True, exist_ok=True)
-    files: list[dict[str, str]] = []
-    entry = mcp_entry(root)
-    cursor_entry = dict(entry)
-    cursor_entry["type"] = "stdio"
-
-    json_targets = [
-        (home / ".cursor" / "mcp.json", cursor_entry),
-        (home / ".claude.json", entry),
-        (home / ".gemini" / "settings.json", entry),
-        (home / ".gemini" / "antigravity" / "mcp_config.json", entry),
-        (home / ".gemini" / "config" / "mcp_config.json", entry),
-    ]
-    for path, server in json_targets:
-        files.append(_merge_json(path, server, backup_dir))
-
-    files.append(_merge_codex(home / ".codex" / "config.toml", entry, backup_dir))
-    files.append(_merge_claude_hooks(home / ".claude" / "settings.json", root, backup_dir))
-
-    block = (root / "instructions" / "JEV_ENGINEERING.md").read_text(encoding="utf-8")
-    for path in (
-        home / ".claude" / "CLAUDE.md",
-        home / ".codex" / "AGENTS.md",
-        home / ".gemini" / "GEMINI.md",
-    ):
-        files.append(_append_marker(path, block, backup_dir))
-
-    rule = (root / "instructions" / "cursor-rule.mdc").read_text(encoding="utf-8")
-    files.append(_write_if_absent(home / ".cursor" / "rules" / "jev-engineering.mdc", rule, backup_dir))
+    files = [_merge_claude_hooks(home / ".claude" / "settings.json", root, backup_dir)]
 
     receipt = {
         "stamp": stamp,
@@ -108,7 +50,7 @@ def rollback(receipt_path: Path) -> int:
         if _sha(path) != item["after_sha"]:
             print(f"SKIP changed since install {path}")
             continue
-        if item.get("created") == "true":
+        if item.get("created") == "true":  # only in receipts from before 2026-12-25
             path.unlink()
             restored += 1
             print(f"REMOVED {path}")
@@ -122,37 +64,6 @@ def rollback(receipt_path: Path) -> int:
         print(f"RESTORED {path}")
     print(f"OK restored {restored}")
     return 0
-
-
-def _merge_json(path: Path, entry: dict[str, Any], backup_dir: Path) -> dict[str, str]:
-    if not path.exists():
-        print(f"SKIP missing {path}", file=sys.stderr)
-        return {"status": "missing", "path": str(path)}
-    raw = path.read_bytes()
-    original = raw.decode("utf-8-sig")
-    data = json.loads(original)
-    if not isinstance(data, dict) or not isinstance(data.get("mcpServers"), dict):
-        print(f"SKIP no mcpServers object {path}", file=sys.stderr)
-        return {"status": "skipped", "path": str(path)}
-    if SERVER_KEY in data["mcpServers"]:
-        return {"status": "unchanged", "path": str(path)}
-    updated = _insert_server(original, entry)
-    parsed = json.loads(updated)
-    expected = json.loads(original)
-    expected["mcpServers"][SERVER_KEY] = entry
-    if parsed != expected:
-        raise SystemExit(f"Refusing to rewrite {path}: merge check failed")
-    return _commit(path, raw, updated.encode("utf-8"), backup_dir)
-
-
-def _insert_server(text: str, entry: dict[str, Any]) -> str:
-    key_at = _top_level_key(text, "mcpServers")
-    brace = text.find("{", key_at)
-    end = _matching_brace(text, brace)
-    blob = json.dumps(entry, indent=2)
-    indented = "\n".join(("    " + line) if line else line for line in blob.splitlines())
-    insertion = f'\n    "{SERVER_KEY}": {indented.strip()}'
-    return text[:end] + "," + insertion + "\n  " + text[end:]
 
 
 def _top_level_key(text: str, key: str) -> int:
@@ -207,43 +118,6 @@ def _matching_brace(text: str, open_index: int) -> int:
             if depth == 0:
                 return i
     raise ValueError("unbalanced json")
-
-
-def _merge_codex(path: Path, entry: dict[str, Any], backup_dir: Path) -> dict[str, str]:
-    if not path.exists():
-        print(f"SKIP missing {path}", file=sys.stderr)
-        return {"status": "missing", "path": str(path)}
-    raw = path.read_bytes()
-    original = raw.decode("utf-8")
-    before = tomllib.loads(original)
-    servers = before.get("mcp_servers") or {}
-    if SERVER_KEY in servers:
-        return {"status": "unchanged", "path": str(path)}
-    block = (
-        f"\n[mcp_servers.{SERVER_KEY}]\n"
-        f"command = {json.dumps(entry['command'])}\n"
-        f"args = {json.dumps(entry['args'])}\n\n"
-        f"[mcp_servers.{SERVER_KEY}.env]\n"
-    )
-    for key, value in entry["env"].items():
-        block += f"{key} = {json.dumps(value)}\n"
-    updated = original
-    if updated and not updated.endswith("\n"):
-        updated += "\n"
-    updated += block
-    after = tomllib.loads(updated)
-    if after.get("approval_policy") != before.get("approval_policy"):
-        raise SystemExit("Refusing Codex edit: approval_policy changed")
-    if after.get("sandbox_mode") != before.get("sandbox_mode"):
-        raise SystemExit("Refusing Codex edit: sandbox_mode changed")
-    if after.get("model") != before.get("model"):
-        raise SystemExit("Refusing Codex edit: model changed")
-    if set(before.get("mcp_servers") or {}) | {SERVER_KEY} != set(after.get("mcp_servers") or {}):
-        raise SystemExit("Refusing Codex edit: MCP server set changed unexpectedly")
-    for name, server in (before.get("mcp_servers") or {}).items():
-        if after["mcp_servers"][name] != server:
-            raise SystemExit(f"Refusing Codex edit: existing server {name} changed")
-    return _commit(path, raw, updated.encode("utf-8"), backup_dir)
 
 
 def _merge_claude_hooks(path: Path, root: Path, backup_dir: Path) -> dict[str, str]:
@@ -341,43 +215,6 @@ def _matching_bracket(text: str, open_index: int) -> int:
             if depth_bracket == 0 and depth_brace == 0:
                 return i
     raise ValueError("unbalanced json array")
-
-
-def _append_marker(path: Path, block: str, backup_dir: Path) -> dict[str, str]:
-    if not path.exists():
-        print(f"SKIP missing {path}", file=sys.stderr)
-        return {"status": "missing", "path": str(path)}
-    raw = path.read_bytes()
-    original = raw.decode("utf-8")
-    if MARKER in original:
-        return {"status": "unchanged", "path": str(path)}
-    updated = original
-    if updated and not updated.endswith("\n"):
-        updated += "\n"
-    updated += "\n" + block
-    if not updated.endswith("\n"):
-        updated += "\n"
-    return _commit(path, raw, updated.encode("utf-8"), backup_dir)
-
-
-def _write_if_absent(path: Path, content: str, backup_dir: Path) -> dict[str, str]:
-    if path.exists():
-        current = path.read_text(encoding="utf-8")
-        if MARKER in current:
-            return {"status": "unchanged", "path": str(path)}
-        print(f"SKIP existing unmanaged {path}", file=sys.stderr)
-        return {"status": "skipped", "path": str(path)}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # No previous bytes. Rollback removes the file only when the after hash still matches.
-    path.write_text(content if content.endswith("\n") else content + "\n", encoding="utf-8")
-    return {
-        "status": "written",
-        "path": str(path),
-        "backup": "",
-        "before_sha": "",
-        "after_sha": _sha(path),
-        "created": "true",
-    }
 
 
 def _commit(path: Path, before: bytes, after: bytes, backup_dir: Path) -> dict[str, str]:
