@@ -60,7 +60,7 @@ Compound commands are split on `&&`, `||`, `;`, `|`, and newlines for both bash 
 | **T0** | **Deny** | Native deny rule | No | `diskpart`, `format`, `reg delete`, `Set-ExecutionPolicy`, destructive disk/VM resets, `.git/config` mutations. |
 | **T1** | **Human Ask** | Native prompt | No | `git push`, `gh pr create/merge`, `git reset --hard`, `git clean`, `docker compose down`, dependency installs (`npm/pip/uv install`), remote network requests (`curl` to external hosts), process termination (`Stop-Process`, `taskkill`). |
 | **T2** | **Static-Safe** | Broad native allow | No | Plainly written commands [proven to only read](#how-t2-is-proven): `git status/diff/log/show/branch/rev-parse/merge-base/check-ignore`, `rg`, `grep`, `netstat`, `ls`, `cat`, `head`, `tail`, `wc`, `sed -n 1,20p`, `Get-Content`, `Get-ChildItem`, `Test-Path`. |
-| **T3** | **Jev-Eligible** | Native prompt | **Yes** (at least 0.88 / 0.80 / 0.75 per question) | Project code execution within workspace: `python <script>`, `pytest`, `npm test`, `dotnet build/test`, `cargo check/test`, `uv run`, local git writes (`git add`, `git commit -m`, `git switch`), local file creation/moving in repo/scratch. |
+| **T3** | **Jev-Eligible** | Native prompt | **Yes** (at least 0.88 / 0.80 / 0.75 per question) | Project code execution within workspace: `python <script>`, `pytest`, `npm test`, `dotnet build/test`, `cargo check/test`, `uv run`, local file creation/moving in repo/scratch. |
 | **T4** | **Unclassified** | Native prompt | No | Unknown commands or custom binaries, and T2 candidates that can't be proven. Abstains and prompts the user; mined for future classification. |
 
 ### How T2 is proven
@@ -78,16 +78,17 @@ command. Anything it doesn't read with certainty becomes T4 and goes to the nati
   `rg --pre=X` and `sed 's/a/b/w F'` ask. `sed` passes only as `sed -n 1,20p file`. `awk`, `jq` and `docker logs` always ask.
 - **Shell:** Claude Code's tool name says which shell reads the command. Other harnesses don't say it, and Codex calls every shell
   `Bash`. Then the command must be proven for both shells, so most programs other than `git`, `gh` and `rg` ask.
-- **Paths:** network shares, `/proc`, `/dev` and PowerShell drives such as `env:` ask, wherever they stand in a word.
-- **Secrets:** each word is compared with usual names such as `.env`, `id_rsa`, `.netrc` and `*.key`, also behind an option letter.
-  A secret in a file with another name isn't recognized.
-- **Repository:** before a command with git in it is approved, by the rules or by the model, `gitrepo.py` reads the settings of every
-  folder that a `cd` or `git -C` in the command may lead to. For this, a command with git in it must be plainly written too. Git calls
-  inside a script or test run aren't visible to it.
-  Settings and hooks that can start a program (`core.fsmonitor`, `diff.*.textconv`, `pager.*`, `filter.*`,
-  `post-index-change`) or that aren't known send the command to the prompt. For git commands that do more than read, such as
-  `git commit` and `git fetch`, that also holds for every active hook, `core.editor`, `core.sshCommand`, `credential.*`, `http.*`,
-  submodule settings and addresses like `ext::...`. Reason in the log: `git-repo:...`.
+- **Paths:** network shares, `/proc`, `/dev` and PowerShell drives such as `env:` ask, wherever they stand in a word. A path with a
+  `*` can't contain `..`.
+- **Secrets:** each word is compared with usual names such as `.env`, `id_rsa`, `.netrc` and `*.key`, also behind an option letter
+  and with a `*` (`./s*` could be `secrets.json`). Bash commands that only list names, such as `ls` and `find`, are exempt. A secret in
+  a file with another name isn't recognized.
+- **Repository:** before a git command is approved, `gitrepo.py` reads the settings of every folder that a `cd` or `git -C` in the
+  command may lead to. Settings and hooks that can start a program (`core.fsmonitor`, `diff.*.textconv`, `pager.*`, `filter.*`,
+  `post-index-change`) or that aren't known send the command to the prompt. So do folder names with quotes or outer spaces, and `..`
+  behind a junction or symbolic link. Reason in the log: `git-repo:...` or `not-proven:folder...`.
+- **Git and the model:** Jev never decides about git. `git commit`, `git fetch` and any command that mixes git with a T3 part, such as
+  `pytest && git status`, go to the prompt. Git calls inside a script or test run aren't visible to the gate.
 - **Settings of your own** (user git config, shell profile, programs on `PATH`) are trusted.
 
 T2 means "changes nothing". It doesn't mean "shows nothing private": a search through a whole folder can print secrets.

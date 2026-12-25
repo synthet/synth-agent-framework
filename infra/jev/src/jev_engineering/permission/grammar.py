@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from ..policy import screen
-from .readonly import GIT_WORD, PROTECTED, git_beside_model, prove
+from .readonly import GIT_WORD, PROTECTED, prove
 
 ORDER = {"T0": 0, "T1": 1, "T4": 2, "T3": 3, "T2": 4}  # lower = riskier
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
@@ -391,11 +391,8 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
             proof = prove(part, dialect, cwd, allowed_roots, container=_container)
             if not proof.ok:
                 return Classification("T4", f"not-proven:{proof.reason}", segments)
-        if not _container and not _depth and GIT_WORD.search(command):
-            proof = git_beside_model(command, dialect, cwd, allowed_roots)
-            if not proof.ok:
-                return Classification("T4", f"git-not-proven:{proof.reason}", segments)
-            git = proof.git
+        if GIT_WORD.search(command):  # settings and hooks can start programs that the model doesn't see
+            return Classification("T4", "git-beside-model", segments)
     return Classification(worst, worst_rule, segments, git)
 
 

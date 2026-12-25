@@ -66,8 +66,8 @@ SECRET_FILE = "." + "env"  # spelled apart so the advisory PreToolUse hook does 
     ("& 'C:\\Py\\python.exe' -X utf8 scripts/a.py", "T3"),
     ("npx tsc --noEmit", "T3"),
     ("curl -s http://127.0.0.1:7860/api/health", "T3"),
-    ("git commit -m 'feat: x'", "T3"),
-    ("git -C src commit -m 'feat: x'", "T3"),
+    ("git commit -m 'feat: x'", "T4"),
+    ("git -C src commit -m 'feat: x'", "T4"),
     ("echo hi > out.txt", "T4"),
     ("git push origin main", "T1"),
     ("gh pr merge 5 --merge", "T1"),
@@ -221,7 +221,7 @@ def test_codex_argument_lists_keep_their_words(env):
     repo = env[1]
     event = {"hook_event_name": "PermissionRequest", "tool_name": "Bash", "cwd": str(repo)}
     direct = normalize("codex", {**event, "tool_input": {"command": ["git", "log", "a; b"]}})
-    assert (direct.command, direct.dialect) == ("git log 'a; b'", "bash")
+    assert (direct.command, direct.dialect) == ("git log 'a; b'", None)
     assert normalize("codex", {**event, "tool_input": {"command": ["pwsh", "-Command", "ls"]}}).dialect == "powershell"
     assert normalize("codex", {**event, "tool_input": {"command": ["bash", "-lc", "ls"]}}).dialect == "bash"
 

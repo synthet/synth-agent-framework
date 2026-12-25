@@ -38,7 +38,7 @@ def _command(value: Any) -> tuple[str | None, str | None]:
             return value[-1], "powershell"
         if value[0] in ("bash", "sh", "/bin/bash", "/bin/sh") and len(value) == 3 and value[1] in ("-c", "-lc"):
             return value[2], "bash"
-        return shlex.join(value), "bash"  # started without a shell: keep each argument whole
+        return shlex.join(value), None  # started without a shell: only what both shells read the same way
     return None, None
 
 

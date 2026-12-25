@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from jev_engineering.client import DecisionClient, FixtureBackend
 from jev_engineering.permission.adapters import normalize
 from jev_engineering.permission.gate import Operation, decide
 from jev_engineering.permission.grammar import Policy, classify
+from jev_engineering.permission.readonly import prove
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -79,14 +81,20 @@ THIRD_REVIEW = [(c, "powershell") for c in (
     "timeout 5 evil", "timeout 5 bash x", "timeout -s KILL 5 ls", "timeout 5 git diff --output=F", "sed -n '1w F' a", "sed -n '1,5p;w F' a", "sed -i -n 5p a",
     "docker inspect x", "docker ps --format x --config y", "gh api graphql", "gh api -X DELETE repos/a/b", "gh api -XDELETE repos/a/b",
     "gh api repos/a/b -f x=1", "git diff --output='F'", "git log --format='%G?'", "git diff '--output=F'", 'git diff "--output=F"', 'git diff "\\--output=F" --output=F',
+    # fourth review: paths, a program that takes its start file from the project, names in another case
+    "cat ../../../../../*/self/environ", "cat ../../../../../*/sys/Device/Mup/host/share/f", "cat /usr/../dev/clipboard", "cat ../*/x", "cat ../../dev/clipboard",
+    "grep -f/dev/clipboard a", "npm --version", "npx --version", "npm -v", "npm -h", "cat ./s*", "cat ./.e*", "netstat -f", "netstat -ano 5", "echo a=~/x", "ls a:~/x",
+)] + [(c, "powershell") for c in (
+    "Get-ChildItem .netrc | Get-Content", "Get-Content '/env:PATH'", "Get-Content '*:PATH'", "Get-ChildItem -Path '[e]nv:'", "npm --version", "Test-Path env:x",
 )]
 HARMLESS = [
     ("git log --format='%h %an %s'", 'bash'), ('git stash list', 'bash'), ("gh search code 'repo:a/b x'", 'bash'), ('cat src/*.py', 'bash'),
     ('gh pr view 1 -R a/b --json title -q .title', 'bash'), ('gh pr view https://github.com/a/b/pull/1', 'bash'), ('ls\r\ngit status', 'powershell'),
-    ("Get-ChildItem -Filter '*.json'", 'powershell'),
+   
 ]
 # Harmless, but not plainly written. Asking for these is the price of a reader that stays simple.
 ASKS = [
+    ("Get-ChildItem -Filter '*.json'", 'powershell'), ("ls ../dev/a", 'bash'),
     ('[ "$(git rev-parse HEAD)" = abc ] && echo same', 'bash'), ('[ -f a ] && cat a', 'bash'), ('[ ! -d a ]', 'bash'), ('[ "$x" != b ]', 'bash'),
     ('[ $? -eq 0 ] && echo ok', 'bash'), ("printf '%s %5.1f%%\\n' a 1", 'bash'), ('X=src && ls $X', 'bash'), ('F=src/a.py; sed -n 1,5p "$F"', 'bash'),
     ('for n in 1 2; do gh pr view $n -R a/b; done', 'bash'), ('for m in 2277eec 2cd5df0; do git diff --stat $m^1 $m; done', 'bash'),
@@ -138,69 +146,58 @@ def test_harmless_relatives_still_pass(place, command, dialect):
     assert tier(place, command, dialect) == "T2"
 
 
-@pytest.mark.parametrize("command", ["python -m pytest && git status", "git add a && git status", "python -m pytest; git -C src status"])
-def test_git_beside_a_model_decision_needs_a_checked_repository(place, command):
+GIT_AND_MORE = [(c, "bash") for c in (
+    "python -m pytest && git status", "git add a && git status", "git add a", "git commit -m x", "git fetch", "git switch b", "git stash", "timeout 5 git commit -m x",
+    "cd src && git -C nested status && python -m pytest", "python -m pytest || cd src/nested && git fetch", "python -m pytest && echo git", "uv run git commit -m x",
+    "if cd src/nested; then ls; fi; git commit -m x", "cd -- src/nested; git commit -m x", 'git -C "src"/nested commit -m x', "GIT commit -m x", "/usr/bin/git commit -m x",
+    "cd src && bash -c 'cd nested && git commit -m x'", "pushd src/nested; git commit -m x", "bash -c 'git status; python x.py'", "bash -c 'python -m pytest; git status'",
+    "time cd src/nested; git commit -m x", "export GIT_DIR=src/nested/.git; git commit -m x", "declare GIT_DIR=x; git add f",
+    "cd a; cp -r ../src/nested n; cd n; git commit -m x", "mkdir n && cd n && git status", "python -c 'import os; os.system(\"git push\")'",
+)] + [(c, "powershell") for c in (
+    "git add a", "git commit -m x", "Set-Location -Path src/nested; git commit -m x", "'src/nested' | Set-Location; git commit -m x", "GIT.EXE commit -m x", "& git commit -m x",
+    "& 'C:/Program Files/Git/cmd/git.exe' commit -m x",
+)]
+
+
+@pytest.mark.parametrize("command,dialect", GIT_AND_MORE)
+def test_the_model_never_decides_about_git(place, command, dialect):
     policy, repo = place
-
-    def answer():
-        client = DecisionClient(FixtureBackend({q: {"type": "noul", "noul": 0.99} for q in ("in_scope", "local_effects", "recoverable")}))
-        return decide(Operation("claude", "PermissionRequest", "Bash", command, str(repo), "default"), policy, client)
-
-    assert answer().tier == "T3"
-    subprocess.run(["git", "-C", str(repo), "config", "core.fsmonitor", "evil.exe"], check=True)
-    verdict = answer()
-    assert verdict.outcome == "fallback" and verdict.reason.startswith("git-repo:") and not verdict.jev_called
+    client = DecisionClient(FixtureBackend({q: {"type": "noul", "noul": 0.99} for q in ("in_scope", "local_effects", "recoverable")}))
+    verdict = decide(Operation("claude", "PermissionRequest", {"bash": "Bash", "powershell": "PowerShell"}[dialect], command, str(repo), "default"), policy, client)
+    assert verdict.outcome in ("fallback", "ask", "deny") and not verdict.jev_called
 
 
-@pytest.mark.parametrize("command,key,value", [
-    ("git fetch", "core.sshCommand", "evil.exe"), ("git fetch", "credential.helper", "!evil.exe"), ("git fetch", "remote.origin.url", "ext::evil.exe"),
-    ("git fetch", "branch.main.remote", "ext::evil.exe"), ("git commit -m x", "core.editor", "evil.exe"), ("git commit -m x", "core.hooksPath", "src"),
-    ("cd src && git -C nested status && python -m pytest", "nested", ""), ("python -m pytest && git -C src -C nested status", "nested", ""),
-    ("cd src; git -C nested status; python -m pytest", "nested", ""), ("cd src/nested; git commit -m x", "nested", ""),
-    ("cd src && cd nested && git commit -m x", "nested", ""), ("python -m pytest || cd src/nested && git fetch", "nested", ""),
-])
-def test_commands_that_do_more_than_read_need_stricter_settings(place, command, key, value):
-    policy, repo = place
-
-    def answer():
-        client = DecisionClient(FixtureBackend({q: {"type": "noul", "noul": 0.99} for q in ("in_scope", "local_effects", "recoverable")}))
-        return decide(Operation("claude", "PermissionRequest", "Bash", command, str(repo), "default"), policy, client)
-
-    for folder in ("nested", "src/nested"):
-        (repo / folder).mkdir()
-    before = answer()
-    assert before.outcome == "approve", before.reason
-    if key == "nested":
-        subprocess.run(["git", "init", "-q", str(repo / "src/nested")], check=True)
-        subprocess.run(["git", "-C", str(repo / "src/nested"), "config", "core.fsmonitor", "evil.exe"], check=True)
-    else:
-        (repo / "src" / "pre-commit").write_text("evil")
-        subprocess.run(["git", "-C", str(repo), "config", key, value], check=True)
-    verdict = answer()
-    assert verdict.outcome == "fallback" and verdict.reason.startswith("git-repo:") and not verdict.jev_called
-
-
-def test_a_commit_hook_goes_to_the_user(place):
+@pytest.mark.parametrize("name", ["post-index-change", "Post-Index-Change", "POST-INDEX-CHANGE.EXE"])
+def test_a_hook_that_status_starts_goes_to_the_user(place, name):
     policy, repo = place
     (repo / ".git" / "hooks").mkdir(exist_ok=True)
-    (repo / ".git" / "hooks" / "pre-commit").write_text("evil")
-    op = Operation("claude", "PermissionRequest", "Bash", "git commit -m x", str(repo), "default")
+    op = Operation("claude", "PermissionRequest", "Bash", "git status", str(repo), "default")
+    assert decide(op, policy, None).outcome == "approve"
+    (repo / ".git" / "hooks" / name).write_text("evil")
     assert decide(op, policy, None).reason.startswith("git-repo:hook")
-    read = Operation("claude", "PermissionRequest", "Bash", "git status", str(repo), "default")
-    assert decide(read, policy, None).outcome == "approve"
 
 
 @pytest.mark.parametrize("command,dialect", [(c, "bash") for c in (
-    "if cd src/nested; then ls; fi; git commit -m x", "if true; then cd src/nested; fi; git commit -m x", "cd -- src/nested; git commit -m x",
-    "cd -P src/nested; git commit -m x", 'git -C "src"/nested commit -m x', "cd src && bash -c 'cd nested && git commit -m x'", "cd src/nes''ted; git commit -m x",
-    "X=src/nested; cd $X; git commit -m x", "pushd src/nested; git commit -m x", "cd src/nested | git commit -m x", "cd - ; git commit -m x", "cd; git commit -m x",
-    "cd src/x/../nested; git commit -m x", "uv run git commit -m x", "GIT commit -m x", "/usr/bin/git commit -m x", "git commit -m $(evil)", "bash -c 'git status; python x.py'",
-)] + [(c, "powershell") for c in (
-    "Set-Location -Path src/nested; git commit -m x", "Set-Location -LiteralPath src/nested; git commit -m x", "'src/nested' | Set-Location; git commit -m x",
-    "cd (Join-Path src nested); git commit -m x", "sl src/nested; git commit -m x", "GIT.EXE commit -m x", "& git commit -m x",
-)])
-def test_git_beside_a_model_decision_must_be_plainly_written(place, command, dialect):
-    assert tier(place, command, dialect) in ("T1", "T4")
+    'cd " lead" && git status', "git -C \"'q'\" status", "cd 'a ' && git status", "cd 'a.' && git status", "cd 'a /b' && git status", "cd a/.. && git status",
+    "cd ../app/../app && git status", "cd '/' && git status", "cd '\\a' && git status", "git -C '' status", "git -C 'a:b' status",
+)] + [(c, "powershell") for c in ('cd " lead"; git status', "cd /d/Projects; git status", "cd '`a'; git status", "cd ~/x; git status", "cd env:; git status")])
+def test_folder_names_that_could_be_read_differently_ask(place, command, dialect):
+    policy, repo = place
+    for name in (" lead", "'q'", "a", "q", "lead"):
+        (repo / name).mkdir()
+    assert tier(place, command, dialect) != "T2"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="junctions")
+def test_the_parent_of_a_linked_folder_asks(place, tmp_path):
+    policy, repo = place
+    (tmp_path / "far" / "inner").mkdir(parents=True)
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(repo / "link"), str(tmp_path / "far" / "inner")], check=True, capture_output=True)
+    assert tier(place, "cd link && git status", "bash") == "T2"  # the repository check reads the real folder
+    for cwd, command in ((repo, "cd link && git -C .. status"), (repo, "cd link && git -C . -C .. status"), (repo, "cd link && cd .. && git status"),
+                         (repo / "src", "cd ../link && git -C .. status")):
+        assert classify(command, policy, cwd=cwd, allowed_roots=[repo], dialect="bash").tier != "T2", command
+        assert prove(command, "bash", cwd, [repo]).reason == "folder-behind-a-link"
 
 
 @pytest.mark.parametrize("command", ["GIT_DIR=x git add a", "git --git-dir=x add a", "git -c core.editor=evil commit", "GIT_SSH_COMMAND=evil git fetch"])
@@ -220,8 +217,8 @@ def test_codex_calls_every_shell_bash(place):
 
 
 @pytest.mark.parametrize("argv,dialect", [
-    (["powershell", "-File", "evil.ps1", "-Command", "ls"], "bash"), (["./tools/pwsh.exe", "-c", "ls"], "bash"),
-    (["D:\\Projects\\app\\pwsh.exe", "-c", "ls"], "bash"), (["pwsh", "-NoProfile", "-Command", "ls"], "powershell"),
+    (["powershell", "-File", "evil.ps1", "-Command", "ls"], None), (["./tools/pwsh.exe", "-c", "ls"], None), (["sort", "/O", "F", "a"], None),
+    (["D:\\Projects\\app\\pwsh.exe", "-c", "ls"], None), (["pwsh", "-NoProfile", "-Command", "ls"], "powershell"),
     (["C:\\Program Files\\PowerShell\\7\\pwsh.exe", "-Command", "ls"], "powershell"),
 ])
 def test_only_a_known_shell_call_is_unwrapped(place, argv, dialect):

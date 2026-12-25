@@ -19,6 +19,7 @@ Rules for changes:
 from __future__ import annotations
 
 import fnmatch
+import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -126,8 +127,12 @@ def _word(m: re.Match[str], dialect: str, first: bool) -> Word:
     if first and not (parts["bare"] and re.fullmatch(r"[A-Za-z][\w-]*", parts["bare"])):
         raise Unproven("command-name")
     if parts["bare"] is not None:
+        if re.search(r"[=:]~", parts["bare"]):
+            raise Unproven("syntax:tilde")  # Bash puts the home folder there
         return Word(parts["bare"])
     if parts.get("glob") is not None:
+        if ".." in parts["glob"]:
+            raise Unproven("syntax:wildcard")  # it could reach any folder, such as /proc
         return Word(parts["glob"], glob=True)
     text = parts["single"]
     if text is None:
@@ -170,10 +175,9 @@ def _check_path(word: Word) -> None:
         return
     if SHARE.search(word.text) or "??" in word.text and re.search(r"[\\/]\?\?", word.text):
         raise Unproven("network-path")
-    for part in re.split(r"[\\/=]+", word.text.lower())[0 if word.glob else 1:]:
-        if part == "proc" or "*" in part and part.strip("*") and any(fnmatch.fnmatchcase(name, part) for name in ("proc", "dev")):
-            raise Unproven("device-path")
-    if re.match(r"(?:-[^\\/]*)?[\\/]+(?:\.[\\/]+)*dev[\\/](?!null$)", word.text, re.I):
+    parts = re.split(r"[\\/=]+", word.text.lower())
+    leaves = re.match(r"(?:-[^\\/]*)?[\\/]", word.text) or ".." in parts  # not surely below the current folder
+    if "proc" in parts[0 if word.glob else 1:] or leaves and "dev" in parts and not word.text.endswith("/dev/null"):
         raise Unproven("device-path")
 
 
@@ -187,7 +191,7 @@ def _check_secret(word: Word) -> None:
     # A wildcard without a fixed part ("docs/*") names nothing secret on purpose.
     for pattern in re.split(r"[\\/:]", text.lower()) if "*" in text or "?" in text or "[" in text else ():
         pattern = re.sub(r"\[[^\]]*\]?", "?", pattern)
-        if re.search(r"[*?]", pattern) and re.search(r"^\.|\w\w", pattern) and any(
+        if re.search(r"[*?]", pattern) and re.search(r"^\.|\w", pattern) and any(
                 fnmatch.fnmatchcase(name, pattern) for name in (*SECRET_FILES, ".ssh", ".gnupg", ".aws", ".azure", ".kube")):
             raise Unproven("secret-file")
 
@@ -443,7 +447,7 @@ def _gh(args: list[Word]) -> None:
 
 # No option of these writes a file or starts a program, so any argument is fine.
 FREE = {"ls", "cat", "head", "tail", "wc", "cut", "tr", "nl", "cmp", "stat", "du", "df", "which", "whoami", "pwd", "echo", "true", "false",
-        "basename", "dirname", "realpath", "readlink", "sha256sum", "sha1sum", "md5sum", "column", "seq", "sleep", "grep", "egrep", "fgrep", "netstat"}
+        "basename", "dirname", "realpath", "readlink", "sha256sum", "sha1sum", "md5sum", "column", "seq", "sleep", "grep", "egrep", "fgrep"}
 OPTIONS = {
     "rg": Options(flags="iSsvwxclnNoFUHILaqupP0.", values="ABCegtTmMrfdjE", long="files files-with-matches files-without-match hidden no-ignore "
                   "no-ignore-vcs no-ignore-parent no-ignore-global line-number no-line-number heading no-heading count count-matches ignore-case "
@@ -462,21 +466,21 @@ OPTIONS = {
                     "strip-trailing-cr color minimal", long_values="exclude label width"),
     "file": Options(flags="biLs", long="brief mime mime-type mime-encoding dereference"),
     "tree": Options(flags="adfishDCFpugJXA", values="LIP", long="noreport dirsfirst gitignore prune du"),
-    "hostname": Options(positional=0),
+    "hostname": Options(positional=0), "netstat": Options(flags="ano", positional=0),
     "date": Options(flags="uRI", values="dr", long="utc universal iso-8601 rfc-3339 rfc-email", long_values="date reference", words="-Iseconds -Idate",
                     check=_date),
     "docker": Options(flags="aqsl", values="fn", long="all quiet size latest no-trunc digests", long_values="format filter last", first="ps images"),
     "sed": Options(flags="nE", check=_sed),
 }
 CHECKS: dict[str, Callable[[list[Word]], None]] = {"git": _git, "gh": _gh, "find": _find}
-# Tools that take their version from the project (cargo, yarn, dotnet, go, pytest) can run its files: not listed.
+# Tools that take their version or start file from the project (cargo, yarn, dotnet, go, pytest, npm, npx) can run its files: not listed.
 # Only words that the tool itself knows: "python version" runs a file, and "python -v" runs what it reads from a pipe.
 VERSION_TOOLS = {name: {"--version", "--help", *extra.split()} for name, extra in {
-    "python": "-V -h", "python3": "-V -h", "py": "-V -h", "node": "-v -h", "npm": "-v -h", "npx": "-v -h", "uv": "-V -h", "java": "-version",
+    "python": "-V -h", "python3": "-V -h", "py": "-V -h", "node": "-v -h", "uv": "-V -h", "java": "-version",
     "pwsh": "-v -h", "git": "version -v -h", "gh": "version -h", "docker": "version -v -h", "codex": "-V -h", "claude": "-v -h", "agy": "",
     "grok": "-V -h", "rg": "-V -h", "jq": "-V -h", "ruff": "-V -h", "bash": ""}.items()}
 
-NO_CONTENT = {"ls", "echo", "stat", "du", "find", "which", "write-output", "get-childitem", "test-path"}  # these show no file content
+NO_CONTENT = {"ls", "echo", "stat", "du", "find", "which"}  # these show no file content
 
 # PowerShell: these programs, and cmdlets with written-out parameters. Elsewhere its aliases replace programs such as sort and diff.
 PS_PROGRAMS = {"git", "gh", "rg"}
@@ -498,7 +502,7 @@ PS_CMDLETS = {name: {"-" + p for p in parameters.split()} for name, parameters i
 def _cmdlet(name: str, args: list[Word]) -> None:
     for i, arg in enumerate(args):
         text = arg.text.lower()
-        if re.match(r"\s*[\w.\\]{2,}:|.*::", text) or "environment" in text or text.startswith("~"):
+        if name != "get-date" and ":" in re.sub(r"^[a-z]:[\\/]", "", text) or "environment" in text or text.startswith("~"):
             raise Unproven("provider-path")  # such as env: and variable:, which hold tokens
         if text.startswith("-") and not re.fullmatch(r"-\d+", text) and text not in PS_CMDLETS[name]:
             if text != "-erroraction" or [a.text.lower() for a in args[i + 1:i + 2]] not in (["silentlycontinue"], ["ignore"], ["stop"]):
@@ -516,7 +520,7 @@ def _check(command: Command, dialect: str) -> None:
         name = PS_ALIASES.get(name.lower(), name.lower())
     for word in args:
         _check_path(word)
-        if name not in NO_CONTENT:
+        if dialect == "powershell" or name not in NO_CONTENT:  # in PowerShell, the next command can read a listed file
             _check_secret(word)
     if name in FOLDER_COMMANDS:
         return
@@ -547,22 +551,33 @@ def _check(command: Command, dialect: str) -> None:
 # --------------------------------------------------------------------------- where git runs
 
 FOLDER_COMMANDS = {"cd", "set-location"}
-# These change the folder too, or may. They are never followed, so git can't stand beside them.
-OTHER_FOLDER_COMMANDS = {"pushd", "popd", "chdir", "sl", "push-location", "pop-location", "source", "eval", "exec", "builtin", "command"}
+# Also inside another word, such as a script text.
 GIT_WORD = re.compile(r"(?<![\w.-])git(?:\.exe)?(?![\w.-])", re.I)
 
 
-def _folders(commands: list[Command], cwd: Path | None, roots: list[Path], container: bool) -> list[tuple[Command, set[Path | None]]]:
+# One folder name. Spaces at the ends, quotes and a last dot would be read differently by Windows, git or this check.
+FOLDER = r"[\w.+@=,-](?:[\w .+@=,-]*[\w+@=,-])?"
+FOLDER_PATH = {
+    "bash": re.compile(rf"(?:[A-Za-z]:[\\/]|~/|/)?{FOLDER}(?:[\\/]{FOLDER})*[\\/]?|\.\.?(?:/\.\.)*(?:/{FOLDER})*/?"),
+    "powershell": re.compile(rf"(?:[A-Za-z]:[\\/])?{FOLDER}(?:[\\/]{FOLDER})*[\\/]?|\.\.?(?:[\\/]\.\.)*(?:[\\/]{FOLDER})*[\\/]?"),
+}
+
+
+def _folders(commands: list[Command], cwd: Path | None, roots: list[Path], container: bool, dialect: str) -> list[tuple[Command, set[Path | None]]]:
     """Every folder each command may run in. A ``cd`` may fail, so only ``cd x && command`` is sure to have left the old one."""
     from .grammar import _resolve_target, is_within
 
     def move(base: set[Path | None], target: str) -> set[Path | None]:
         if container:
             return {None}
-        if ":" in re.sub(r"^[A-Za-z]:[\\/]", "", target):
-            raise Unproven("folder")  # a PowerShell drive such as env:
-        if not re.fullmatch(r"(?:~/|\.\.(?:[\\/]\.\.)*(?:[\\/]|$))?[^~$%*?\[\]]*", target) or target in ("", "-") or re.search(r"[^.\\/][^\\/]*[\\/]\.\.", target):
+        names = re.split(r"[\\/]", target)
+        up = ".." in names
+        if not FOLDER_PATH[dialect].fullmatch(target) or any(name.endswith(".") and name not in (".", "..") for name in names):
             raise Unproven("folder")
+        if up and re.search(r"(?:^|[\\/])(?!\.\.?[\\/])[^\\/]+[\\/](?:.*[\\/])?\.\.(?:[\\/]|$)", target):
+            raise Unproven("folder")  # a/..
+        if up and any(folder is None or os.path.normcase(os.path.realpath(folder)) != os.path.normcase(folder) for folder in base):
+            raise Unproven("folder-behind-a-link")  # git goes to the parent of the real folder, cd to the parent by name
         found: set[Path | None] = set()
         for folder in base:
             resolved = _resolve_target(target, folder)
@@ -606,35 +621,11 @@ def prove(command: str, dialect: str | None, cwd: Path | None, roots: list[Path]
             commands = read(command, name)
             for part in commands:
                 _check(part, name)
-            for part, places in _folders(commands, cwd, roots or [], container):
+            for part, places in _folders(commands, cwd, roots or [], container, name):
                 words = part.words[2:] if part.name == "timeout" else part.words
                 if words[0].text == "git" and not (len(words) == 2 and words[1].text in VERSION_TOOLS["git"]):
                     subcommand = words[1:][_git_target(words[1:])[1]].text
                     git += [use for use in ((folder, subcommand) for folder in places) if use not in git]
-    except Unproven as exc:
-        return Proof(False, exc.reason)
-    return Proof(True, git=git)
-
-
-def git_beside_model(command: str, dialect: str | None, cwd: Path | None, roots: list[Path] | None) -> Proof:
-    """Where git runs in a command that the model decides about. Unlike in ``prove``, any git subcommand is fine."""
-    git: list[tuple[Path | None, str]] = []
-    try:
-        for name in (dialect,) if dialect else ("bash", "powershell"):
-            for part, places in _folders(read(command, name), cwd, roots or [], False):
-                if part.name.lower() in OTHER_FOLDER_COMMANDS:
-                    raise Unproven("folder")
-                reads = True
-                try:
-                    _check(part, name)
-                except Unproven:
-                    reads = False
-                if part.name == "git":
-                    git += [use for use in ((folder, "status" if reads else "any") for folder in places) if use not in git]
-                elif not reads and any(GIT_WORD.search(word.text) for word in part.words):
-                    raise Unproven("git-inside-another-command")
-                elif part.name == "timeout" and places:
-                    git += [use for use in ((folder, "status") for folder in places) if use not in git]
     except Unproven as exc:
         return Proof(False, exc.reason)
     return Proof(True, git=git)

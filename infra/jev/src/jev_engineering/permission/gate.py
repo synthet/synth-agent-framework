@@ -152,7 +152,7 @@ def decide(op: Operation | None, policy: Policy, client: DecisionClient | None, 
     if not approve_allowed:
         v.reason = "harness-cannot-approve"
         return v
-    for folder, subcommand in dict.fromkeys(c.git):  # also beside a T3 part: the model doesn't see these settings
+    for folder, subcommand in dict.fromkeys(c.git):
         risk = repo_risk(folder, subcommand) if folder else "unknown-folder"
         if risk:
             v.tier, v.reason = "T4", f"git-repo:{risk}"
