@@ -197,6 +197,39 @@ def test_command_line_from_start_to_summary(tmp_path, monkeypatch, capsys):
     assert wrapup.main(["summary", str(folder)]) == 0 and (folder / "summary.md").is_file()
 
 
+def test_start_can_leave_working_and_waiting_sessions_alone(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(wrapup.watch, "rows", lambda folder=None: [row("gallery"), row("busy", "busy"), row("asks", "waiting"), row("mine", "busy")])
+    monkeypatch.setattr(wrapup, "private", lambda folder: True)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "id-mine")
+    assert wrapup.main(["start", str(tmp_path / "wrap"), "--idle"]) == 0
+    assert {i["name"] for i in json.loads((tmp_path / "wrap/wrapup.json").read_text())["sessions"]} == {"gallery", "mine"}
+
+
+def test_the_copy_of_unfinished_work_is_recorded_and_gets_outdated(tmp_path, item, monkeypatch):
+    monkeypatch.setattr(wrapup.watch, "rows", lambda folder=None: [])
+    folder, plan, day = tmp_path / "wrap", {"started": started(item), "sessions": [item]}, datetime.datetime(2026, 1, 2)
+    folder.mkdir()
+    (folder / "wrapup.json").write_text(json.dumps(plan), encoding="utf-8")
+
+    def now():
+        return json.loads((folder / "wrapup.json").read_text(encoding="utf-8"))
+
+    assert "Not backed up: the unfinished work isn't saved yet." in wrapup.summary(now(), [], None, day)
+    copy = tmp_path / "set"
+    copy.mkdir()
+    assert wrapup.main(["saved", str(folder), str(copy)]) == 2  # not a set that save-work wrote
+    assert wrapup.main(["saved", str(folder), "--none", " "]) == 2 and "saved" not in now()
+    (copy / "SHA256SUMS").write_text("", encoding="utf-8")
+    assert wrapup.main(["saved", str(folder), str(copy)]) == 0 and wrapup.unsaved(now()) is None
+    assert f"Copy of the unfinished work: `{copy}`" in wrapup.summary(now(), [], None, day)
+    os.utime(item["log"], (time.time() + 60, time.time() + 60))
+    assert "before the log of gallery" in wrapup.unsaved(now())
+    os.utime(item["log"], (time.time() - 1, time.time() - 1))
+    assert wrapup.main(["saved", str(folder), "--none", "nothing unfinished", "--left-out", "gallery, stash 0: a key in it"]) == 0
+    assert "- gallery, stash 0: a key in it" in wrapup.summary(now(), [], None, day)
+    assert "No copy was made: nothing unfinished" in wrapup.summary(now(), [], None, day)
+
+
 def test_the_script_has_no_way_to_type_or_kill():
     source = SCRIPT.read_text(encoding="utf-8")
     assert not any(word in source for word in ("os.kill", "taskkill", "TerminateProcess", '"keys"', "hc send"))

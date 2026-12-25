@@ -1,11 +1,11 @@
 ---
 name: session-wrapup
-description: "Use when the user wants to end or pause the work of all or several Claude Code sessions on this PC and keep a record: 'wrap up the running sessions', 'pause everything and write work logs', 'close all idle sessions and give me a summary', 'close the empty Herdr spaces', 'end of day', 'I have to restart this PC, park all sessions', 'fan in'. The counterpart of session-fanout: asks each session to stop at a safe point and write a work log, closes the finished ones and the empty Herdr spaces they leave, saves every session id, and writes one summary with open work, questions, unsaved changes and resume commands. Not for starting sessions (session-fanout), only seeing who waits (session-watch), closing or restarting one session (session-restart), a recap without closing (flow:tracks), saving files before a wipe (cross-pc:save-work), or moving sessions to another PC (cross-pc:move-sessions)."
+description: "Use when the user wants to end or pause the work of all or several Claude Code sessions on this PC and keep a record: 'wrap up the running sessions', 'pause everything and write work logs', 'close all idle sessions and give me a summary', 'close the empty Herdr spaces', 'end of day', 'I have to restart this PC, park all sessions', 'fan in'. The counterpart of session-fanout: asks each session to stop at a safe point and write a work log, closes the finished ones and the empty Herdr spaces they leave, saves every session id, backs up unfinished work with cross-pc:save-work, and writes one summary with open work, questions, unsaved changes and resume commands. Not for starting sessions (session-fanout), only seeing who waits (session-watch), closing or restarting one session (session-restart), a recap without closing (flow:tracks), only saving files, as before a wipe (cross-pc:save-work), or moving sessions to another PC (cross-pc:move-sessions)."
 capability: "Lists the live Claude Code sessions, prints the pause-and-log message for each, checks the written logs against Claude Code's session state, and builds one summary from the logs and read-only git (wrapup.py). Messages go through SendMessage, closing sessions through session-restart --close. spaces.py saves the session ids and closes Herdr spaces that hold only idle shells. Neither script presses a key."
 side_effect_level: local_write
 approval_required: true
-requires_tools: "Python 3.9+ (scripts/wrapup.py, scripts/spaces.py), git, SendMessage, and session-fanout, session-watch and session-restart next to this skill. Closing needs Herdr on Windows; elsewhere the user types /exit."
-output_schema: "summary.md: one row per session (state, log, folder, resume command), then what waits for the user, open work, done, how to continue, and checkouts with uncommitted or unpushed work."
+requires_tools: "Python 3.9+ (scripts/wrapup.py, scripts/spaces.py), git, SendMessage, and session-fanout, session-watch and session-restart next to this skill; cross-pc:save-work for the copy of unfinished work. Closing needs Herdr on Windows; elsewhere the user types /exit."
+output_schema: "summary.md: one row per session (state, log, folder, resume command), then what waits for the user, open work, done, how to continue, checkouts with uncommitted or unpushed work, and where their copy is."
 risk_class: medium
 ---
 
@@ -16,18 +16,20 @@ background commands, half-typed drafts and what nobody wrote down are gone. So t
 
 ## 1. Settle the scope
 
-A request to wrap up the running sessions covers pausing, logs, closing the finished ones and the summary, for the sessions
-live at that moment. It doesn't cover commits, pushes, merges, deletions or answers to questions. Ask only when it isn't clear
+A request to wrap up the running sessions covers pausing, logs, closing the finished ones, a copy of their unfinished work in the
+user's own synced share, and the summary, for the sessions live at that moment. It doesn't cover commits, pushes, merges, deletions or answers to questions. Ask only when it isn't clear
 which sessions are meant. Show the list before the messages go out.
 
 Pick a new folder for the logs that git ignores, or one outside every repository. They are private: never commit them.
-Pick a local one, not the synced share: the share gets the finished copy in step 6.
+Pick a local one, not the synced share: the share gets the finished copy in step 7.
 
 ## 2. Ask for the logs
 
 ```bash
 python <skill-dir>/scripts/wrapup.py start <folder>                  # all live sessions; --skip or --only to narrow
 ```
+
+`--idle` leaves out the sessions that still work or wait for the user. `agent-ops:session-shutdown` starts with it and asks the others later.
 
 It saves the list with every session id, also in the record that `fanout.py saved` (`agent-ops:session-fanout`) reads, and prints one
 message per session. Send each with `SendMessage` as printed, once (`agent-ops:session-messages`).
@@ -87,7 +89,28 @@ python <skill-dir>/scripts/spaces.py close <id> <id>      # only these; --all fo
   a tab that held a session, find it (`flow:resume`) before you close the space.
 - An idle tab beside a live one stays, because the script closes whole spaces only.
 
-## 6. Write the summary
+## 6. Save the unfinished work
+
+Always do this, after the closing and before the summary: a log only names the uncommitted files, it doesn't keep them.
+
+1. Collect the checkouts: every folder and worktree under "Files and branches" in the logs, and the folder of each session.
+2. Follow `cross-pc:save-work` for them, in its backup mode: scan, pack all repositories into one set, verify, copy it to the share, and
+   verify the copy. It only copies, so it needs no commit, push or stash. Pack only what a log names. Other
+   unfinished work in those repositories can be someone else's: name it with `--left-out` instead. Work of a session that is still open can change
+   afterwards: say so.
+3. Record the result:
+
+```bash
+python <skill-dir>/scripts/wrapup.py saved <folder> <the set in the share>
+python <skill-dir>/scripts/wrapup.py saved <folder> --none "<why>"       # nothing unfinished, or no share or save-work on this PC
+# with either one, once per item that isn't in the copy:  --left-out "<repository, item, and why>"
+```
+
+- When it refuses an item, such as one with a credential or a merge in progress, record it with `--left-out`, so that
+  the summary names it, and say so in the report. The same goes for an item that `verify` fails. Never change the checkout to get it through. If nothing could be saved, `--none` gives that reason.
+- A newer log from a session makes the copy outdated: save again into a new set.
+
+## 7. Write the summary
 
 1. Write your own log to the path that `start` printed for the own session, in the same format.
 2. `python <skill-dir>/scripts/wrapup.py summary <folder> --headline "<one sentence>"` writes `summary.md`. Run it after the
@@ -99,9 +122,9 @@ python <skill-dir>/scripts/spaces.py close <id> <id>      # only these; --all fo
 "Unsaved work" comes from git. It lists the checkout of every session, and other checkouts of the same repositories that hold
 unsaved work, which can be someone else's.
 
-## 7. Report
+## 8. Report
 
-Give the path of the summary, then what waits for the user, unsaved work, and every session left open with the reason. To
+Give the path of the summary, then what waits for the user, unsaved work, where its copy is and what was left out of it, and every session left open with the reason. To
 continue later, use the resume commands from the summary or `fanout.py saved`, or open several at once with a `agent-ops:session-fanout` plan whose
 entries have `"resume": "<id>"`. For a fresh start, give that skill the open work in the summary.
 

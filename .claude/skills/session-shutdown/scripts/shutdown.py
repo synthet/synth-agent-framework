@@ -2,7 +2,7 @@
 """Wrap up each Claude Code session on this PC when it goes idle, and shut the PC down when all are wrapped up.
 
   arm DIR [--idle MIN] [--stale MIN] [--hours H] [--no-shutdown] [--ignore-terminal T ...]
-                      this session becomes the watcher; DIR gets the logs (a new folder that git ignores, or outside every repository)
+                      this session becomes the watcher; DIR is the folder in which session-wrapup began ("wrapup.py start DIR --idle")
   next [--timeout S]  block until something has to be done, then print it as a JSON list of events
   stand-in WHO        accept the log that the watcher wrote for a session that waits for the user
   status              what still holds the shutdown
@@ -19,8 +19,9 @@ editors, clients of another system (WSL, SSH, Docker) and anything that can't be
 
 One watcher per PC. An armed shutdown works once, only until its expiry, and only in the Claude Code process that armed it, so not
 after a restart of the PC or of the watcher. finish refuses while
-any session, agent or program still works, and any key or mouse movement during the countdown stops it. No program is forced to
-close. The script sends nothing, answers nothing and closes no session. Shutting down needs Windows.
+any session, agent or program still works, or while the unfinished work isn't saved ("wrapup.py saved"). Any key or mouse movement during
+the countdown stops it. No program is forced to close. The script sends nothing, answers nothing and closes no session. Shutting down
+needs Windows.
 Exit 0: done. Exit 2: wrong usage, or not armed. Exit 3: timeout. Exit 4: something holds the shutdown. Exit 5: the user is back.
 Standard library only.
 """
@@ -63,6 +64,7 @@ EMPTY_PROMPT = re.compile(r"(PS )?[A-Za-z]:[^<>|&]*>|[^\s$#%>]*([$#]|(?<!\d)%)|>
 # Agents that run as "node" or "bun", told by the path of their script.
 AGENT = re.compile(r"[\\/](@google[\\/]gemini-cli|cursor-agent[\\/]versions|@openai[\\/]codex|@anthropic-ai[\\/]claude-code|@github[\\/]copilot"
                    r"|opencode-ai|@qwen-code[\\/]qwen-code)[\\/]", re.IGNORECASE)
+FRESH = 12 * 3600.0  # seconds after which the wrap-up that came first is too old to arm with
 QUIET = 120.0  # seconds in which nothing may have been written to the conversation of a finished session
 
 
@@ -162,6 +164,22 @@ def save_plan(state: dict, plan: dict) -> None:
     save(Path(state["dir"], "wrapup.json"), plan)
 
 
+def begun(folder: Path, own: str) -> dict:
+    """The wrap-up that has to come first. Its sessions have been asked once, so they get their time before the next request."""
+    try:
+        plan = json.loads((folder / "wrapup.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise NotArmed(f"no wrap-up has begun in {folder}: run session-wrapup first (wrapup.py start)") from None
+    if not any(item["own"] and item["session_id"] == own for item in plan["sessions"]):
+        raise NotArmed("another session began that wrap-up: begin one here, in a new folder")
+    if time.time() - plan["started"] > FRESH:
+        raise NotArmed("that wrap-up is too old: begin a new one, in a new folder")
+    for item in plan["sessions"]:
+        if not item["own"] and "asked" not in item:
+            item.update(asked=plan["started"], asks=1, late=wrapup.LATE_ALONE)
+    return plan
+
+
 def arm(args: argparse.Namespace) -> dict:
     own, folder = os.environ.get("CLAUDE_CODE_SESSION_ID"), args.dir.absolute()
     rows = watch.rows()
@@ -174,11 +192,11 @@ def arm(args: argparse.Namespace) -> dict:
         raise NotArmed(f"session {old['session']} already watches this PC")
     if not wrapup.private(folder):
         raise NotArmed(f"git would pick up files in {folder}: use an ignored folder, or one outside the repository")
-    plan = wrapup.start(folder, [], [], mine, own)
-    fanout.remember("wrapup", plan["sessions"])
+    plan = begun(folder, own)
     state = {"id": uuid.uuid4().hex, "dir": str(folder), "session": own, "pid": mine[0]["pid"], "started": process.get("procStart"),
              "expires": time.time() + args.hours * 3600, "idle": args.idle * 60, "stale": args.stale * 60,
              "shutdown": not args.no_shutdown, "ignore": args.ignore_terminal}
+    save_plan(state, plan)
     save(state_file(), state)
     return state
 
@@ -568,6 +586,9 @@ def unfinished(state: dict, plan: dict) -> list:
     problem = wrapup.read_log(own, plan["started"])[1]
     if problem:
         return [f"the watcher's own log: {problem}"]
+    problem = wrapup.unsaved(plan)
+    if problem:
+        return [problem]
     try:
         if (folder / "summary.md").stat().st_mtime < max(Path(item["log"]).stat().st_mtime for item in plan["sessions"]
                                                         if Path(item["log"]).is_file()):
@@ -704,8 +725,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"{stand_in(state, args.who)['name']}: its log counts while it waits")
             return 0
         return finish(state, args.apply, args.timeout)
-    except FileExistsError:
-        print("error: that folder already holds a wrap-up; use a new one", file=sys.stderr)
     except (NotArmed, LookupError, OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
     return 2
