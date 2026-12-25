@@ -7,9 +7,13 @@ from typing import Any
 
 from .redact import is_sensitive, path_is_secret
 
-DENY_PATTERNS = (
+# The permission gate asks about these instead of denying (permission/grammar.py).
+FORCED_DELETE_PATTERNS = (
     re.compile(r"\brm\s+(-[^\s]*f[^\s]*|--force)\b", re.IGNORECASE),
     re.compile(r"\brm\s+-rf\b", re.IGNORECASE),
+)
+DENY_PATTERNS = (
+    *FORCED_DELETE_PATTERNS,
     re.compile(r"git\s+push\b[^\n]*--force", re.IGNORECASE),
     re.compile(r"git\s+push\b[^\n]*\s-f\b", re.IGNORECASE),
     re.compile(r"\bsudo\b", re.IGNORECASE),
