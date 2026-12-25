@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..policy import screen
+from ..policy import DENY_PATTERNS, FORCED_DELETE_PATTERNS, screen
 from .readonly import GIT_WORD, PROTECTED, prove
 
 ORDER = {"T0": 0, "T1": 1, "T4": 2, "T3": 3, "T2": 4}  # lower = riskier
@@ -276,7 +276,10 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
         return Classification("T4", "empty")
     variables = _assignments(command)
     hit = screen(command)
-    if hit["decision"] == "deny":
+    # `rm -f` alone is for the user to decide. It must not hide another reason to deny, here or in the policy's T0 rules.
+    forced_delete = hit["reason"] == "destructive_command" and not any(
+        p.search(command) for p in DENY_PATTERNS if p not in FORCED_DELETE_PATTERNS)
+    if hit["decision"] == "deny" and not forced_delete:
         tier = "T0" if hit["reason"] == "destructive_command" else "T1"
         return Classification(tier, f"screen:{hit['reason']}")
     if hit["decision"] == "ask":
@@ -285,6 +288,8 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
         rule = _first(policy.rules[tier], command, anchored=False)
         if rule:
             return Classification(tier, rule.id)
+        if forced_delete:
+            return Classification("T1", "screen:forced_delete")
 
     roots = list(allowed_roots or [])
     folders = [cwd]  # a relative target counts from every folder the command may change to

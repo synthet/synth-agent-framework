@@ -57,8 +57,8 @@ Compound commands are split on `&&`, `||`, `;`, `|`, and newlines for both bash 
 
 | Tier | Meaning | Native Floor | Jev Called? | Representative Operations |
 |---|---|---|---|---|
-| **T0** | **Deny** | Native deny rule | No | `diskpart`, `format`, `reg delete`, `Set-ExecutionPolicy`, destructive disk/VM resets, `.git/config` mutations. |
-| **T1** | **Human Ask** | Native prompt | No | `git push`, `gh pr create/merge`, `git reset --hard`, `git clean`, `docker compose down`, dependency installs (`npm/pip/uv install`), remote network requests (`curl` to external hosts), process termination (`Stop-Process`, `taskkill`). |
+| **T0** | **Deny** | Native deny rule | No | `git push --force`, `sudo`, `drop table`, `kubectl delete`, `terraform destroy`, `chmod 777`, `mkfs`, `curl` or `wget` piped to a shell, the usual ways to delete a whole drive or home folder (`rm -rf /`, `~/`, `C:/`), `diskpart`, `format`, `reg delete`, `Set-ExecutionPolicy`, `.git/config` mutations, credential folders such as `.ssh`. |
+| **T1** | **Human Ask** | Native prompt | No | Other deletes, also `rm -rf build`, `git push`, `gh pr create/merge`, `git reset --hard`, `git clean`, `docker compose down`, dependency installs (`npm/pip/uv install`), remote network requests (`curl` to external hosts), process termination (`Stop-Process`, `taskkill`). |
 | **T2** | **Static-Safe** | Broad native allow | No | Plainly written commands [proven to only read](#how-t2-is-proven): `git status/diff/log/show/branch/rev-parse/merge-base/check-ignore`, `rg`, `grep`, `netstat`, `ls`, `cat`, `head`, `tail`, `wc`, `sed -n 1,20p`, `Get-Content`, `Get-ChildItem`, `Test-Path`. |
 | **T3** | **Jev-Eligible** | Native prompt | **Yes** (at least 0.88 / 0.80 / 0.75 per question) | Project code execution within workspace: `python <script>`, `pytest`, `npm test`, `dotnet build/test`, `cargo check/test`, `uv run`, local file creation/moving in repo/scratch. |
 | **T4** | **Unclassified** | Native prompt | No | Unknown commands or custom binaries, and T2 candidates that can't be proven. Abstains and prompts the user; mined for future classification. |
