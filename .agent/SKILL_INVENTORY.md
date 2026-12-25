@@ -47,7 +47,7 @@ commands or edit code/config as part of its procedure.
 | karpathy-guidelines | Deliberate coding checklist: assumptions, simplicity, surgical diffs, verifiable goals | L2 | 2026-07-14 |
 | lesson-to-skill | Turn session corrections, mistakes, and repetitions into enriched or new agent assets | L2 | 2026-12-19 |
 | elaborate-spec | Ground an external spec or roadmap in the repo: prior-work search, area explorers, first-hand verification, per-item specs, tasks, checker (`scripts/spec_checks.py`) and a T-n agent-flow import table | L2 | 2026-12-16 |
-| mcp-server-design | Design MCP servers with safe transport, discoverable tools, pagination, and validation; protocol 2026-07-28, local HTTP and stdio rules, client text limits | L1 | 2026-12-24 |
+| mcp-server-design | Design MCP servers with safe transport, discoverable tools, pagination, and validation; protocol 2026-07-28, local HTTP and stdio rules, client text and time limits | L1 | 2026-12-24 |
 | synthet-repos | Map a task to the public synthet repository that owns it | L1 | 2026-11-07 |
 | release-bump | Semver bump, changelog promotion, release commit prep (**compiled harness**) | L2 | 2026-07-19 |
 | security-review | Lightweight pre-merge security sanity check | L1 | 2026-07-01 |
@@ -98,7 +98,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 
 | Skill | Purpose | Risk | Last reviewed |
 |-------|---------|------|---------------|
-| agent-setup | Inventory, review, install, check and roll back native harness setup; installing one skill from a cut plan; preserve scopes during explicit MCP replacement, name clashes and header helpers when a server moves to a URL; expected hashes from a plan into empty folders | L2 | 2026-12-24 |
+| agent-setup | Inventory, review, install, check and roll back native harness setup; installing one skill from a cut plan; preserve scopes during explicit MCP replacement, name clashes and header helpers when a server moves to a URL, proof with a real tool call; expected hashes from a plan into empty folders | L2 | 2026-12-24 |
 | flow-resume | Recover unfinished local cross-harness work with evidence and a continuation brief | L2 | 2026-12-16 |
 | architecture-decisions | Compare consequential alternatives and record ADRs | L1 | 2026-10-11 |
 | agent-runtime-handoff | Application agent-runtime contracts and handoff | L2 | 2026-10-11 |
@@ -118,7 +118,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 | windows-keep-awake | Explicit bounded Windows sleep prevention | L2 | 2026-10-11 |
 | jev-mcp | Typed semantic Choice/Score/Noul decisions over sanitized state | L2 | 2026-10-11 |
 | llm-wiki | Explicit-root local wiki query, ingestion, agent-mode compilation and validation; copying a store to another PC | L2 | 2026-12-18 |
-| centralized-permissions | Centralized cross-harness permission gate (`infra/jev` + `_agent-infra/jev`), T0-T4 classification, and coin-flip adjudication; auto-mode custom-rule authoring reference; Claude rule-writing notes | L2 | 2026-12-22 |
+| centralized-permissions | Centralized cross-harness permission gate (`infra/jev` + `_agent-infra/jev`), T0-T4 classification, and coin-flip adjudication; auto-mode custom-rule authoring reference; Claude rule-writing notes; Antigravity MCP rule forms | L2 | 2026-12-24 |
 
 Git/fork/PR guidance, environment/dependency guidance and MCP diagnostics were
 merged into their existing skills. Existing inventory entries and project-native

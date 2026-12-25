@@ -20,7 +20,9 @@ risk_class: medium
 ## Procedure
 
 1. Read the [MCP specification](https://modelcontextprotocol.io/specification) and your SDK's docs.
-2. Pick a clear, stable **server name** and a tool-naming scheme (`<scope>_<verb>`, e.g. `db_query`).
+2. Pick a clear, stable **server name** and a tool-naming scheme (`<scope>_<verb>`, e.g. `db_query`). Use only
+   letters, digits, `-` and `_` in the server name: Antigravity CLI is reported to fail every prompt when a
+   name contains a space ([issue 1494](https://github.com/google-antigravity/antigravity-cli/issues/1494)).
 3. **Study the target API before designing tools.** Identify auth, rate limits, pagination,
    filtering, data models, write operations, and the workflows agents are expected to complete.
 4. **Transport:** stdio when one client starts and owns the process. Streamable HTTP for a remote
@@ -34,7 +36,7 @@ risk_class: medium
    coverage gives agents flexibility, while workflow tools are useful for frequent multi-step tasks.
 6. **Context management:** keep tool descriptions concise, support filtering/pagination, and return
    focused data instead of unbounded raw API payloads. See
-   [Text and output limits](#text-and-output-limits).
+   [Client limits](#client-limits).
 7. **Separate read from write.** Read-only tools are safe-by-default; **write/side-effecting tools**
    must require explicit confirmation (e.g. a `confirmed: true` flag and an allowlist of actions).
 8. **Resources** — expose read-only context (status, schema, recent events) — **no secrets**.
@@ -101,9 +103,9 @@ can reach the port.
   fraction of a second: about 500 ms after `SIGINT` on macOS and Linux, 300 ms after it closes stdin
   on Windows.
 
-## Text and output limits
+## Client limits
 
-Clients cut long text. The numbers belong to the named client and change between versions, so check its
+Clients cut long text and stop slow calls. The numbers belong to the named client and change between versions, so check its
 documentation before you rely on one.
 
 - **Server instructions:** put the most important rules first and make the first 512 characters
@@ -114,6 +116,12 @@ documentation before you rely on one.
   25,000 tokens or 50,000 characters. Raise the limit for one tool with
   `_meta["anthropic/maxResultSizeChars"]` only when the output must be large.
 - **Errors:** put the cause and the fix first. Claude Code removes the middle of a long `isError` text.
+- **Structured results:** always put the same facts as plain text in `content`. The Antigravity desktop app
+  2.12.2 was reported not to show the model a result that has only `structuredContent`
+  ([issue 953](https://github.com/google-antigravity/antigravity-cli/issues/953)).
+- **Time:** Antigravity stops a tool call after 180 seconds and a connection attempt after 300 seconds by
+  default. For a longer job, send progress or document the `timeoutSeconds` value that users must set. That
+  one value replaces both limits, so a small one can also stop a slow start.
 
 ## Safety checks
 
@@ -140,7 +148,9 @@ Sources: [discovery](https://modelcontextprotocol.io/specification/2026-07-28/se
 [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio),
 [deprecated features](https://modelcontextprotocol.io/specification/2026-07-28/deprecated),
 [local server security](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/local-server-security),
-[Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp).
+[Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp),
+[Antigravity MCP](https://antigravity.google/docs/mcp/) and
+[building servers for it](https://antigravity.google/docs/build-mcp-servers/).
 
 ## Diagnosing an existing MCP integration
 

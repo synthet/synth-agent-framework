@@ -89,6 +89,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- Antigravity and MCP: `mcp-server-design` adds text beside structured results, server names without spaces and the default timeouts;
+  `agent-setup` asks for one real read-only tool call per client and removal of unused entries; `centralized-permissions` lists the
+  `mcp(...)` rule forms. The multi-harness MCP guide now has the project scope and `cwd` of `agy` right (scf-dfq44).
+  dev-tools 0.5.10, agent-ops 0.8.35.
 - `mcp-server-design` covers MCP 2026-07-28 (state behind handles, `server/discover`, asking the user through results, deprecated
   features), local HTTP and stdio servers, and the text limits of clients. `agent-setup` covers entries of the same name when a
   server moves from `command` to `url`, and header helpers. `threat-modeling-agentic-tools` covers headless runs on untrusted

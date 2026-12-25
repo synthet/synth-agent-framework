@@ -64,7 +64,11 @@ Use this procedure when the user asks to replace one harness's MCP registrations
 
 **Give a local HTTP server its bearer through a header helper,** a command that prints a JSON object of headers when the client connects: `headersHelper` in Claude Code, `http_headers_helper` in Codex, `headers_helper` in Grok Build (described in the guide it installs). In Codex an explicit bearer or OAuth login wins over the helper, so remove the old setting. The helper reads the protected store; the config holds only the command. Never write the bearer into `headers`, a URL or a command argument. If a client documents only fixed headers, as Antigravity does, report that and leave its registration as it is until the user decides. Check one connection with the helper, and one refusal without the bearer.
 
-Sources: [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp), [Grok Build MCP](https://docs.x.ai/build/features/mcp-servers), [Antigravity MCP](https://antigravity.google/docs/mcp).
+**Prove each server in each client with one real read-only tool call.** A list of servers or tools is not proof: users of Antigravity CLI reported tools that were listed while every call failed ([issue 71](https://github.com/google-antigravity/antigravity-cli/issues/71), closed after fixes). Report a client where you could not make the call as not checked.
+
+**Remove an entry that nobody uses instead of disabling it.** Antigravity documents `disabled` as suspending the connection, but users report that `agy` still starts the process ([issue 2355](https://github.com/google-antigravity/antigravity-cli/issues/2355), open, last confirmed there with 1.5.31). Put the removal in the reviewed plan with a backup.
+
+Sources: [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp), [Grok Build MCP](https://docs.x.ai/build/features/mcp-servers), [Antigravity MCP](https://antigravity.google/docs/mcp/).
 
 Qualitative verification cases for this guidance:
 

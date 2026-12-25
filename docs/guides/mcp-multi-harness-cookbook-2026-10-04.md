@@ -29,13 +29,13 @@ step. Paths use `~` for the user profile and `<checkout>` for a repo.
 | Claude Code | `~/.claude.json` → `mcpServers` | `<repo>/.mcp.json`, enabled by `enabledMcpjsonServers` in `.claude/settings*.json` | `claude mcp list` |
 | Cursor IDE and `agent` CLI | `~/.cursor/mcp.json` | `<repo>/.cursor/mcp.json`, gated by `~/.cursor/projects/<slug>/mcp-approvals.json` | `agent mcp list` (does **not** prove chat sessions attach it; see below) |
 | Codex | `~/.codex/config.toml` → `[mcp_servers.<name>]` | `<repo>/.codex/config.toml` (repo must be trusted in `[projects.'<path>']`) | `codex mcp list` |
-| Antigravity app | `~/.gemini/antigravity/mcp_config.json` | `<repo>/.agents/mcp_config.json` | the app's MCP panel |
-| Antigravity IDE | `~/.gemini/antigravity-ide/mcp_config.json` | — | the IDE's MCP panel |
-| Antigravity CLI (`agy`) | `~/.gemini/config/mcp_config.json` | **none** | `agy mcp list` |
+| Antigravity app | `~/.gemini/config/mcp_config.json` (older versions: `~/.gemini/antigravity/mcp_config.json`) | `<repo>/.agents/mcp_config.json` (trusted folders only) | the app's MCP panel |
+| Antigravity IDE | `~/.gemini/config/mcp_config.json` (older versions: `~/.gemini/antigravity-ide/mcp_config.json`) | `<repo>/.agents/mcp_config.json` | the IDE's MCP panel |
+| Antigravity CLI (`agy`) | `~/.gemini/config/mcp_config.json` | `<repo>/.agents/mcp_config.json` (see Recipe 6) | `agy mcp list` (user level only) |
 | Gemini CLI | `~/.gemini/settings.json` → `mcpServers` | `<repo>/.gemini/settings.json` | `gemini mcp list` |
 
 Rule of thumb: servers that should exist everywhere (mail, wiki, GitHub, Jev) go at user level.
-Servers tied to one repo go at project level. `agy` is the exception: it has no project scope.
+Servers tied to one repo go at project level.
 Grok, and the workspace-root rule for synthet-agent-swarm, are in the
 [synthet-agent-swarm user MCP cookbook](synthet-agent-swarm-user-mcp-2026-10-18.md).
 
@@ -68,7 +68,7 @@ args = ["<checkout>/dist/cli.js", "mcp", "--no-listen", "--harness", "codex", "-
 enabled = true
 ```
 
-Antigravity CLI (writes `~/.gemini/config/mcp_config.json`; flags go before the name, no `cwd`):
+Antigravity CLI (writes `~/.gemini/config/mcp_config.json`; flags go before the name; there is no flag for `cwd`, so add that key in the file):
 
 ```powershell
 agy mcp add agent-mail node <checkout>/dist/cli.js mcp --no-listen --harness antigravity --agent-name antigravity --model gemini
@@ -202,11 +202,21 @@ $env:HASHLOG_FILE = "$PWD\hashlog.txt"; $env:NODE_OPTIONS = "--require=<dir>\has
 agent mcp list; agent -p --trust "Reply ok."
 ```
 
-## Recipe 6 — Antigravity CLI has no project scope
+## Recipe 6 — Antigravity CLI: project scope and `cwd`
 
-`agy` ignores `.agents/mcp_config.json`. For a repo-specific server, add it at user level with
-`agy mcp add` and make sure the server does not depend on `cwd` (it has no `cwd` option). A server
-that resolves its root from its own file path (`import.meta.url`) is safe.
+The [Antigravity documentation](https://antigravity.google/docs/mcp/) says that `agy` loads `<repo>/.agents/mcp_config.json`
+for that workspace, and that an entry may set `cwd`. Tested with agy 1.6.4 on
+Windows, with a harmless probe server and a session opened through `agy acp` without a prompt:
+
+- `agy mcp list` shows only user-level servers, also when you run it in a repo with a project file. A missing
+  project server in that list proves nothing.
+- In a folder that was not trusted, the session started no project server and reported nothing. Whether `agy`
+  starts them in a trusted folder was not tested. [Trust](https://antigravity.google/docs/workspace-trust/) is the
+  user's decision; do not set it for them.
+- A user-level entry with `cwd` started in that folder. Without `cwd` the server started in the folder of the session.
+
+So set an absolute `cwd` at user level when a server needs one, or let the server resolve its root from its own file
+path (`import.meta.url`). After the user has trusted a repo, check a project server with one read-only tool call.
 
 ## Gotchas
 
