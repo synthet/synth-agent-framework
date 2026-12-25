@@ -25,12 +25,12 @@ limit from `decide` in practice.
   then fed back with `--tie-answers` and recorded per proposal.
 - "use jev" while a hook blocks one of the steps:
   - `jev_system_one` chose "issue first, then a small PR" and the fix route.
-  - The hook still blocked the force-push, so the user got the exact `!` command.
+  - The hook still blocked the force-push. The user got the exact command then; today a force-push is neither done nor offered (see the hard limits).
 - "use jev" over hub cleanup leftovers (a photo project, 2026-11-01):
   - moving drafts with prohibited terms into an ignored folder, rather than deleting them, won at
     0.97 and was done;
   - a commit-or-keep-local bundle tied 0.51/0.48 and was held;
-  - pushes had an advisory 0.85 but were still the user's call, so both went into one clickable
+  - pushes had an advisory 0.85, and a risk check used at that time said ask, so both went into one clickable
     question and were approved there;
   - a folder rename the user had approved was aborted: Docker had come back up and another
     session was working in the folder;

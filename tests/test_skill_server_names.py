@@ -17,10 +17,11 @@ DROPPED_TOOLS = re.compile(r"jev_assess_risk|jev_decide|jev_route_task|jev_selec
 
 
 @pytest.mark.parametrize(("older", "new"), [("llmwiki-ro-core", "synth-agent-wiki"), ("jev-rw-systemone", "jev-mcp")])
-def test_a_file_with_the_older_server_name_has_the_new_one_too(older: str, new: str) -> None:
-    users = [name for name, text in TEXTS.items() if older in text]
-    assert users
-    assert [name for name in users if new not in TEXTS[name]] == []
+def test_the_older_server_name_never_stands_without_the_new_one(older: str, new: str) -> None:
+    # Per line, because "jev-mcp" is also the name of a skill and stands elsewhere in the same files.
+    lines = [(name, line) for name, text in TEXTS.items() for line in text.splitlines() if older in line]
+    assert lines
+    assert [(name, line) for name, line in lines if new not in line] == []
 
 
 def test_no_skill_uses_the_dropped_server() -> None:

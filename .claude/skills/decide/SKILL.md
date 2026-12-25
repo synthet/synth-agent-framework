@@ -157,7 +157,7 @@ Then report, short, and keep working:
 | Item | Decided by | Answer | Action |
 |------|------------|--------|--------|
 | Merge PR #730 | owner | no answer yet | asked in the dialog; not merged without a yes |
-| Implement #203 | Jev | feature, no clarification (0.54) | implemented on fix/203-…, PR #206 |
+| Implement #203 | Jev | implement now (0.54) | implemented on fix/203-…, PR #206 |
 | Lint failures | check | 0 errors | none needed |
 ```
 
