@@ -4,7 +4,7 @@ description: Use when something must be approved or rejected against criteria, e
 capability: "Approve, reject or escalate a plan, PR, ticket, spec or design: deterministic gates, an independent typed reviewer verdict, checked evidence, rule-based aggregation, Jev for the residual judgment."
 side_effect_level: remote_write
 approval_required: false
-requires_tools: "Agent tool (independent reviewer sub-agents; task:reviewer in agent-flow projects); git worktree; MCP jev-rw-systemone; ../decide/scripts/decision_tool.py."
+requires_tools: "Agent tool (independent reviewer sub-agents; task:reviewer in agent-flow projects); git worktree; MCP server jev-mcp (older name jev-rw-systemone); ../decide/scripts/decision_tool.py."
 output_schema: "Per-criterion table (criterion | verdict | evidence | checked), overall approve/reject/escalate with how it was decided, where the verdict was recorded, receipt path."
 risk_class: medium
 ---

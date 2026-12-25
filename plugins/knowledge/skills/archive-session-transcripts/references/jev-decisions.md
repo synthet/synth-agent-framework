@@ -1,6 +1,6 @@
 # Jev MCP decisions for session archival
 
-Use the connected `jev-rw-systemone` tools. Prefer `jev_system_one` to batch independent
+Use the tools of the connected Jev MCP server, `jev-mcp` or by its older name `jev-rw-systemone`. Prefer `jev_system_one` to batch independent
 questions against one state; use `jev_choice` for one closed classification. Read the
 available `jev://packs/verify` resource for the actual question schema when needed.
 Default model: `jev-1.13.0`; override only at the user's request.

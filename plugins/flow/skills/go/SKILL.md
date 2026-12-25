@@ -4,7 +4,7 @@ description: "Finish everything open: take recommended options, settle the rest 
 capability: "Resolve and execute all open items in the conversation without further questions, within fixed limits."
 side_effect_level: remote_write
 approval_required: true
-requires_tools: "git and gh; MCP jev-engineering and jev-rw-systemone for undecided items; project test commands."
+requires_tools: "git and gh; MCP server jev-mcp (older name jev-rw-systemone) for undecided items; project test commands."
 output_schema: "One table of item, decision source, action and evidence, then anything left with the reason and what unblocks it."
 risk_class: high
 disable-model-invocation: true

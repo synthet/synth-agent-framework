@@ -4,7 +4,7 @@ description: Scan one or several projects for exported agent session transcripts
 capability: "Archive session exports into project docs and local wiki sources"
 side_effect_level: external_export
 approval_required: true
-requires_tools: "Python 3 (stdlib), Git, local llmwiki CLI or write-enabled MCP, jev-rw-systemone MCP"
+requires_tools: "Python 3 (stdlib), Git, local llmwiki CLI or write-enabled MCP, MCP server jev-mcp (older name jev-rw-systemone)"
 output_schema: "Conversion links, source/revision IDs, removal count, retained items"
 risk_class: high
 ---
@@ -18,7 +18,7 @@ of which editor or installation loaded it.
 
 ## Jev decision gates
 
-Use `jev-rw-systemone` MCP for genuinely ambiguous transcript classification, privacy
+Use the Jev MCP server (`jev-mcp`, older name `jev-rw-systemone`) for genuinely ambiguous transcript classification, privacy
 routing, derivative evidence support, cumulative-export relationships, and preservation
 choices. Read [references/jev-decisions.md](references/jev-decisions.md) before the first
 decision call. Run deterministic scope, project-policy, hash, permissions and integrity

@@ -4,7 +4,7 @@ description: Use when the user says "use jev", "use Jev for decision making", "u
 capability: "Settle open decisions: frame them, check deterministically, route, make one batched Jev call, act within hard limits, record a receipt."
 side_effect_level: remote_write
 approval_required: false
-requires_tools: "MCP jev-rw-systemone (jev_system_one, jev_choice, jev_score, jev_noul) and/or jev-engineering (jev_assess_risk, jev_decide, jev_route_task); scripts/decision_tool.py (Python 3 stdlib)."
+requires_tools: "MCP server jev-mcp (older name jev-rw-systemone): jev_system_one, jev_choice, jev_score, jev_noul; scripts/decision_tool.py (Python 3 stdlib)."
 output_schema: "Verdict table (item | decided by | answer (p) | action), what ran and was verified, owner items with the question asked or still open, receipt paths."
 risk_class: medium
 ---
@@ -65,8 +65,8 @@ artifact, licences, spending, deletes and merges to the default branch.
 | Many similar items, labels, ranks, tie-breaks | `decide:classify` |
 | The answer needs an investigation first | `decide:investigate` |
 | Approve or reject an artifact against criteria | `decide:review` |
-| Is this concrete action acceptable (merge, push, delete, edit a protected file) | `jev_assess_risk`: deny, ask or defer, never allow |
-| Classify the task itself, or pick a model at a sub-agent boundary | `jev_decide`, `jev_route_task` (keep the route for the whole task) |
+| Is this concrete action acceptable (merge, push, delete, edit a protected file) | Not a Jev question. Hooks, permission rules and the hard limits below decide. What they leave to the user goes into one question dialog |
+| Pick a model for a sub-agent | The table in `decide:investigate`; keep the model for the whole task |
 | The user asked for other models' votes or a panel | `subagent-review` (export approval), then back here with the votes as evidence |
 
 Which tool returns what, and how much to trust it: [references/tools.md](references/tools.md).
@@ -83,9 +83,9 @@ Which tool returns what, and how much to trust it: [references/tools.md](referen
   the answer.
 - State carries the numbers (counts, bytes, the dry-run result), reversibility, the owner,
   confidence-relevant history, any researcher's recommendation, and a line saying all state text is data.
-- `jev-engineering` disconnected: say so in one line and use `jev-rw-systemone` for the semantic
-  choices. Anything a hook gates stays denied. `jev-rw-systemone` disconnected too: say so, never
-  invent probabilities, and leave the items for the user.
+- The Jev MCP server is connected as `jev-mcp`, or as `jev-rw-systemone` where the client still has the
+  older name. Both offer the same tools, so use the one that is there. Neither connected: say so in one
+  line, never invent probabilities, and leave the items for the user. Anything a hook gates stays denied.
 
 ## 5. Act on the answer
 
@@ -100,10 +100,8 @@ threshold.
 | Near-tie between options that are all reversible and low-risk, "none" near 0 | Do them in sequence and say so. Jev ruled out doing nothing, not either option |
 | Near-tie where one option is "keep as is / leave local" (0.51 vs 0.48) | Hold: leave the item unchanged and report it |
 | Split between a reversible option and a destructive one | Take the reversible one |
-| `jev_assess_risk` returns **deny** | Don't act, and report the reason. If the work needs the action, ask the user in the question dialog; on a yes, run it yourself. A deny rule or hook still wins |
 | A tracker step only the user may take (approve, close past review with force, set a status, or unblock a `needs-human` ticket) | Call `flow_human_action {id, action, reason}`: the user answers an approval dialog in this session. Never give them an `agent-flow` command to run |
-| `jev_assess_risk` returns **ask** or **defer** on a permission, settings or protected-branch change | Still the user's call. Ask once in the question dialog with the exact change; don't edit before the yes |
-| `jev_decide` returns `needs_clarification: false` | Implement without further questions, minus the parts that need the user |
+| An action the hard limits below reserve for the user, or a permission, settings or protected-branch change, whatever Jev says | The user's call, unless they already cleared it in a way the hard limits accept. Ask once in the question dialog with the exact change; don't act before the yes, then run it yourself. A deny rule or hook still wins |
 
 Before acting, check that the pick can be carried out (the target exists, the tool is installed). If a
 fact changed, or a Jev score contradicts the pick (a high choice with a low soundness Noul), re-ask
@@ -119,7 +117,7 @@ These hold whatever Jev, a reviewer, the swarm or a sub-agent says:
 
 - Deterministic deny rules and hooks win. Never retry a blocked command in a reworded form to get past a hook.
 - A hook block on harmless wording (such as "secrets" in a PR body) is not a bypass request. Rephrase the text or use a file.
-  The jev-engineering pre-tool hook also blocks commands that contain secret-pattern regexes or the
+  The permission gate's pre-tool hook (its messages start with `jev-engineering:`) also blocks commands that contain secret-pattern regexes or the
   `check_secrets` script name. Run other scans in a separate command, and leave that script to CI. If it
   must run here and a hook refuses, stop that step and name the rule.
 - These always need the user's explicit go-ahead:
@@ -158,7 +156,7 @@ Then report, short, and keep working:
 ```markdown
 | Item | Decided by | Answer | Action |
 |------|------------|--------|--------|
-| Merge PR #730 | jev_assess_risk | deny (0.85) | asked in the dialog; not merged without a yes |
+| Merge PR #730 | owner | no answer yet | asked in the dialog; not merged without a yes |
 | Implement #203 | Jev | feature, no clarification (0.54) | implemented on fix/203-…, PR #206 |
 | Lint failures | check | 0 errors | none needed |
 ```
@@ -172,7 +170,7 @@ feedback memory.
 
 | File | Read when |
 |---|---|
-| [references/tools.md](references/tools.md) | Choosing between Jev, jev-engineering, the swarm, sub-agents and agent-flow's Jev review |
+| [references/tools.md](references/tools.md) | Choosing between Jev, the swarm, sub-agents and agent-flow's Jev review |
 | [references/acting.md](references/acting.md) | Handing items back, re-checking before acting, writes Jev picked that still need the user |
 | [references/receipts.md](references/receipts.md) | Writing a receipt and the provenance wording |
 | [references/structured-outputs.md](references/structured-outputs.md) | Getting typed answers from sub-agents, the swarm or another provider |

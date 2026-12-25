@@ -92,6 +92,12 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- The skills know the wiki and Jev MCP servers under their new names, `synth-agent-wiki` and `jev-mcp`, and under the older ones,
+  `llmwiki-ro-core` and `jev-rw-systemone`. Either name is enough, so PCs can switch their client entries one after the other.
+  `check_mcp_config.py` accepts the new names, `everypixel-mcp` included, and checks their access class (scf-4j7hu).
+- `decide` no longer uses the dropped server `jev-engineering` (`jev_assess_risk`, `jev_decide`, `jev_route_task`,
+  `jev_select_context`). Whether an action may run is not a Jev question: hooks, permission rules, the hard limits and the user
+  decide it (scf-4j7hu). decide 0.7.0, flow 0.8.1, knowledge 0.5.4.
 - MCP across clients: `mcp-server-design` asks for a stable tool list, safe repeated calls and workflows that need only tools and
   plain text. The multi-harness MCP guide has a table for moving a server entry between seven clients. `agent-setup` and
   `threat-modeling-agentic-tools` cover approval in `codex exec`, MCP servers that Codex agents inherit and the auth status (scf-p8dj7).

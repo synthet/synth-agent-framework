@@ -16,7 +16,7 @@ llmwiki --root <wiki-root> render --json
 
 Placeholders denote arguments, not literal runnable shell syntax. Use an argument array
 or quoted literal paths for real invocations. `--mode agent` prevents model calls.
-The read-only `llmwiki-ro-core` MCP cannot ingest. A write-enabled MCP is usable only if
+The read-only wiki MCP server (`synth-agent-wiki`, older name `llmwiki-ro-core`) cannot ingest. A write-enabled MCP is usable only if
 its configured roots include the output; a permissions error is not ingestion success.
 If filesystem permissions require elevation, use the host's approval mechanism.
 

@@ -30,8 +30,7 @@ permissions and execution in normal code.
 
 | Server | Tools | Cost | Never |
 |---|---|---|---|
-| `jev-rw-systemone` | `jev_system_one` (batch), `jev_choice`, `jev_score`, `jev_noul`, `jev_box` | Paid TypeSafe API. Batch questions into one call. | A chat model or a coder. `state` is text or JSON. Images and Box are experimental: they need `allow_images` and Jev 1.13+ (Box 1.14+). |
-| `jev-engineering` | `jev_decide` (classify a task), `jev_route_task` (model at a task or sub-agent boundary), `jev_select_context` (evidence visibility), `jev_assess_risk` | Jev-backed | `jev_assess_risk` returns deny, ask or defer, never allow. It is advisory; deterministic deny and ask rules win. |
+| `jev-mcp` (older name `jev-rw-systemone`) | `jev_system_one` (batch), `jev_choice`, `jev_score`, `jev_noul`, `jev_box` | Paid TypeSafe API. Batch questions into one call. | A chat model or a coder. `state` is text or JSON. Images and Box are experimental: they need `allow_images` and Jev 1.13+ (Box 1.14+). |
 | `synthet-agent-swarm` | `swarm_decide`, `swarm_system_one`, `swarm_choice`, `swarm_score`, `swarm_noul`, `swarm_structured` (structured judgements over fast models); `swarm_run`, `swarm_panel` / `run_judge_panel` (reviews and frozen panels); `swarm_search`, `swarm_sessions` | Local harnesses. Not the paid Jev service. | Writes (`allowWrites: true` is rejected), calling Jev, rendering images. Votes and agreement are evidence, not ground truth or human labels. |
 | agent-flow | `flow_review_jev` | Paid (calls Jev) | Approving, rejecting or verifying. It records an advisory review comment only, and needs `jev.path` set in `.agent-flow/config.json`. |
 
@@ -107,7 +106,7 @@ This repo's own Jev-reviewed choices are in the decision ledger
 
 | Project | Role |
 |---|---|
-| `jev-mcp` | The MCP server behind `jev-rw-systemone` (TypeSafe Jev). |
+| `jev-mcp` | The Jev MCP server (TypeSafe Jev). Clients that are not switched yet call it `jev-rw-systemone`. |
 | `synthet-agent-swarm` | The `agent-orchestrator` stdio server. Setup: [synthet-agent-swarm setup](../synthet-agent-swarm-setup.md), [user MCP cookbook](synthet-agent-swarm-user-mcp-2026-10-18.md). |
 | `synthet-agent-flow` | Tickets, acceptance criteria and `flow_review_jev`. |
 | `infra/jev` in this repo | Stateless source of the permission gate, synced to a runtime copy under `<projects-root>/_agent-infra/jev`. |
