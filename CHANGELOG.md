@@ -93,7 +93,7 @@ All notable changes to this framework are documented here. The format follows
 ### Changed
 
 - `git-and-diff-workflows` says to check for a background Windows session before it asks for a new `gh` login: a session that was
-  started over SSH may not be able to read a saved login that is fine (scf-ma1dt). dev-tools 0.5.13.
+  started over SSH may not be able to read a saved login that is fine (scf-ma1dt). dev-tools 0.5.14.
 - MCP across clients: `mcp-server-design` asks for a stable tool list, safe repeated calls and workflows that need only tools and
   plain text. The multi-harness MCP guide has a table for moving a server entry between seven clients. `agent-setup` and
   `threat-modeling-agentic-tools` cover approval in `codex exec`, MCP servers that Codex agents inherit and the auth status (scf-p8dj7).
