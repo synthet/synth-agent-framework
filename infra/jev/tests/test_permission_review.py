@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from jev_engineering.client import DecisionClient, FixtureBackend
+from jev_engineering.permission import gitrepo
 from jev_engineering.permission.adapters import normalize
 from jev_engineering.permission.gate import Operation, decide
 from jev_engineering.permission.grammar import Policy, classify
@@ -185,10 +186,10 @@ def test_a_hook_that_status_starts_goes_to_the_user(place, name):
 @pytest.mark.parametrize("command,dialect", [(c, "bash") for c in (
     'cd " lead" && git status', "git -C \"'q'\" status", "cd 'a ' && git status", "cd 'a.' && git status", "cd 'a /b' && git status", "cd a/.. && git status",
     "cd ../app/../app && git status", 'git -C "~/x" status', "cd '~/x' && git status", "git -C '~' status", "cd '/' && git status", "cd '\\a' && git status", "git -C '' status", "git -C 'a:b' status",
-)] + [(c, "powershell") for c in ('cd " lead"; git status', "cd /d/Projects; git status", "cd '`a'; git status", "cd ~/x; git status", "cd env:; git status")])
+)] + [(c, "powershell") for c in ('cd " lead"; git status', "cd /d/Projects; git status", "cd '`a'; git status", "cd ~/x; git status", "cd env:; git status", "cd +; git status", "cd -; git status")])
 def test_folder_names_that_could_be_read_differently_ask(place, command, dialect):
     policy, repo = place
-    for name in (" lead", "'q'", "a", "q", "lead", "~", "~/x"):
+    for name in (" lead", "'q'", "a", "q", "lead", "~", "~/x", "+", "-"):
         (repo / name).mkdir()
     assert tier(place, command, dialect) != "T2"
 
@@ -208,6 +209,75 @@ def test_a_repository_with_objects_elsewhere_goes_to_the_user(place):
     (repo / ".git" / "objects" / "info").mkdir(exist_ok=True)
     (repo / ".git" / "objects" / "info" / "alternates").write_text("C:/somewhere/objects")
     assert decide(op, policy, None).reason == "git-repo:objects-elsewhere"
+
+
+SHARES = ["//host/share/x", "\\\\host\\share\\x", "/\\host/share/x", ":(optional)//host/share/x", "\\??\\UNC\\host\\share\\x"]
+
+
+@pytest.mark.parametrize("value", SHARES)
+@pytest.mark.parametrize("key", ["blame.ignoreRevsFile", "core.hooksPath", "commit.template", "branch.main.remote", "core.editor"])
+def test_a_setting_that_names_a_share_is_refused(key, value):
+    assert gitrepo._setting_risk(key, value)
+    assert not gitrepo._setting_risk(key, "C:/x/y")
+
+
+def test_addresses_of_remotes_may_name_a_host():
+    for key in ("remote.origin.url", "remote.origin.pushurl", "submodule.a.url", "http.proxy", "credential.https://example.com.username"):
+        assert not gitrepo._setting_risk(key, "https://example.com/x") and not gitrepo._setting_risk(key, "//host/share/x")
+
+
+@pytest.mark.parametrize("value", SHARES)
+@pytest.mark.parametrize("stored", [".git", "src/.git", ".git/commondir", "commondir", ".git/worktrees/w/gitdir", "linked"])
+def test_a_stored_path_to_a_share_is_refused_before_git_runs(place, tmp_path, monkeypatch, stored, value):
+    """No git command may run here, because it could contact the host."""
+    policy, repo = place
+    if stored == "linked":  # .git file, then commondir, then the worktree list of the shared folder
+        shared = tmp_path / "shared"
+        (shared / "worktrees" / "a").mkdir(parents=True)
+        (shared / "worktrees" / "b").mkdir()
+        (shared / "worktrees" / "a" / "commondir").write_text("../..\n")
+        (shared / "worktrees" / "b" / "gitdir").write_text(value + "\n")
+        (repo / "src" / ".git").write_text(f"gitdir: {(shared / 'worktrees' / 'a').as_posix()}\n")
+    else:
+        if stored == ".git":
+            (repo / ".git").rename(repo / "old")
+        (repo / stored).parent.mkdir(parents=True, exist_ok=True)
+        (repo / stored).write_text(("gitdir: " if stored.endswith(".git") else "") + value + "\n")
+    monkeypatch.setattr(gitrepo, "_run", lambda *a: pytest.fail("git was started"))
+    for command in ("git status", "git blame f", "git worktree list"):
+        assert gitrepo.repo_risk(repo / "src", command.split()[1]) == "network-path"
+        op = Operation("claude", "PermissionRequest", "Bash", "cd src && " + command, str(repo), "default")
+        assert decide(op, policy, None).reason == "git-repo:network-path"
+
+
+def test_an_included_file_is_not_opened(place, tmp_path):
+    policy, repo = place
+    (tmp_path / "broken").write_text("[broken")  # git stops when it reads this
+    with (repo / ".git" / "config").open("a") as config:
+        config.write(f'[include]\n\tpath = {(tmp_path / "broken").as_posix()}\n')
+    assert gitrepo.repo_risk(repo, "status") == "setting:include.path"
+
+
+def test_a_real_linked_worktree_still_passes(place, tmp_path):
+    policy, repo = place
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), "-c", "user.name=x", "-c", "user.email=x", *a], check=True, capture_output=True)
+    git("commit", "-q", "--allow-empty", "-m", "x")
+    git("worktree", "add", "-q", str(tmp_path / "tree"))
+    for folder in (repo, tmp_path / "tree"):
+        for subcommand in ("status", "blame", "worktree"):
+            assert gitrepo.repo_risk(folder, subcommand) is None
+
+
+@pytest.mark.parametrize("name", ["C:/x/outside", "/x/outside", "//host/share/x", "../outside", "src/../../outside", "..\\outside", "\\\\host\\share\\x"])
+def test_an_index_that_names_a_file_outside_is_refused(place, monkeypatch, name):
+    """Git follows such names. The index is only pretended, so that nothing opens the file."""
+    policy, repo = place
+    run = gitrepo._run
+    monkeypatch.setattr(gitrepo, "_run", lambda g, f, *a: f"100644 {'0' * 40} 0\t{name}\0" if a[0] == "ls-files" else run(g, f, *a))
+    for subcommand in ("status", "diff", "grep", "ls-files", "blame"):
+        assert gitrepo.repo_risk(repo, subcommand) == "index-names-a-file-outside"
+    name = "a..b/..c/d.."
+    assert gitrepo.repo_risk(repo, "status") is None
 
 
 @pytest.mark.skipif(os.name != "nt", reason="junctions")

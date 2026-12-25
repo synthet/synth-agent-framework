@@ -587,7 +587,7 @@ def _folders(commands: list[Command], cwd: Path | None, roots: list[Path], conta
         target = word.text
         names = re.split(r"[\\/]", target)
         up = ".." in names
-        if word.glob or target.startswith("~") != word.home or not FOLDER_PATH[dialect].fullmatch(target) or any(name.endswith(".") and name not in (".", "..") for name in names):
+        if word.glob or target in ("+", "-") or target.startswith("~") != word.home or not FOLDER_PATH[dialect].fullmatch(target) or any(name.endswith(".") and name not in (".", "..") for name in names):
             raise Unproven("folder")
         if up and re.search(r"(?:^|[\\/])(?!\.\.?[\\/])[^\\/]+[\\/](?:.*[\\/])?\.\.(?:[\\/]|$)", target):
             raise Unproven("folder")  # a/..

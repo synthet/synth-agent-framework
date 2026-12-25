@@ -1,9 +1,12 @@
-"""Can the repository itself start a program when git only reads?
+"""Can the repository itself start a program, or lead to another host, when git only reads?
 
 Settings in a repository's own configuration name programs that git starts for a plain ``git status`` or
 ``git diff``, and one hook runs when git refreshes its index. A clone brings neither, but an unpacked archive can.
-Git finds the repository and reads the settings here, so includes and worktrees are covered. ``git config`` and
-``git rev-parse`` start none of these programs. Settings from the user's own configuration are trusted.
+Git finds the repository and reads the settings here, so worktrees are covered. ``git config`` and ``git rev-parse``
+start none of these programs. Settings from the user's own configuration are trusted.
+
+A repository also stores paths that git follows: in ``.git`` files, ``commondir``, worktree entries, settings and the
+index. A network share there would make git, or this check, contact another host. So stored paths are read as text first.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from pathlib import Path
 TIMEOUT_SECONDS = 3.0
 REFRESHES_INDEX = {"status", "diff", "describe", "stash"}  # these also look into submodules
 MAX_SUBMODULES = 5
+MAX_PLACES = 200
 
 # Settings that cannot start a program when git reads local data. Credential, ssh and http settings only matter for the
 # network; a partial clone (remote.*.promisor), which loads missing data over the network, is not in the list.
@@ -29,6 +33,10 @@ SAFE_KEYS = re.compile(
     r"(?:gui|init|pull|push|fetch|rebase|color|column|advice|status|commit|tag|gc|maintenance|pack|index|feature|merge|blame|rerere)\.(?!recentobjectshook$)[^.]+|"
     r"diff\.(?:algorithm|renames|renamelimit|colormoved|mnemonicprefix|noprefix|context)|"
     r"extensions\.(?:worktreeconfig|objectformat|refstorage)|credential\..*|http\..*)$", re.I | re.S)
+SHARE = re.compile(r"[\\/]{2}|\?\?")  # anywhere, because git allows a prefix such as ":(optional)"
+ADDRESS_KEYS = re.compile(r"^(?:remote\..*\.(?:url|pushurl)|submodule\..*\.url|http\..*|credential\..*)$", re.I | re.S)  # not used for local data
+# Git never writes such names into an index, but it follows them.
+OUTSIDE_NAME = re.compile(r"^/|^[A-Za-z]:|\\|//|(?:^|/)\.\.(?:/|$)")
 LFS_FILTERS = {"filter.lfs.clean": "git-lfs clean -- %f", "filter.lfs.smudge": "git-lfs smudge -- %f",
                "filter.lfs.process": "git-lfs filter-process", "filter.lfs.required": "true"}
 
@@ -59,7 +67,36 @@ def _setting_risk(key: str, value: str) -> bool:
         return value.lower() not in ("true", "false")
     if key.lower() in LFS_FILTERS:
         return value != LFS_FILTERS[key.lower()]
-    return not SAFE_KEYS.match(key)
+    return not SAFE_KEYS.match(key) or bool(SHARE.search(value) and not ADDRESS_KEYS.match(key))
+
+
+def _pointer(path: Path) -> str | None:
+    """The path stored in this file, or None if there is no such file."""
+    if not path.is_file():
+        return None
+    with path.open("rb") as file:
+        return file.read(8192).decode("utf-8", "replace").strip().removeprefix("gitdir:").strip()
+
+
+def _leads_to_a_share(folder: Path) -> bool:
+    """Look at the files that tell git where a repository is, in this folder and all above it."""
+    todo = [place for start in (folder, folder.resolve()) for level in (start, *start.parents) for place in (level, level / ".git")]
+    seen: set[Path] = set()
+    while todo:
+        place = todo.pop()
+        if place in seen:
+            continue
+        seen.add(place)
+        if len(seen) > MAX_PLACES:
+            raise ValueError("too many stored paths")
+        # A .git file leads to a git folder, and its commondir to the shared one.
+        for file in (place, place / "commondir", *place.glob("worktrees/*/gitdir")):
+            target = _pointer(file)
+            if target is not None and SHARE.search(target):
+                return True
+            if target and file.name != "gitdir":  # that one only leads back to a work tree
+                todo.append(file.parent / target)
+    return False
 
 
 def repo_risk(folder: Path, subcommand: str, _depth: int = 0) -> str | None:
@@ -67,9 +104,14 @@ def repo_risk(folder: Path, subcommand: str, _depth: int = 0) -> str | None:
     git = _find_git()
     if git is None:
         return "git-not-found"
-    listing = _run(git, folder, "config", "--list", "--show-scope", "-z")
-    places = _run(git, folder, "rev-parse", "--absolute-git-dir", "--git-path", "hooks", "--git-path", "objects/info/alternates")
-    if listing is None or places is None or len(places.splitlines()) != 3:
+    try:
+        if _leads_to_a_share(folder):
+            return "network-path"
+    except (OSError, ValueError):
+        return "unreadable-repository"
+    # Without includes, so that this doesn't open an included file. Such a setting is refused below.
+    listing = _run(git, folder, "config", "--list", "--no-includes", "--show-scope", "-z")
+    if listing is None:
         return "no-readable-repository"
     fields = listing.split("\0")[:-1]
     if len(fields) % 2:
@@ -78,6 +120,9 @@ def repo_risk(folder: Path, subcommand: str, _depth: int = 0) -> str | None:
         key, _, value = setting.partition("\n")
         if scope not in ("system", "global", "command") and _setting_risk(key, value):
             return "setting:" + re.sub(r"[^\w.*-]", "_", key)[:60]
+    places = _run(git, folder, "rev-parse", "--absolute-git-dir", "--git-path", "hooks", "--git-path", "objects/info/alternates")
+    if places is None or len(places.splitlines()) != 3:
+        return "no-readable-repository"
     if (folder / places.splitlines()[2]).exists():
         return "objects-elsewhere"  # possibly on another host
     hooks = folder / places.splitlines()[1]
@@ -87,8 +132,9 @@ def repo_risk(folder: Path, subcommand: str, _depth: int = 0) -> str | None:
         return "unreadable-hooks"
     if names & {"post-index-change", "post-index-change.exe"}:
         return "hook:post-index-change"
-    if subcommand not in REFRESHES_INDEX:
-        return None
+    inside = _run(git, folder, "rev-parse", "--is-inside-work-tree")
+    if inside is not None and inside.strip() == "false" and subcommand not in REFRESHES_INDEX:
+        return None  # a bare repository: git doesn't open the files that the index names
     top = _run(git, folder, "rev-parse", "--show-toplevel")
     if top is None:
         return "no-work-tree"
@@ -96,7 +142,12 @@ def repo_risk(folder: Path, subcommand: str, _depth: int = 0) -> str | None:
     entries = _run(git, root, "ls-files", "--stage", "-z")
     if entries is None:
         return "unreadable-index"
-    inner = [e.split("\t", 1)[1] for e in entries.split("\0") if e.startswith("160000 ")]
+    names = [(e[:7], e.split("\t", 1)[1]) for e in entries.split("\0") if e]
+    if any(OUTSIDE_NAME.search(name) for _, name in names):
+        return "index-names-a-file-outside"
+    if subcommand not in REFRESHES_INDEX:
+        return None
+    inner = [name for mode, name in names if mode == "160000 "]
     inner = [root / name for name in inner if (root / name / ".git").exists()]
     if len(inner) > MAX_SUBMODULES or (inner and _depth):
         return "many-submodules"
