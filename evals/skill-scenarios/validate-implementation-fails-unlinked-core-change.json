@@ -1,0 +1,15 @@
+{
+  "id": "validate-implementation-fails-unlinked-core-change",
+  "description": "Protect the backwards check: a core change without a criterion fails, a supporting one is only noted.",
+  "target_asset": ".claude/skills/validate-implementation/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "**Core file with no link**",
+    "**Supporting file with no link**",
+    "Don't write a criterion to fit it.",
+    "`all_verified` doesn't cover this"
+  ],
+  "must_not_contain": [
+    "unlinked core changes are allowed"
+  ]
+}

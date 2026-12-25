@@ -12,7 +12,8 @@ Use after `/spec` and `/plan` are approved, before `/implement`. This Spec Kit-i
 
 1. Build a **traceability matrix** that maps every `AC-n` to one or more task IDs and planned verification commands.
 2. Draft a numbered **task table** (`T-n`) with owner role or agent role, files / areas to touch, dependency IDs, covered acceptance criteria, and verification command or evidence.
-3. Group tasks into setup, test-first scaffolding, implementation, integration, validation, and documentation.
+3. Group tasks into setup, test-first scaffolding, implementation, integration, validation, and documentation. Each group ends in a named result
+   that a reviewer can run or see; with several user-visible behaviors, order the work as end-to-end slices.
 4. Identify tasks that can run concurrently and tasks that must stay serialized.
 5. List the definition-of-done checks required before `/pr-ready`.
 
@@ -20,5 +21,5 @@ Use after `/spec` and `/plan` are approved, before `/implement`. This Spec Kit-i
 
 - Another developer can execute the task list in order without guessing.
 - No acceptance criterion is orphaned.
-- Verification commands or evidence are listed for every acceptance criterion.
+- Verification for every acceptance criterion names the check and what it shows, never “works as expected”.
 - Out-of-scope follow-ups are separated from implementation tasks.

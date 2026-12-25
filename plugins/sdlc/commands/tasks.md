@@ -41,6 +41,7 @@ Create an implementation task list with:
    | T-1 | … | backend | `src/…` | - | AC-1 | `npm test -- …` |
    ```
 3. **Execution order** — Group tasks into setup, test-first scaffolding, implementation, integration, validation, and documentation.
+   With more than one user-visible behavior, order the work as slices that each work end to end, and use these groups inside a slice.
 4. **Parallelization notes** — Identify tasks that can run concurrently and tasks that must stay serialized.
 5. **Definition of done** — Checks that must be green before `/sdlc:pr-ready`.
 
@@ -49,6 +50,9 @@ Create an implementation task list with:
 - Every `AC-n` from the spec must appear in the traceability matrix.
 - Every implementation task must name at least one concrete file/path area or explain why discovery is required.
 - Test or validation tasks must precede implementation tasks for the same behavior whenever feasible.
+- Every group must end in a result a reviewer can run or see, such as a failing test, a working command or a rendered page. Name that result.
+- Verification must name the check and what it shows. A command alone is enough only when its pass or fail proves the criterion.
+  Rewrite entries such as “works as expected” or “tested manually”.
 - Do not create vague tasks such as “improve UI” or “handle edge cases”; rewrite them as observable work.
 - If a task would broaden scope beyond the spec, move it to **Out-of-scope follow-up**.
 
@@ -57,3 +61,5 @@ Create an implementation task list with:
 - Another developer can execute the task list in order without guessing.
 - No acceptance criterion is orphaned.
 - Verification commands or evidence are listed for every acceptance criterion.
+
+Sources: Liatrio's *Spec-Driven Development Workflow* (github.com/liatrio-labs/spec-driven-workflow) for demoable task groups and observable verification.

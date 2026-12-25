@@ -14,7 +14,8 @@ Use after `/tasks` and before `/implement` for non-trivial work. This Spec Kit-i
 1. Build a coverage matrix mapping every `AC-n` to plan sections, `T-n` tasks, and verification commands.
 2. Flag contradictions, missing decisions, and scope drift across spec, plan, and tasks.
 3. Check for violations of `AGENTS.md`, `.agent/SAFETY.md`, package boundaries, generated-file rules, and security policy.
-4. Identify tasks that are too vague, unordered, untestable, or missing dependencies.
+4. Identify tasks that are too vague, unordered, untestable, or missing dependencies, and warn when a criterion's verification
+   covers only the happy path.
 5. Recommend minimal artifact edits before `/implement`.
 6. Mark implementation readiness as `Ready`, `Ready with warnings`, or `Blocked`.
 

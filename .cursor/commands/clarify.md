@@ -39,10 +39,27 @@ Use after `/spec` and before `/plan` when the spec has open questions or ambiguo
 - Ask in the question dialog (`AskUserQuestion`; Cursor: `AskQuestion`): up to four questions per dialog, the recommended
   option first. Prefer multiple-choice options when a bounded answer is possible.
 - Convert vague concerns into observable spec changes, not implementation advice.
-- If a question has a safe default, state the default and continue unless the user rejects it.
+- If a question has a safe default, state the default and continue unless the user rejects it. The decisions below are
+  the exception.
+
+## Decisions that must be asked
+
+These decide what gets built or what it may do. When one applies and the request, the spec or project governance doesn't
+already answer it, ask it. It may not stay an open question, become an assumption or be settled by a default:
+
+- **Effect:** does it only report, or does it act (publish, deploy, merge, notify, delete, change remote state)?
+- **Surface:** where does it run, when several places are plausible (CLI, CI job, service, UI, scheduled agent)?
+- **Authority:** who or what decides that something is approved, safe or ready?
+- **Source of truth:** which system wins when several hold the same data?
+- **Access:** which credentials and write permissions may it use?
+
+Ask these before other questions, with a recommended option. If nobody can answer, planning readiness is `Blocked`.
 
 ## Done when
 
 - No `AC-n` remains marked **AMBIGUOUS**.
-- Material open questions are answered, defaulted, or explicitly carried into `/plan` as risks.
+- Every decision that must be asked is answered.
+- Other material open questions are answered, defaulted, or explicitly carried into `/plan` as risks.
 - The spec has updated assumptions/dependencies instead of hidden decisions.
+
+Sources: Liatrio's *Spec-Driven Development Workflow* (github.com/liatrio-labs/spec-driven-workflow) for the list of decisions that must be asked.
