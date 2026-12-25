@@ -80,7 +80,7 @@ commands or edit code/config as part of its procedure.
 | search-tool-selection | Choose fd vs rg vs ast-grep vs fff MCP vs Graphify vs IDE search (**compiled harness**) | L1 | 2026-07-21 |
 | safe-command-patterns | Bounded output, inspect-before-edit, confirmation gates | L1 | 2026-07-03 |
 | search-and-navigation | rg, fd, bat, tree, navigation | L1 | 2026-07-03 |
-| git-and-diff-workflows | git, gh, bounded diffs | L1 | 2026-11-28 |
+| git-and-diff-workflows | git, gh, bounded diffs | L1 | 2026-12-25 |
 | cli-tools-overview | Router for CLI skills + shared references (install-tiers, agent-environment) | L1 | 2026-07-04 |
 | task-env-package-tools | Task runners, sync/frontmatter/pytest gates (**compiled harness**) | L1 | 2026-07-21 |
 | structural-code-search | ast-grep, semgrep, ctags | L1 | 2026-07-03 |
