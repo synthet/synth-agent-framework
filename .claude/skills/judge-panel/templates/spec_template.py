@@ -1,6 +1,6 @@
 """judge-panel spec template. Copy next to your build script, rename, fill in the TODOs.
 
-    python ~/.claude/skills/judge-panel/scripts/panel.py run --spec my_panel_spec.py --manifest out/my_panel/manifest.json --test
+    python <skill-dir>/scripts/panel.py run --spec my_panel_spec.py --manifest out/my_panel/manifest.json --test
 """
 from __future__ import annotations
 

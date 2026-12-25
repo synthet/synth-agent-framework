@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts import agent_setup as setup
 
@@ -80,6 +82,19 @@ def test_a_committed_local_edit_keeps_the_skill_in_every_tree(tmp_path):
     result = run(fw, manifest, project)
     assert result["retire"] == {}
     assert "differs from every library version" in result["kept"]["demo"]
+
+
+@pytest.mark.parametrize("path", ["~/scripts/x.py", "scripts/x.py"], ids=["faulty installer", "fixed installer"])
+@pytest.mark.parametrize("edited", [False, True])
+def test_a_copy_with_a_rewritten_script_path_is_recognised(tmp_path, path, edited):
+    # The installer used to turn ~/.claude/skills/<name>/scripts/ into ~/scripts/.
+    fw, manifest = framework(tmp_path)
+    write(fw / ".claude/skills/demo/SKILL.md", SKILL + "\nRun `python ~/.claude/skills/demo/scripts/x.py`.\n")
+    commit(fw)
+    project = repo(tmp_path, f"For the current project, follow this.\n\nRun `python {path}{' --mine' if edited else ''}`.\n")
+    result = run(fw, manifest, project)
+    assert ("demo" in result["retire"]) is not edited
+    assert ("demo" in result["kept"]) is edited
 
 
 def test_an_uncommitted_edit_is_kept(tmp_path):

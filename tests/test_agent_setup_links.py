@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -81,6 +82,28 @@ def test_bare_links_to_files_outside_the_bundle_are_dropped(tmp_path):
 def test_links_inside_code_fences_are_left_alone(tmp_path):
     source = skill(tmp_path, "main", "```md\n[example](missing.md)\n```\n")
     assert "[example](missing.md)" in setup.skill_bundle(tmp_path, "main", source)["SKILL.md"].decode()
+
+
+@pytest.mark.parametrize("prefix", ["", "~/"])
+def test_paths_to_the_skills_own_scripts_become_relative(tmp_path, prefix):
+    source = skill(tmp_path, "main", f"Run `python {prefix}.claude/skills/main/scripts/x.py --json`.")
+    text = setup.skill_bundle(tmp_path, "main", source)["SKILL.md"].decode()
+    assert "Run `python scripts/x.py --json`." in text
+
+
+@pytest.mark.parametrize("name", ["bg-status", "judge-panel"])
+def test_script_paths_in_an_installed_skill_exist(tmp_path, name):
+    for rel, data in setup.skill_bundle(Path(setup.__file__).resolve().parents[1], name).items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    # The helpers' own code and tests name scripts of other projects as sample data.
+    documents = [*tmp_path.rglob("*.md"), *(tmp_path / "templates").glob("*.py")]
+    found = [(prefix, target) for path in documents
+             for prefix, target in re.findall(r"([^\s`\"'(]*?)(scripts/[\w./-]+\.py)\b", path.read_text(encoding="utf-8"))]
+    assert found
+    assert [prefix + target for prefix, target in found
+            if prefix not in {"", "<skill-dir>/"} or not (tmp_path / target).is_file()] == []
 
 
 def test_a_skill_outside_the_framework_keeps_its_links_untouched(tmp_path):
