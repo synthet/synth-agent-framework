@@ -89,8 +89,9 @@ Cursor uses `.cursor-plugin/marketplace.json`. Add this repository as a local ma
 
 ## Optional dependency
 
-The external-CLI-review cluster (`subagent-review` skill, `/run-codex-review`, etc.) depends on a
-sibling **`subagent-orchestrator`** MCP server, which is **not bundled** here. See
+The external-CLI-review cluster (`subagent-review` skill, `/run-codex-review`, etc.) depends on
+the [Synth Agent Swarm](https://github.com/synthet/synth-agent-swarm) MCP server
+(`synthet-agent-swarm`), which is **not bundled** here. See
 [`docs/EXTERNAL_CLI_REVIEWS.md`](docs/EXTERNAL_CLI_REVIEWS.md). The rest of the framework works
 without it.
 
