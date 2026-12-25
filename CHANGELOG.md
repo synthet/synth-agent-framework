@@ -99,6 +99,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- The spec workflow has four stricter checks, adapted from Liatrio's Spec-Driven Development Workflow. `/clarify` always asks who may
+  approve, where something runs, whether it may act, which system is the source of truth and which access it gets. `/tasks` wants a
+  visible result per task group and no vague verification. `/analyze` warns when only the happy path is verified.
+  `validate-implementation` fails when a core file changed that no criterion covers (scf-h476x). sdlc 0.5.14.
 - The installer of the permission gate's hooks (`infra/jev/scripts/install.ps1`) only adds the two hooks to Claude Code's settings. It no
   longer registers the dropped MCP server `jev-engineering` in the clients, and it writes no instructions for that server's tools. The
   prompt hook doesn't name them either. `rollback` still takes older installations back (scf-gqc1k).

@@ -38,8 +38,24 @@ For each AC, assign **Verified**, **Failed**, or **Unknown** with evidence. **Ev
 - **Unknown is never an implicit pass.** Do not round Unknown up to Verified.
 - Do not weaken criteria; propose a rewrite if untestable.
 
+## Check the diff backwards
+
+Verified criteria don't show that nothing else changed. Map every changed file to the criterion or requirement it serves:
+`git diff --name-only "$(git merge-base HEAD origin/<default>)"`, plus the untracked files from `git status --short`.
+
+- **Core file with no link** (production code, runtime config, infrastructure, schemas, contracts): the validation **fails**, even
+  when every AC is Verified. The user decides whether to add a criterion or split the change out. Don't write a criterion to fit it.
+- **Supporting file with no link** (tests, fixtures, docs): note it in the report. It doesn't fail the validation.
+- Files the project's workflow requires, such as generated mirrors, a changelog entry or an inventory row, count as linked.
+- Unsure which kind it is? Treat it as core.
+
+The harness knows only the criteria, so `all_verified` doesn't cover this. Report the result next to its output. To look for
+drift in the middle of a task, use `flow:check`.
+
 ## Rules enforced by harness
 
 - Verdict enum only: Verified | Failed | Unknown
 - **Verified requires non-empty evidence** (fails otherwise)
 - Only claim the spec is satisfied when **every** AC is Verified. (`all_verified` in `--json`)
+
+Sources: Liatrio's *Spec-Driven Development Workflow* (github.com/liatrio-labs/spec-driven-workflow) for the backwards check of core and supporting files.
