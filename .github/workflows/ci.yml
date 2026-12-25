@@ -53,3 +53,25 @@ jobs:
 
       - name: Tests
         run: python -m pytest tests -q
+
+  permission-gate:
+    name: Permission gate tests
+    # Windows, because the tests compare the gate with real Git Bash and PowerShell.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install the gate without jev-mcp
+        # jev-mcp is only needed for live calls and comes from a local path, so the other dependencies are named here.
+        run: |
+          pip install "mcp>=2,<3" "pytest>=8.3,<10"
+          pip install --no-deps -e infra/jev
+
+      - name: Tests
+        working-directory: infra/jev
+        run: python -m pytest -q
