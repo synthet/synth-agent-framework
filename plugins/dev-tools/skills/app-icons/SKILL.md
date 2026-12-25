@@ -21,12 +21,13 @@ transparent surround. It is the family shipped by the Synth Zed and Warp forks. 
    `templates/mark-16.svg` next to it.
 2. Draw **one idea** for the project inside the safe box (x/y 224..800) as filled paths in the `glyph` group:
    a letter, a simple object or a geometric metaphor. Two or three shapes at most.
-3. It must stay distinct **in grayscale** from the other fleet marks listed in the spec (V, Driftara D, gauge ring,
-   K, labyrinth Z, two-panel Warp). Sub-brands keep the shared base shape and change only an inner glyph.
+3. It must stay distinct **in grayscale** at 16, 24 and 32 px from the other fleet marks listed in the spec. A mirrored
+   or turned copy of another mark is the same mark. Sub-brands keep the shared base shape and change only an inner glyph.
 4. Never copy or imitate another product's logo, and never use a third party's trademark as the mark.
 5. Simplify by hand for small sizes: `mark-32.svg` with bars of at least 96 units on a 32-unit grid,
    `mark-16.svg` with bars of at least 128 units on a 64-unit grid. At 16 px keep edges on 256..768 or 192..832,
-   because 224 and 800 fall on half pixels. Drop inner detail that would blur.
+   because 224 and 800 fall on half pixels. Drop inner detail that would blur. The 24 px frame shows `mark-32.svg`
+   pixel for pixel with a tighter margin, so keep that master inside 192..832.
 
 ## 2. Render and verify
 
@@ -42,7 +43,7 @@ For a macOS app bundle add `--macos`. It writes `macos/app.icns`, `macos/512.png
 smaller plate. The family plate looks larger than its neighbours in the Dock, so don't build a macOS icon from
 `png/`. Pillow writes the `.icns`, so this works on any platform.
 
-Look at the result before wiring it: build a contact sheet of 256, 48, 32 and 16 px on a light background and
+Look at the result before wiring it: build a contact sheet of 256, 48, 32, 24 and 16 px on a light background and
 view it. If the 16 px version reads as noise, simplify `mark-16.svg` further.
 
 ## 3. Wire the surfaces
