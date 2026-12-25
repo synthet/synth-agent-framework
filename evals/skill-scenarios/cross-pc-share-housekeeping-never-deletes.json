@@ -1,0 +1,23 @@
+{
+  "id": "cross-pc-share-housekeeping-never-deletes",
+  "description": "Protect the share housekeeping skill: rules come from the share, moves need the user's yes, each PC touches only its own message folders, and nothing is deleted.",
+  "target_asset": ".claude/skills/cross-pc-share-housekeeping/SKILL.md",
+  "linked_docs": [
+    ".claude/skills/cross-pc-share-housekeeping/scripts/share_housekeeping.py",
+    ".claude/skills/cross-pc-share-housekeeping/references/settings.md"
+  ],
+  "must_contain": [
+    "The share's own `AGENTS.md` is the authority",
+    "dry run until --apply",
+    "Wait for their yes",
+    "never a deletion",
+    "each PC moves only its own",
+    "Findings are questions, not permission",
+    "Delete nothing yourself"
+  ],
+  "must_not_contain": [
+    "rmtree",
+    "rm -rf",
+    "Remove-Item"
+  ]
+}

@@ -44,7 +44,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "6"  # equals the share's private/guides/cross-pc-sync/v<N>/; bump on any change
+VERSION = "7"  # equals the share's private/guides/cross-pc-sync/v<N>/; bump on any change
 SKILL_DIR = Path(__file__).resolve().parents[1]
 RELEASES = Path("private/guides/cross-pc-sync")  # relative to the share root
 # Global skill trees, as installed by the framework's agent_setup.py.
@@ -700,6 +700,7 @@ def cmd_archive(args) -> int:
     (waiting on the peer) qualifies only with --include-waiting. Only this host's own entries move
     (the base and its follow-ups there); the peer's folder is never touched. Refused: anything modified
     in the last 10 minutes, *.!sync partials, an existing destination.
+    This host's follow-ups in a thread that its sender has archived move too, unless something newer came.
     """
     c = context(args)
     root, me, now = c["root"], c["host"], time.time()
@@ -720,15 +721,28 @@ def cmd_archive(args) -> int:
                 continue
             seen = True
             entries = own.get(thread, [])
-            if not any(stem(p) == thread for p in entries):
+            leftover = False
+            if entries and not any(stem(p) == thread for p in entries):
+                gone = archived_at(c, peer, thread, archive_marks(root))
+                leftover = gone is not None and ms[-1][0] <= gone  # its sender archived it, only replies are left
+            if not leftover and not any(stem(p) == thread for p in entries):
                 if args.thread:
                     where = inbox.name if inbox is not None and any(stem(p) == thread for p in items(inbox)) \
                         else "no folder (its base is gone)"
                     refused.append((thread, f"its first message is in {where}: only its sender archives it"))
                 continue
             idle = (now - ms[-1][0]) / 86400
-            if is_done(thread, ms):
+            if is_done(thread, ms) or (leftover and any(
+                    (archive_dir(root, f"{a}-to-{b}", thread) / f"{thread}-done.md").is_file()
+                    for a, b in ((me, peer), (peer, me)))):
                 reason = "done"
+            elif leftover:
+                reason = "archived by its sender"
+                state = turn_state(ms, peer)
+                if state.startswith("waiting on") and not args.include_waiting:  # an idle archive isn't an answer
+                    why = f"{state} (an open request); pass --include-waiting to archive it"
+                    (refused if args.thread else skipped).append((thread, why))
+                    continue
             elif args.older_than is not None and idle > args.older_than:
                 reason = f"idle {idle:.0f} days"
                 state = turn_state(ms, peer)

@@ -44,7 +44,7 @@ FAMILY_DESCRIPTIONS = {
     "agent-ops": "Agent setup, memory, permissions, housekeeping, free-memory watch, session messages, names, fan-out, restart, wrap-up, shutdown and shared storage, session watch and recommend, and runtime handoff.",
     "decide": "Settle open decisions with deterministic checks, sub-agent investigation and Jev: "
     "resolve, classify, investigate, review.",
-    "cross-pc": "Coordinate, sync and inspect work across paired PCs.",
+    "cross-pc": "Coordinate, sync and inspect work across paired PCs, and keep their shared folder in order.",
     "knowledge": "Archive session transcripts and consume sources into notes.",
 }
 PACK_DESCRIPTION = "Opt-in {family} specialist skills from the synthet code framework."

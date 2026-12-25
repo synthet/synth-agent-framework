@@ -774,6 +774,14 @@
       "family": "cross-pc"
     },
     {
+      "id": "cross-pc-share-housekeeping",
+      "source": ".claude/skills/cross-pc-share-housekeeping",
+      "pack": "global",
+      "global": true,
+      "projects": [],
+      "family": "cross-pc"
+    },
+    {
       "id": "repo-inventory",
       "source": ".claude/skills/repo-inventory",
       "pack": "global",
