@@ -62,8 +62,10 @@ risk_class: medium
   client repeats the original request with a new id, `inputResponses` and the same `requestState`.
   - Ask only for input types that the client declared. Handle decline, cancel and no retry at all.
   - Do nothing irreversible before the answer has arrived.
-  - Treat `requestState` as untrusted input. When it affects access or logic, sign or encrypt it, bind
-    it to the user and the original request, and let it expire soon. Enforce single use on the server.
+  - Treat `requestState` as untrusted input. When it affects access or logic, protect its integrity with an
+    HMAC or authenticated encryption, and refuse state that fails the check; encryption alone does not show
+    a change. Put the user, the original request and a short expiry inside the protected part, and check
+    each one on return. If a state may be used only once, enforce that on the server.
   - Never ask for passwords, keys or tokens in a form; use URL mode for those.
 - **Do not build on deprecated features:**
 
