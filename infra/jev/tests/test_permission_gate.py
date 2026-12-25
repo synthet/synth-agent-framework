@@ -106,6 +106,8 @@ def test_tiers(env, command, expected):
     "rm -rf /c/Projects/app/build", "rm -rf /c/Users/me/x", "rm -rf build; ls /", "bash -c 'rm -rf build'", "docker exec web rm -rf /app/tmp",
     'rm -rf "$HOME"/build', 'rm -r "$HOME"/build', 'rm -rf "$HOME"/.cache/foo', "rm -rf '/c/Users/me'/x", 'rm -rf "C:/Users/John Smith/build"',
     'rm -r "C:/Users/John Smith/build"', "rm -rf D:/home/project", "rm -r build # home is ~", "rm  -rf  build",
+    "find . -name __pycache__ -type d -exec rm -rf {} \\;", "find . -name __pycache__ -type d -exec rm -r {} \\;",
+    "rm -rf build \\\n  dist", "rm -r build \\\n  dist",
     "echo 'rm -rf build'", "python - <<'EOF'\nprint('rm -rf build')\nEOF", "git status && echo \"rm -f x\"",
 ])
 def test_forced_delete_asks(env, command, dialect):
