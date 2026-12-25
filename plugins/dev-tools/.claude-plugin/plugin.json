@@ -1,6 +1,6 @@
 {
   "name": "dev-tools",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "description": "Build, deployment, search, toolchains, MCP development and repo checks.",
   "author": {
     "name": "synthet"

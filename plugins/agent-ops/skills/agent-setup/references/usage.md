@@ -57,10 +57,20 @@ Use this procedure when the user asks to replace one harness's MCP registrations
 4. Resolve source-specific path syntax for the destination, preserve environment references, and adapt harness/actor identity rather than copying another agent's identity. Preserve tool policies and provider-managed runtimes. Do not edit provider packages or copy literal credentials; record any separate authentication required for account connectors or HTTP servers.
 5. Apply only the reviewed replacement, refusing changed-after-plan targets. Compare per-scope server sets, resolved transports, effective enabled/disabled state, and unchanged unrelated settings. Check the receipt, rerun the plan for zero drift, and load the native destination client's MCP list. Report registration validation separately from live connection/authentication checks and client reload requirements.
 
+**Before a server moves from `command` to `url`,** look for the same server name in every scope, including each project's own file. The two kinds of entry do not combine:
+
+- Codex merges its config layers field by field. A `url` in the user config and a `command` in a trusted project's `.codex/config.toml` become one invalid entry, and Codex does not start in that project (seen with Codex 0.179.0). Change or remove the project entry in the same reviewed plan, then start Codex in that project.
+- Claude Code uses one whole entry: local, then project, then user. An approved `.mcp.json` entry therefore wins, and the old command keeps running. Look for the warning: `claude mcp list` prints `[Conflicting scopes]` (seen with Claude Code 2.1.358), and `/mcp` shows it too. In Grok Build an entry in a project's `.grok/config.toml` replaces the user entry of the same name, while `.mcp.json` ranks below `config.toml`.
+
+**Give a local HTTP server its bearer through a header helper,** a command that prints a JSON object of headers when the client connects: `headersHelper` in Claude Code, `http_headers_helper` in Codex, `headers_helper` in Grok Build (described in the guide it installs). In Codex an explicit bearer or OAuth login wins over the helper, so remove the old setting. The helper reads the protected store; the config holds only the command. Never write the bearer into `headers`, a URL or a command argument. If a client documents only fixed headers, as Antigravity does, report that and leave its registration as it is until the user decides. Check one connection with the helper, and one refusal without the bearer.
+
+Sources: [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp), [Grok Build MCP](https://docs.x.ai/build/features/mcp-servers), [Antigravity MCP](https://antigravity.google/docs/mcp).
+
 Qualitative verification cases for this guidance:
 
 - Replace from a named source containing two global servers and one project server: only the corresponding destination scopes change, and stale entries in the authorized scopes are removed.
 - A global server is disabled for project A: the destination keeps the global registration enabled and carries the disable only into A; project B is unaffected.
+- A user-level server moves to a URL while one project still has a `command` entry of that name: the plan lists the project entry, and the client starts in that project afterwards.
 - The user asks to add one project server: use additive synchronization, preserve other entries, and do not perform a full replacement. A source account connector's credential is not copied as part of either operation.
 
 ## Tracked repository copies

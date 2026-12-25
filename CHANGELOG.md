@@ -89,6 +89,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `mcp-server-design` covers MCP 2026-07-28 (state behind handles, `server/discover`, asking the user through results, deprecated
+  features), local HTTP and stdio servers, and the text limits of clients. `agent-setup` covers entries of the same name when a
+  server moves from `command` to `url`, and header helpers. `threat-modeling-agentic-tools` covers headless runs on untrusted
+  code (scf-sq2pz). dev-tools 0.5.9, agent-ops 0.8.34, sdlc 0.5.12.
 - `app-icons` draws the 24 px icon sharp: it shows the 32 px drawing pixel for pixel with a narrower margin instead of scaling it.
   Icons must now also differ at 24 and 32 px and when mirrored. Copied from synth-brand c36bdc3 (vault-cy0bo). dev-tools 0.5.8.
 - `cross-pc-update-checkouts` says not to run `apply` when no row is approved, which rows a session that was started by the
