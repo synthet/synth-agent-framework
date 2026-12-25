@@ -476,7 +476,8 @@ All notable changes to this framework are documented here. The format follows
   and shell keywords could hide a write or a program start, for example `git diff --output=F`. Only plainly written commands
   pass now. Variables, loops, redirects into files and most PowerShell go to the user, also when they are harmless. Git commands
   also need a repository without settings that start programs, and the model no longer decides about git: `git commit` and `git add`
-  go to the user. A repository whose stored paths lead to a network share or outside it asks too. The Claude
+  go to the user. A repository whose settings, `.git` file or index
+  lead to a network share or outside it asks too; other ways to a share are a documented limit. The Claude
   Code hook command now starts under Git Bash, the Codex hook has the right shape, and `--no-jev` turns the model off
   (scf-apevn). agent-ops 0.8.33.
 - The global setup no longer copies `github`, `openaiDeveloperDocs` and `jev-engineering` from one tool's user-level MCP settings to

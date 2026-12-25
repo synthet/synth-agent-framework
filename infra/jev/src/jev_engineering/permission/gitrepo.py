@@ -1,4 +1,4 @@
-"""Can the repository itself start a program, or lead to another host, when git only reads?
+"""Can the repository itself start a program, or name another host in the usual places, when git only reads?
 
 Settings in a repository's own configuration name programs that git starts for a plain ``git status`` or
 ``git diff``, and one hook runs when git refreshes its index. A clone brings neither, but an unpacked archive can.
@@ -6,7 +6,8 @@ Git finds the repository and reads the settings here, so worktrees are covered. 
 start none of these programs. Settings from the user's own configuration are trusted.
 
 A repository also stores paths that git follows: in ``.git`` files, ``commondir``, worktree entries, settings and the
-index. A network share there would make git, or this check, contact another host. So stored paths are read as text first.
+index. A network share there would make git, or this check, contact another host. So the usual places are read as text first.
+Git follows more paths than these, such as a ``.git`` file in a subfolder: an accepted limit, see docs/centralized-permissions.md.
 """
 
 from __future__ import annotations

@@ -87,10 +87,14 @@ command. Anything it doesn't read with certainty becomes T4 and goes to the nati
   command may lead to. Settings and hooks that can start a program (`core.fsmonitor`, `diff.*.textconv`, `pager.*`, `filter.*`,
   `post-index-change`) or that aren't known send the command to the prompt. So do folder names with quotes or outer spaces, `..`
   behind a junction or symbolic link, and a repository that keeps
-  objects elsewhere (`objects/info/alternates`). Paths that the repository stores are checked too: a network share in its settings,
+  objects elsewhere (`objects/info/alternates`). Some paths that the repository stores are checked too: a network share in its settings,
   `.git` file, `commondir` or worktree list asks, and so does an index that names a file outside. Addresses of remotes are exempt, because
   reading doesn't contact them. Reason in the log: `git-repo:...` or `not-proven:folder...`.
-- **Links to a network share:** a symbolic link or junction in a project that leads to a share isn't recognized.
+  Git itself writes `core.worktree` into the settings of a submodule, so `git status` and `git diff` ask in a repository with submodules.
+- **Accepted limit: a prepared project can make git contact another computer.** Git follows paths in more places than the gate reads,
+  such as a `.git` file in a subfolder (`git status`) or file names inside a commit (`git show`). If such a path names a network share,
+  Windows may send the user's sign-in data (a password hash) to that computer. Git does the same without the gate. Unpack
+  archives from others outside your repositories. A symbolic link or junction that leads to a share isn't recognized either.
 - **Git and the model:** Jev never decides about git. `git commit`, `git fetch` and any command that mixes git with a T3 part, such as
   `pytest && git status`, go to the prompt. Git calls inside a script or test run aren't visible to the gate.
 - **Settings of your own** (user git config, shell profile, programs on `PATH`) are trusted.
