@@ -8,6 +8,13 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-sync archive` keeps a question that was sent after the archived done note, and `cross-pc-share-housekeeping` removes its own
+  partial copy after a failed move to another drive (scf-32peb). cross-pc 0.9.10.
+- `cross-pc-share-housekeeping` keeps a synced share in order: `share_housekeeping.py check` compares it with the layout, size and age
+  limits stored in the share, `tidy` moves a reviewed list of files with SHA-256 and an undo list, `weekly` writes one report per PC and
+  archives that PC's own finished threads when the share allows it, `compare` checks that all PCs hold the same files, and `schedule`
+  sets up the weekly task. It never deletes a file. `cross-pc-sync archive` (version 7) also moves this PC's replies in threads
+  that their sender has archived (scf-f5ue1). cross-pc 0.9.9.
 - `session-shutdown` always begins with `session-wrapup`: `shutdown.py arm` takes over the wrap-up that this session began and refuses a folder
   without one, and `wrapup.py start --idle` leaves working sessions alone. `session-wrapup` backs up unfinished work with
   `cross-pc-save-work` and records it (`wrapup.py saved`); `finish` refuses to shut down without that (scf-pkjfa). agent-ops 0.8.37.
@@ -98,6 +105,8 @@ All notable changes to this framework are documented here. The format follows
 - `decide` no longer uses the dropped server `jev-engineering` (`jev_assess_risk`, `jev_decide`, `jev_route_task`,
   `jev_select_context`). Whether an action may run is not a Jev question: hooks, permission rules, the hard limits and the user
   decide it (scf-4j7hu). decide 0.7.0, flow 0.8.1, knowledge 0.5.4.
+- `git-and-diff-workflows` says to check for a background Windows session before it asks for a new `gh` login: a session that was
+  started over SSH may not be able to read a saved login that is fine (scf-ma1dt). dev-tools 0.5.14.
 - MCP across clients: `mcp-server-design` asks for a stable tool list, safe repeated calls and workflows that need only tools and
   plain text. The multi-harness MCP guide has a table for moving a server entry between seven clients. `agent-setup` and
   `threat-modeling-agentic-tools` cover approval in `codex exec`, MCP servers that Codex agents inherit and the auth status (scf-p8dj7).

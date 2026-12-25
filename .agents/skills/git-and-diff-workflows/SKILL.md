@@ -86,7 +86,9 @@ Removing a leaked file or folder from published history: only with the user's ex
 ## Troubleshooting
 
 - Detached HEAD: ask user before checkout.
-- `gh` auth: user runs `gh auth login`.
+- `gh` needs a login: the user runs `gh auth login`. If it reports an invalid token on Windows, first run
+  `(Get-Process -Id $PID).SessionId` in PowerShell. `0` means a background session, for example one started over SSH, which may not be
+  able to read saved logins. Move the work to a desktop session instead of logging in again.
 
 ## Windows Notes
 
