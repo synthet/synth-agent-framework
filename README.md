@@ -1,3 +1,5 @@
+<img src="assets/icon-256.png" width="96" height="96" alt="Synth Agent Framework icon">
+
 # Synth Agent Framework
 
 A generic, reusable **agentic-AI starting point** for new projects. It bundles the agent
@@ -39,7 +41,7 @@ path (for example Zed's `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` containing `.rul
 untouched so `--adopt` does not rewrite the pointer or the target `.rules` file.
 
 ```bash
-python bootstrap.py --target ../warp --name "Synth Warp" --stack rust --adopt --auto-detect --no-include-ci
+python bootstrap.py --target ../synth-term --name "Synth Term" --stack rust --adopt --auto-detect --no-include-ci
 ```
 
 Keep authoring skills under `.claude/skills/`. Install shared common-skills globally
