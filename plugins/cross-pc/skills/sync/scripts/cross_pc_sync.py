@@ -732,9 +732,9 @@ def cmd_archive(args) -> int:
                     refused.append((thread, f"its first message is in {where}: only its sender archives it"))
                 continue
             idle = (now - ms[-1][0]) / 86400
-            if is_done(thread, ms) or (leftover and any(
-                    (archive_dir(root, f"{a}-to-{b}", thread) / f"{thread}-done.md").is_file()
-                    for a, b in ((me, peer), (peer, me)))):
+            closed = [archive_dir(root, f"{a}-to-{b}", thread) / f"{thread}-done.md" for a, b in ((me, peer), (peer, me))]
+            if is_done(thread, ms) or (leftover and any(  # a message after the done note reopens the thread
+                    note.is_file() and written(note) >= ms[-1][0] for note in closed)):
                 reason = "done"
             elif leftover:
                 reason = "archived by its sender"
