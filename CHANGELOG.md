@@ -512,6 +512,8 @@ All notable changes to this framework are documented here. The format follows
 
 - `bg-status` runs the script in its own folder. The plugin called the copy under `~/.claude/skills`, which is missing for anyone who
   only has the plugin. The portability check now fails when a plugin skill names such a path (scf-k4919). agent-ops 0.8.38.
+- The installer no longer writes script paths that don't exist. It turned `~/.claude/skills/<name>/scripts/` into `~/scripts/` in every
+  installed copy of `bg-status` and `judge-panel`; it now writes `scripts/`. Copies with the old path still count as unedited (scf-pe4ny).
 - The permission gate asks about `rm -f` and `rm -rf` instead of denying them, also when a script only mentions them. The usual
   ways to delete a whole drive or home folder are still denied, such as `rm -rf ~/`, `rm -rf /*` and `rm -r -f /`; rarer ones ask (scf-3swya).
 - The permission gate approves a command without a model only when it is proven to only read. Before, options, variables, quotes

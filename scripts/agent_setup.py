@@ -633,7 +633,8 @@ def skill_bundle(framework: Path, name: str, source: Path | None = None) -> dict
             if rel.endswith(".md"):
                 text = data.decode("utf-8")
                 text = text.replace("${PROJECT_NAME}", "the current project")
-                text = text.replace(f".claude/skills/{name}/scripts/", "scripts/")
+                # With its home prefix, or ~/scripts/ would be left, which doesn't exist.
+                text = re.sub(rf"(?:~/)?\.claude/skills/{re.escape(name)}/scripts/", "scripts/", text)
                 for placeholder, wording in {"${BUILD_CMD}": "<documented-build-command>", "${TEST_CMD}": "<documented-test-command>", "${LINT_CMD}": "<documented-lint-command>"}.items():
                     text = text.replace(placeholder, wording)
                 if rel == "SKILL.md":
@@ -1552,6 +1553,8 @@ def comparable(data: bytes, project: str, *, command: bool = False) -> str:
         text = text.replace(word, "@")
     text = text.replace("Resolve helper paths from this skill directory. Run project commands from the target workspace.", "")
     text = re.sub(r"\.claude/skills/[a-z0-9-]+/scripts/", "scripts/", text)
+    # Older installers left ~/scripts/ where the library says ~/.claude/skills/<name>/scripts/.
+    text = text.replace("~/scripts/", "scripts/")
     text = re.sub(r"\[([^\]]*)\]\([^)\s]*\)", r"\1", text)
     text = re.sub(r"_ROOT = .*$", "_ROOT", text, flags=re.M)
     return digest(re.sub(r"[ \t]+$", "", text, flags=re.M).strip().encode())

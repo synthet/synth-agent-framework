@@ -112,7 +112,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 | feature-flag-lifecycle | Flag promotion, rollback and removal | L2 | 2026-10-11 |
 | gradio-development | Blocks/session/event graphs and diagnostics | L2 | 2026-10-11 |
 | hook-loopback-safety | Authenticated local hook queues and event handling; Claude Code Stop hook exit codes | L2 | 2026-12-16 |
-| judge-panel | Authorized external vision review and Jev adjudication | L2 | 2026-12-16 |
+| judge-panel | Authorized external vision review and Jev adjudication | L2 | 2026-12-25 |
 | logging-and-error-reporting | Bounded, redacted observability and failures | L2 | 2026-10-11 |
 | typescript-monorepo-quality | Workspace boundaries, shared schemas and checks | L2 | 2026-10-11 |
 | unity-testing | Unity compile/EditMode/PlayMode validation | L2 | 2026-10-11 |
