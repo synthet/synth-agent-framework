@@ -79,7 +79,7 @@ Lifecycle: **open → done → archived.**
    Show the user the dry run and get approval before `--apply`. If the share's own `AGENTS.md` says that the owner
    allows regular archiving, for example once a week, that is the approval for the threads it describes. The peer's
    replies stay in its own folder until the peer runs `archive`, which also moves its replies in threads that their
-   sender has archived; `status` on both hosts shows the thread as `archived` (only with `--all`) until a newer message reopens it.
+   sender has archived, except a reply that still waits for an answer; `status` on both hosts shows the thread as `archived` (only with `--all`) until a newer message reopens it.
 
 ## Send
 

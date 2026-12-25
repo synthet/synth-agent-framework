@@ -30,6 +30,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -40,6 +41,7 @@ VERSION = "1"
 HERE = Path(__file__).resolve().parent
 SETTINGS = "private/docs/share-layout.json"
 LISTS = "private/archive/manifests"
+FILES = ("any", "dated", "none", "listed")  # what may lie directly in a folder of the map
 INTERNAL = {".synth", ".sync", ".stfolder", ".stversions"}  # the sync program's own folders
 LOCAL_ONLY = {"desktop.ini", "Thumbs.db", ".DS_Store"}  # not synced, so never compared
 DATED = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-\d{4}-\d\d-\d\d(?:-\d+)?(?:\.[a-z0-9]+)?")
@@ -68,8 +70,9 @@ def load_sync(path: Optional[str]):
     return module, script
 
 
-def load_settings(root: Path, name: str) -> dict:
-    path = root / name
+def load_settings(root: Path, name: str, hosts: Sequence[str]) -> dict:
+    """The settings, checked in full, so that a wrong value stops a run before it moves anything."""
+    path = inside(root, name)
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
@@ -78,46 +81,83 @@ def load_settings(root: Path, name: str) -> dict:
         raise Stop(f"{name} can't be read: {error}") from None
     if not isinstance(data, dict) or data.get("version") != 1:
         raise Stop(f"{name} needs \"version\": 1")
-    shapes = {"root": list, "folders": dict, "hidden": list, "fixed": list, "large_ok": list, "review_after_days": dict,
-              "archive": dict}
-    for key, shape in shapes.items():
-        if not isinstance(data.setdefault(key, shape()), shape):
-            raise Stop(f"{name}: {key} must be a {'list' if shape is list else 'table'}")
-    for key, default, shape in (("max_file_mb", 25, (int, float)), ("report_dir", "private/reports/share-housekeeping", str),
-                                ("keeper", None, (str, type(None)))):
-        if not isinstance(data.setdefault(key, default), shape) or isinstance(data[key], bool):
-            raise Stop(f"{name}: {key} has the wrong type")
-    numbers = list(data["review_after_days"].values()) + [data["archive"].get("older_than_days", 14)]
-    if not all(isinstance(n, (int, float)) and not isinstance(n, bool) and n >= 1 for n in numbers):
-        raise Stop(f"{name}: days must be numbers of 1 or more")
+
+    def need(ok: bool, key: str, what: str) -> None:
+        if not ok:
+            raise Stop(f"{name}: {key} must be {what}")
+
+    text = lambda value: isinstance(value, str) and bool(value.strip())  # noqa: E731
+    plain = lambda value: text(value) and "\\" not in value and str(PurePosixPath(value)) == value and value != "." \
+        and not value.startswith("/") and ".." not in value.split("/")  # noqa: E731
+    number = lambda value: isinstance(value, (int, float)) and not isinstance(value, bool)  # noqa: E731
+    for key in ("root", "hidden", "fixed"):
+        value = data.setdefault(key, [])
+        need(isinstance(value, list) and all(map(plain, value)), key, "a list of paths in the share, with / and no / at the end")
+    value = data.setdefault("large_ok", [])
+    need(isinstance(value, list) and all(map(text, value)), "large_ok", "a list of patterns")
+    folders = data.setdefault("folders", {})
+    need(isinstance(folders, dict) and all(map(plain, folders)), "folders", "a table of paths in the share")
+    for folder, rule in folders.items():
+        need(isinstance(rule, dict) and rule.get("files", "any") in FILES and isinstance(rule.get("allow", []), list)
+             and all(map(text, rule.get("allow", []))), f"folders, {folder}", f"a table with files ({', '.join(FILES)}) and allow (a list)")
+    days = data.setdefault("review_after_days", {})
+    need(isinstance(days, dict) and all(number(n) and n >= 1 for n in days.values()), "review_after_days", "a table of days, 1 or more")
+    archiving = data.setdefault("archive", {})
+    need(isinstance(archiving, dict) and isinstance(archiving.get("auto", False), bool)
+         and number(archiving.get("older_than_days", 14)) and archiving.get("older_than_days", 14) >= 1,
+         "archive", "a table with auto (true or false) and older_than_days (1 or more)")
+    size = data.setdefault("max_file_mb", 25)
+    need(number(size) and size > 0, "max_file_mb", "a number above 0")
+    keeper = data.setdefault("keeper", None)
+    need(keeper is None or (isinstance(keeper, str) and keeper in hosts), "keeper", f"one of {', '.join(sorted(hosts))}")
+    need(plain(data.setdefault("report_dir", "private/reports/share-housekeeping")), "report_dir", "a path in the share")
     inside(root, data["report_dir"])
     return data
 
 
+def is_link(path: Path) -> bool:
+    """A symlink or a Windows junction. Path.is_symlink doesn't see a junction."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+
+
 def inside(root: Path, name: str) -> Path:
-    """A path in the share. Absolute paths, .. and links that lead out are refused."""
+    """The one real spelling of a path in the share, so that every rule is checked against the path that is used.
+
+    Refused: absolute paths, .., the sync program's folders, names that Windows reads as another name, and links."""
     pure = PurePosixPath(name.replace("\\", "/"))
-    if not name.strip() or pure.is_absolute() or ":" in name or ".." in pure.parts or pure.parts[0] in INTERNAL:
+    if not pure.parts or pure.is_absolute() or ":" in name or ".." in pure.parts or pure.parts[0].lower() in INTERNAL \
+            or any(part != part.rstrip(". ") for part in pure.parts):
         raise Stop(f"not a path inside the share: {name!r}")
-    path = root.joinpath(*pure.parts)
-    if root.resolve() not in path.resolve().parents:
-        raise Stop(f"leads out of the share: {name!r}")
-    return path
+    base = root.resolve()
+    real = base.joinpath(*pure.parts).resolve()
+    if base not in real.parents or real.relative_to(base).as_posix().lower() != pure.as_posix().lower():
+        raise Stop(f"goes through a link, or isn't the full name: {name!r}")
+    return root / real.relative_to(base)
 
 
 def under(name: str, folders: Sequence[str]) -> bool:
     return any(name.lower() == f.lower() or name.lower().startswith(f.lower().rstrip("/") + "/") for f in folders)
 
 
+def tree(top: Path) -> Iterator[tuple]:
+    """os.walk that never enters a link. (os.walk itself enters junctions before Python 3.12.)"""
+    for folder, dirs, files in os.walk(top):
+        dirs[:] = sorted(d for d in dirs if not is_link(Path(folder, d)))
+        yield Path(folder), dirs, sorted(files)
+
+
 def walk(root: Path) -> Iterator[tuple]:
-    """(relative path, stat) of every file that syncs. Links aren't followed."""
-    for folder, dirs, files in os.walk(root):
-        if Path(folder) == root:
-            dirs[:] = [d for d in dirs if d not in INTERNAL]
-        dirs.sort()
-        for name in sorted(files):
-            if name not in LOCAL_ONLY:
-                path = Path(folder, name)
+    """(relative path, stat) of every file that syncs. Links are left out."""
+    for folder, dirs, files in tree(root):
+        if folder == root:
+            dirs[:] = [d for d in dirs if d.lower() not in INTERNAL]
+        for name in files:
+            path = folder / name
+            if name not in LOCAL_ONLY and not is_link(path):
                 try:
                     yield path.relative_to(root).as_posix(), path.lstat()
                 except OSError:
@@ -144,18 +184,18 @@ def check(ctx: dict, settings: dict, now: Optional[float] = None) -> tuple:
     mine = lambda name: name.split("/")[0] in lanes or (keeper and not ctx["pair"].match(name.split("/")[0]))  # noqa: E731
     totals = {"files": 0, "bytes": 0, "lanes": {}}
     newest: dict = {}
-    for name, stat in walk(root):
+    for name, info in walk(root):
         totals["files"] += 1
-        totals["bytes"] += stat.st_size
+        totals["bytes"] += info.st_size
         if not mine(name) or under(name, hidden):
             continue
         for pattern, days in settings["review_after_days"].items():
             depth = pattern.count("/") + 1
             head = "/".join(name.split("/")[:depth])
             if fnmatch.fnmatchcase(head, pattern):
-                newest[head] = (max(stat.st_mtime, newest.get(head, (0, 0))[0]), days)
-        if stat.st_size > settings["max_file_mb"] * 1e6 and not any(fnmatch.fnmatchcase(name, p) for p in settings["large_ok"]):
-            add("large", name, f"{stat.st_size / 1e6:.0f} MB")
+                newest[head] = (max(info.st_mtime, newest.get(head, (0, 0))[0]), days)
+        if info.st_size > settings["max_file_mb"] * 1e6 and not any(fnmatch.fnmatchcase(name, p) for p in settings["large_ok"]):
+            add("large", name, f"{info.st_size / 1e6:.0f} MB")
         if CONFLICT.search(name.rsplit("/", 1)[-1]):
             add("conflict", name, "two PCs changed this file: compare both, keep one")
     for head, (when, days) in sorted(newest.items()):
@@ -188,7 +228,6 @@ def check_layout(root: Path, settings: dict, pair: re.Pattern, add) -> None:
             if entry.name not in LOCAL_ONLY and name not in folders and not under(name, hidden):
                 add("misplaced", name, "not in the folder map")
     for name, rule in sorted(folders.items()):
-        rule = rule if isinstance(rule, dict) else {}
         if under(name, hidden) or not (root / name).is_dir():
             continue  # a folder in the map may be missing: it can be created later
         for entry in sorted((root / name).iterdir()):
@@ -201,13 +240,13 @@ def check_layout(root: Path, settings: dict, pair: re.Pattern, add) -> None:
                 add("name", path, "should be <topic>-YYYY-MM-DD.<type>, lowercase with hyphens")
             elif rule.get("files") == "listed":
                 add("misplaced", path, "not on this folder's list")
-    for folder, dirs, files in os.walk(root):
-        if Path(folder) == root:
-            dirs[:] = [d for d in dirs if d not in INTERNAL and not pair.match(d)]
-        name = Path(folder).relative_to(root).as_posix()
+    for folder, dirs, files in tree(root):
+        if folder == root:
+            dirs[:] = [d for d in dirs if d.lower() not in INTERNAL and not pair.match(d)]
+        name = folder.relative_to(root).as_posix()
         if under(name, hidden):
             dirs[:] = []
-        elif not dirs and not files:
+        elif not dirs and not files and not any(folder.iterdir()):
             add("empty", name)
 
 
@@ -216,44 +255,53 @@ def check_layout(root: Path, settings: dict, pair: re.Pattern, add) -> None:
 def expand(ctx: dict, settings: dict, plan: list, out: Optional[Path]) -> tuple:
     """(rows, refused, folders). A folder in the plan stands for all files in it."""
     root, rows, refused, folders, targets, now = ctx["root"], [], [], [], set(), time.time()
-    lanes = {folder.name for folder in ctx["outgoing"].values()}
+    lanes = {folder.name.lower() for folder in ctx["outgoing"].values()}
+    hidden, fixed = settings["hidden"], settings["fixed"]
     for item in plan:
         if not (isinstance(item, list) and len(item) == 2 and isinstance(item[0], str) and isinstance(item[1], (str, type(None)))):
             raise Stop(f"a plan entry must be [\"old path\", \"new path\" or null]: {item!r}")
-        old, new = item[0].replace("\\", "/").rstrip("/"), item[1] and item[1].replace("\\", "/").rstrip("/")
-        source = inside(root, old)
-        target = inside(root, new) if new else None
+        source = inside(root, item[0])
+        target = inside(root, item[1]) if item[1] is not None else None
+        # Every rule below sees these names, never the text of the plan.
+        old, new = source.relative_to(root).as_posix(), target.relative_to(root).as_posix() if target else None
         if target is None and out is None:
             raise Stop(f"{old} goes out of the share: pass --out DIR")
         reason = None
         for name in filter(None, (old, new)):
-            top = name.split("/")[0]
+            top = name.split("/")[0].lower()
             if ctx["pair"].match(top) and top not in lanes:
                 reason = f"{top} belongs to another PC: only its sender moves things there"
-        if any(under(name, [old]) for name in settings["fixed"] + settings["hidden"]):
+        if any(under(name, [old]) for name in fixed + hidden):
             reason = "it is, or holds, a fixed or hidden folder"
-        if under(old, settings["hidden"]) or (new and under(new, settings["hidden"])):
+        if under(old, hidden) or (new and under(new, hidden)):
             reason = "inside a hidden folder: move it by hand"
         if new and under(new, [old]):
             reason = "the new place is the same, or inside it"
-        if source.is_symlink() or not source.exists():
-            reason = "a link" if source.is_symlink() else "not there"
+        if not source.exists():
+            reason = "not there"
         if reason:
             refused.append((old, reason))
             continue
         if source.is_dir():
             folders.append(source)
-        for path in sorted(p for p in source.rglob("*") if p.is_file()) if source.is_dir() else [source]:
-            tail = path.relative_to(source) if source.is_dir() else None
+            found = []
+            for folder, _, files in tree(source):
+                refused += [(p.relative_to(root).as_posix(), "a link") for p in sorted(folder.iterdir()) if is_link(p)]
+                found += [folder / name for name in files if not is_link(folder / name)]
+        else:
+            found = [source]
+        for path in found:
             name = path.relative_to(root).as_posix()
-            goal = (target / tail if tail else target) if target else out / name
-            if path.is_symlink():
-                refused.append((name, "a link"))
+            goal = (target / path.relative_to(source) if source.is_dir() else target) if target else Path(str(out), name)
+            if name.endswith(".!sync"):
+                refused.append((name, "a download that isn't finished"))
             elif now - path.stat().st_mtime < SETTLE:
                 refused.append((name, "changed in the last 10 minutes"))
-            elif goal.exists() or str(goal).lower() in targets:
+            elif os.path.lexists(goal) or str(goal).lower() in targets:
                 same = goal.is_file() and sha(goal) == sha(path)
                 refused.append((name, f"{'the same file is' if same else 'another file is'} already at the new place"))
+            elif next((p for p in goal.parents if p.exists()), root).is_file():
+                refused.append((name, "a file is where the new folder should be"))
             else:
                 targets.add(str(goal).lower())
                 rows.append({"old": name, "new": goal.relative_to(root).as_posix() if target else str(goal),
@@ -261,18 +309,37 @@ def expand(ctx: dict, settings: dict, plan: list, out: Optional[Path]) -> tuple:
     return rows, refused, folders
 
 
+def mark(path: Path) -> tuple:
+    info = path.stat()
+    return info.st_size, info.st_mtime_ns, info.st_ino
+
+
+def same_drive(source: Path, folder: Path) -> bool:
+    return os.stat(source).st_dev == os.stat(folder).st_dev
+
+
 def move(source: Path, target: Path, digest: str) -> bool:
-    """Move into a new place, never over a file. Across drives: copy, compare, then remove the original."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if target.exists():
-        return False
+    """Move into a new place, never over a file, and only the content that has this hash.
+
+    Across drives: copy, compare the copy, and remove the original only if it is still the file that was copied."""
+    part = target.with_name(target.name + ".part")
     try:
-        if os.stat(source).st_dev == os.stat(target.parent).st_dev:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        before = mark(source)
+        if os.path.lexists(target) or os.path.lexists(part) or sha(source) != digest:
+            raise OSError(f"{source} changed, or something is at the new place now")
+        if same_drive(source, target.parent):
+            if mark(source) != before:
+                raise OSError(f"{source} changed during the move")
             os.rename(source, target)
         else:
-            shutil.copy2(source, target)
-            if sha(target) != digest:
-                return False
+            shutil.copy2(source, part)
+            if sha(part) != digest or mark(source) != before or os.path.lexists(target):
+                part.unlink()  # this run's own copy; the original stays
+                raise OSError(f"{source} changed during the copy")
+            os.rename(part, target)
+            if mark(source) != before:
+                raise OSError(f"{source} changed after the copy: both files stay")
             source.unlink()
     except OSError as error:
         print(f"error: {error}", file=sys.stderr)
@@ -294,10 +361,10 @@ def free(path: Path) -> Path:
 
 
 def drop_empty(folders: Sequence[Path], stop: Path) -> None:
-    """Remove folders that a move emptied, from the inside out. A folder that holds anything stays."""
+    """Remove folders that a move emptied, from the inside out. A folder that holds anything, or a link, stays."""
     for top in folders:
-        inner = sorted((p for p in top.rglob("*") if p.is_dir()), key=lambda p: -len(p.parts)) if top.is_dir() else []
-        for folder in [*inner, top]:
+        inner = [folder for folder, _, _ in tree(top)] if top.is_dir() and not is_link(top) else []
+        for folder in sorted(inner, key=lambda p: -len(p.parts)):
             try:
                 if folder != stop and stop in folder.parents:
                     folder.rmdir()
@@ -324,7 +391,7 @@ def tidy(ctx: dict, settings: dict, plan: list, out: Optional[Path], limit: int,
         print("" if apply else "Dry run: nothing moved. Add --apply to move the files.")
         return 1 if refused else 0
     leaving = sum(row["size"] for row in rows if row["outside"])
-    if leaving:
+    if leaving and out is not None:
         place = next(p for p in (out, *out.parents) if p.exists())
         if shutil.disk_usage(place).free < leaving * 1.1:
             raise Stop(f"not enough free space for {leaving / 1e6:.0f} MB in {out}")
@@ -334,13 +401,15 @@ def tidy(ctx: dict, settings: dict, plan: list, out: Optional[Path], limit: int,
     record = free(root / LISTS / f"tidy-{stamp:%Y-%m-%d-%H%M}-{ctx['host']}.json")
     data = {"tool": f"share_housekeeping {VERSION}", "host": ctx["host"], "created": stamp.isoformat(timespec="seconds"), "files": rows}
     save(record, data)  # written before the first move, so a stopped run can be undone
-    for row in rows:
-        row["moved"] = move(root / row["old"], Path(row["new"]) if row["outside"] else root / row["new"], row["sha256"])
-        if not row["moved"]:
-            print(f"FAILED  {row['old']}")
-    drop_empty(folders, root)
-    save(record, data)
-    if leaving:
+    try:
+        for row in rows:
+            row["moved"] = move(root / row["old"], Path(row["new"]) if row["outside"] else root / row["new"], row["sha256"])
+            if not row["moved"]:
+                print(f"FAILED  {row['old']}")
+        drop_empty(folders, root)
+    finally:
+        save(record, data)
+    if leaving and out is not None:
         save(free(out / f"tidy-{stamp:%Y-%m-%d-%H%M}-{ctx['host']}.json"), data)
     failed = sum(not row["moved"] for row in rows)
     print(f"moved {len(rows) - failed}, failed {failed}. List for undo: {record.relative_to(root).as_posix()}")
@@ -348,6 +417,7 @@ def tidy(ctx: dict, settings: dict, plan: list, out: Optional[Path], limit: int,
 
 
 def undo(ctx: dict, record: Path, apply: bool) -> int:
+    """Goes by what is on the disk and its hash, not by the list's "moved", which a stopped run may not have written."""
     root = ctx["root"]
     data = json.loads(record.read_text(encoding="utf-8"))
     if data.get("host") != ctx["host"]:
@@ -367,7 +437,7 @@ def undo(ctx: dict, record: Path, apply: bool) -> int:
             continue
         bad += state != "back"
         done += state == "back"
-        print(f"{'would put back' if state == 'back' and not apply else state}  {row['old']}")
+        print(f"{'would put back' if state == 'back' and not apply else state}  {row['old']}  (from {new})")
     print(f"{done} files {'put back' if apply else 'can be put back'}, {bad} not")
     return 1 if bad else 0
 
@@ -382,10 +452,13 @@ def archive(ctx: dict, settings: dict, apply: bool) -> str:
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
                             env={**os.environ, "PYTHONUTF8": "1"})
     lines = result.stdout.splitlines()
+    planned = any(line.startswith("archive ") for line in lines)
     moved = sum(line.startswith("archive " if apply else "would archive ") for line in lines)
     refused = [line for line in lines if line.startswith("refused ")]
-    if result.returncode not in (0, 1) or (result.returncode and not refused):
-        return f"archiving failed: {(result.stderr or result.stdout).strip()[-300:]}"
+    unfinished = apply and planned and not any(line.startswith("manifest: ") for line in lines)  # printed after the last move
+    if unfinished or result.returncode not in (0, 1) or (result.returncode and not refused):
+        why = next((line for line in lines if line.startswith("stopped at ")), (result.stderr or result.stdout).strip()[-300:])
+        return f"archiving failed: {why}"
     return f"{moved} threads {'archived' if apply else 'would be archived'}, {len(refused)} refused"
 
 
@@ -410,6 +483,7 @@ def report(ctx: dict, settings: dict, found: list, totals: dict, archived: str) 
 
 
 def weekly(ctx: dict, settings: dict, apply: bool) -> int:
+    check(ctx, settings)  # an error here stops the run before anything moves
     if settings["archive"].get("auto") is True:
         archived = archive(ctx, settings, apply)
     else:
@@ -460,7 +534,7 @@ def python_path() -> str:
     return sys.executable
 
 
-def schedule(ctx: dict, action: str, day: str, at: str, apply: bool) -> int:
+def schedule(ctx: dict, action: str, day: str, at: str, settings: str, apply: bool) -> int:
     if os.name != "nt":
         raise Stop("schedule sets up a Windows task. Elsewhere, run weekly --apply from cron or a timer")
     home = Path(os.environ["LOCALAPPDATA"], TASK)
@@ -478,7 +552,8 @@ def schedule(ctx: dict, action: str, day: str, at: str, apply: bool) -> int:
         print(f"{'removing' if apply else 'would remove'} the task {TASK}; {home} stays")
         script = f"Unregister-ScheduledTask -TaskName {quote(TASK)} -Confirm:$false -ErrorAction Stop"
     else:
-        argument = f'--headless "{python_path()}" -X utf8 "{home / "share_housekeeping.py"}" --root "{ctx["root"]}" --host {ctx["host"]} weekly --apply'
+        extra = "" if settings == SETTINGS else f' --settings "{inside(ctx["root"], settings).relative_to(ctx["root"]).as_posix()}"'
+        argument = f'--headless "{python_path()}" -X utf8 "{home / "share_housekeeping.py"}" --root "{ctx["root"]}" --host {ctx["host"]}{extra} weekly --apply'
         print(f"{'installing' if apply else 'would install'} the task {TASK}: every {day} at {at}, or later when the PC is on and you are signed in")
         print(f"  conhost.exe {argument}")
         for target, source in copies.items():
@@ -531,10 +606,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.command == "schedule":
             if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", args.at):
                 raise Stop("--at needs a time such as 11:00")
-            return schedule(ctx, args.action, args.day, args.at, args.apply)
+            return schedule(ctx, args.action, args.day, args.at, args.settings, args.apply)
         if args.command == "undo":
             return undo(ctx, args.list, args.apply)
-        settings = load_settings(ctx["root"], args.settings)
+        settings = load_settings(ctx["root"], args.settings, ctx["hosts"])
         if args.command == "tidy":
             plan = json.loads(Path(args.plan).read_text(encoding="utf-8-sig"))
             if not isinstance(plan, list):

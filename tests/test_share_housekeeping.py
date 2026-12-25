@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -115,7 +116,11 @@ def test_only_the_keeper_reports_on_the_shared_part(share, capsys, monkeypatch):
 
 
 @pytest.mark.parametrize("text", [None, "{", "[]", '{"version": 2}', '{"version": 1, "folders": []}',
-                                  '{"version": 1, "archive": {"older_than_days": 0}}', '{"version": 1, "report_dir": "../x"}'])
+                                  '{"version": 1, "archive": {"older_than_days": 0}}', '{"version": 1, "report_dir": "../x"}',
+                                  '{"version": 1, "fixed": [1]}', '{"version": 1, "hidden": [null]}', '{"version": 1, "large_ok": [2]}',
+                                  '{"version": 1, "hidden": ["private/auth/"]}', '{"version": 1, "archive": {"auto": "yes"}}',
+                                  '{"version": 1, "folders": {"private/docs": {"files": "date"}}}', '{"version": 1, "keeper": "alhpa"}',
+                                  '{"version": 1, "folders": {"private/docs": null}}', '{"version": 1, "review_after_days": {"a": "9"}}'])
 def test_missing_or_broken_settings_stop_the_run(share, capsys, text):
     put(share, "alpha-to-beta/old-2026-01-01.md")
     path = share / tool.SETTINGS
@@ -168,6 +173,82 @@ def test_tidy_stops_at_paths_outside_the_share(share, tmp_path, row):
     assert run("tidy", plan(tmp_path, row), "--apply", root=share) == 2
 
 
+@pytest.mark.parametrize("old", ["private//auth/key.txt", "private/./auth/key.txt", "Private/AUTH/key.txt", "private//logs", "./private/logs",
+                                 "./beta-to-alpha/x.md", "Beta-To-Alpha/x.md", ".Synth/state.db", "private/auth./key.txt", "private/auth /key.txt"])
+def test_other_spellings_of_a_path_meet_the_same_rules(share, tmp_path, old):
+    for name in ("private/auth/key.txt", "beta-to-alpha/x.md", ".synth/state.db"):
+        put(share, name)
+    before = files(share)
+    assert run("tidy", plan(tmp_path, [old, "private/docs/new"]), "--apply", root=share) in (1, 2)
+    put(share, "private/docs/a.md")
+    assert run("tidy", plan(tmp_path, ["private/docs/a.md", old + "2"]), "--apply", root=share) in (1, 2) or "logs" in old
+    (share / "private/docs/a.md").unlink(missing_ok=True)
+    assert {k: v for k, v in files(share).items() if k in before} == before
+
+
+def link(where, to):
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(where), str(to)], check=True, capture_output=True)
+    else:
+        where.symlink_to(to, target_is_directory=True)
+
+
+def test_nothing_behind_a_link_is_read_or_moved(share, tmp_path, capsys):
+    outside = put(tmp_path, "elsewhere/mine.txt").parent
+    put(share, "private/docs/set/one.md")
+    link(share / "private/docs/set/linked", outside)
+    assert run("tidy", plan(tmp_path, ["private/docs/set", None]), "--out", tmp_path / "out", "--apply", root=share) == 1
+    assert (tmp_path / "out/private/docs/set/one.md").is_file() and (outside / "mine.txt").is_file()
+    assert (share / "private/docs/set/linked/mine.txt").is_file()  # the link itself stays too
+    assert run("tidy", plan(tmp_path, ["private/docs/set/linked/mine.txt", "private/docs/m.txt"]), "--apply", root=share) == 2
+    assert run("tidy", plan(tmp_path, ["AGENTS.md", "private/docs/set/linked/a.md"]), "--apply", root=share) == 2
+    assert run("snapshot", "--file", tmp_path / "s.json", root=share) == 0
+    assert "mine.txt" not in (tmp_path / "s.json").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def other_drive(monkeypatch):
+    monkeypatch.setattr(tool, "same_drive", lambda *args: False)
+
+
+def test_a_move_to_another_drive_removes_the_original_after_the_check(share, tmp_path, other_drive):
+    put(share, "private/docs/a.md", "a")
+    assert run("tidy", plan(tmp_path, ["private/docs/a.md", None]), "--out", tmp_path / "out", "--apply", root=share) == 0
+    assert (tmp_path / "out/private/docs/a.md").read_text(encoding="utf-8") == "a" and not (share / "private/docs/a.md").exists()
+    assert not list((tmp_path / "out").rglob("*.part"))
+
+
+@pytest.mark.parametrize("when", ["copy", "rename"])
+def test_an_original_that_changes_during_the_move_stays(share, tmp_path, other_drive, monkeypatch, when):
+    source = put(share, "private/docs/a.md", "a")
+    copy, rename = tool.shutil.copy2, tool.os.rename
+
+    def changed(real):
+        def step(*args):
+            real(*args)
+            source.write_text("newer", encoding="utf-8")
+        return step
+
+    monkeypatch.setattr(tool.shutil if when == "copy" else tool.os, "copy2" if when == "copy" else "rename", changed(copy if when == "copy" else rename))
+    assert run("tidy", plan(tmp_path, ["private/docs/a.md", None]), "--out", tmp_path / "out", "--apply", root=share) == 1
+    assert source.read_text(encoding="utf-8") == "newer"
+
+
+def test_a_changed_original_is_not_renamed(share, tmp_path, monkeypatch):
+    source, real = put(share, "private/docs/a.md", "a"), tool.save
+    monkeypatch.setattr(tool, "save", lambda *args: (real(*args), source.write_text("newer", encoding="utf-8")) if source.exists() else real(*args))
+    assert run("tidy", plan(tmp_path, ["private/docs/a.md", "private/docs/b.md"]), "--apply", root=share) == 1
+    assert source.read_text(encoding="utf-8") == "newer" and not (share / "private/docs/b.md").exists()
+
+
+def test_tidy_refuses_partial_downloads_and_a_file_in_the_way(share, tmp_path):
+    put(share, "private/docs/a.bin.!sync")
+    put(share, "private/docs/a.md")
+    rows = plan(tmp_path, ["private/docs/a.bin.!sync", "private/docs/b.bin"], ["private/docs/a.md", "AGENTS.md/a.md"])
+    before = files(share)
+    assert run("tidy", rows, "--apply", root=share) == 1 and files(share) == before
+
+
 def test_tidy_limits_the_batch_and_the_outside_folder(share, tmp_path):
     put(share, "private/docs/set/one.md")
     put(share, "private/docs/set/two.md")
@@ -215,6 +296,13 @@ def test_weekly_archives_nothing_without_permission(share):
     assert "off in the settings" in (share / "private/reports/share-housekeeping/alpha.md").read_text(encoding="utf-8")
 
 
+def test_weekly_reports_an_archive_run_that_stopped(share, monkeypatch, capsys):
+    text = "archive beta a-2026-01-01 (done): 1 entries -> x/\nrefused b-2026-01-01: destination exists\nstopped at a: no access\n"
+    monkeypatch.setattr(tool.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": 1, "stdout": text, "stderr": ""})())
+    assert run("weekly", "--apply", root=share) == 1
+    assert "archiving failed: stopped at a" in (share / "private/reports/share-housekeeping/alpha.md").read_text(encoding="utf-8")
+
+
 def test_compare_finds_differences_and_hides_names(share, tmp_path, capsys):
     put(share, "private/auth/my-bank.txt", "a")
     put(share, "private/docs/a.md", "a")
@@ -244,3 +332,25 @@ def test_schedule_installs_a_stable_copy(share, tmp_path, monkeypatch, capsys):
     assert str(home) in script and "weekly --apply" in script and "-DaysOfWeek Monday" in script and "-StartWhenAvailable" in script
     assert "ExecutionPolicy" not in script
     assert run("schedule", "install", "--at", "9;x", root=share) == 2
+    put(share, "private/docs/other.json", json.dumps(SETTINGS))
+    assert run("--settings", "private/docs/other.json", "schedule", "install", "--apply", root=share) == 0
+    assert '--settings "private/docs/other.json" weekly --apply' in calls[-1][-1]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows task")
+def test_schedule_show_and_remove(share, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    calls = []
+    monkeypatch.setattr(tool.subprocess, "run", lambda command, **kw: calls.append(command) or type("R", (), {"returncode": 0})())
+    assert run("schedule", "show", root=share) == 0 and "missing" in capsys.readouterr().out
+    run("schedule", "install", "--apply", root=share)
+    capsys.readouterr()
+    assert run("schedule", "show", root=share) == 0 and capsys.readouterr().out.count(": current") == 2
+    copy = tmp_path / "local" / tool.TASK / "share_housekeeping.py"
+    copy.write_text("old", encoding="utf-8")
+    assert run("schedule", "show", root=share) == 0 and "install again" in capsys.readouterr().out
+    assert "Get-ScheduledTask" in calls[-1][-1]
+    count = len(calls)
+    assert run("schedule", "remove", root=share) == 0 and len(calls) == count
+    assert run("schedule", "remove", "--apply", root=share) == 0
+    assert "Unregister-ScheduledTask" in calls[-1][-1] and copy.is_file()

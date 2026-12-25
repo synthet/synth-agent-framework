@@ -35,4 +35,4 @@
 | `report_dir` | Where `weekly` writes `<host>.md` |
 | `archive` | `auto`: may `weekly` archive this PC's own threads? `older_than_days`: how long a thread is quiet first. Threads marked done don't wait |
 
-A missing or broken file stops every command except `undo`, `compare` and `schedule`.
+Paths have no `/` at the end. The file is checked in full first: a missing file, a wrong type or an unknown `keeper` stops every command except `undo`, `compare` and `schedule`.

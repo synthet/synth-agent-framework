@@ -732,10 +732,17 @@ def cmd_archive(args) -> int:
                     refused.append((thread, f"its first message is in {where}: only its sender archives it"))
                 continue
             idle = (now - ms[-1][0]) / 86400
-            if leftover:
-                reason = "archived by its sender"
-            elif is_done(thread, ms):
+            if is_done(thread, ms) or (leftover and any(
+                    (archive_dir(root, f"{a}-to-{b}", thread) / f"{thread}-done.md").is_file()
+                    for a, b in ((me, peer), (peer, me)))):
                 reason = "done"
+            elif leftover:
+                reason = "archived by its sender"
+                state = turn_state(ms, peer)
+                if state.startswith("waiting on") and not args.include_waiting:  # an idle archive isn't an answer
+                    why = f"{state} (an open request); pass --include-waiting to archive it"
+                    (refused if args.thread else skipped).append((thread, why))
+                    continue
             elif args.older_than is not None and idle > args.older_than:
                 reason = f"idle {idle:.0f} days"
                 state = turn_state(ms, peer)
