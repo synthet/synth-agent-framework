@@ -16,10 +16,12 @@ anything, and it never edits a file. Actions are handed to the user as paste-rea
 
 ## 1. Run the snapshot
 
+`<skill-dir>` is the folder this file is in.
+
 ```bash
-python ~/.claude/skills/bg-status/scripts/bg_status.py            # this project's Claude tasks + machine-wide state
-python ~/.claude/skills/bg-status/scripts/bg_status.py --all-projects
-python ~/.claude/skills/bg-status/scripts/bg_status.py --json     # for further processing
+python <skill-dir>/scripts/bg_status.py            # this project's Claude tasks + machine-wide state
+python <skill-dir>/scripts/bg_status.py --all-projects
+python <skill-dir>/scripts/bg_status.py --json     # for further processing
 ```
 
 Options:

@@ -2,6 +2,7 @@
 """Fail when agent assets would not work, or would leak, outside this machine.
 
 Checks skill names and descriptions, and scans asset text for machine paths.
+A plugin skill must not run a script of the user-level copy: it may not exist.
 --deny-file adds a local list of names that must not appear. Keep that list out
 of public repositories; this script never stores one.
 """
@@ -20,6 +21,8 @@ MAX_DESCRIPTION = 1024
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 # A drive path into a home or projects folder. /c:/ and <placeholder> forms are not real paths.
 MACHINE_PATH = re.compile(r"(?<![/\w])[A-Za-z]:[\\/]+(?:Projects|Users)\b(?![\\/]+[<{$%])")
+# ~/.claude/skills/<name>/scripts. A plugin skill reaches its own files through <skill-dir>.
+USER_SCRIPT = re.compile(r"(?:~|\$HOME|\$\{HOME\}|%USERPROFILE%|\$env:USERPROFILE)[\\/]+\.claude[\\/]+skills[\\/]+[\w.-]+[\\/]+scripts\b", re.I)
 TEXT = {".md", ".mdc", ".py", ".ps1", ".sh", ".json", ".yaml", ".yml", ".toml", ".txt"}
 ASSETS = (".claude/skills", ".claude/commands", ".claude/agents", ".claude/rules")
 
@@ -59,13 +62,24 @@ def check_text(path: Path, root: Path, denied: list[str]) -> list[str]:
     return errors
 
 
+def check_plugins(root: Path) -> list[str]:
+    errors = []
+    for path in sorted(root.glob("plugins/*/skills/**/*")):
+        if not path.is_file() or path.suffix not in TEXT or "__pycache__" in path.parts:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if USER_SCRIPT.search(line):
+                errors.append(f"{path.relative_to(root).as_posix()}:{number}: user-level script path, use <skill-dir>/scripts")
+    return errors
+
+
 def check(root: Path, denied: list[str]) -> list[str]:
     errors = []
     for skill in sorted((root / ".claude/skills").glob("*/SKILL.md")):
         errors += check_skill(skill, root)
     for path in asset_files(root):
         errors += check_text(path, root, denied)
-    return errors
+    return errors + check_plugins(root)
 
 
 def main(argv: list[str] | None = None) -> int:
