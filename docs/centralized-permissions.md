@@ -79,14 +79,14 @@ command. Anything it doesn't read with certainty becomes T4 and goes to the nati
 - **Shell:** Claude Code's tool name says which shell reads the command. Other harnesses don't say it, and Codex calls every shell
   `Bash`. Then the command must be proven for both shells, so most programs other than `git`, `gh` and `rg` ask.
 - **Paths:** network shares, `/proc`, `/dev` and PowerShell drives such as `env:` ask, wherever they stand in a word. A path with a
-  `*` can't contain `..`.
+  `*` can't contain `..` or a part such as `.*`, which also stands for `..`.
 - **Secrets:** each word is compared with usual names such as `.env`, `id_rsa`, `.netrc` and `*.key`, also behind an option letter
   and with a `*` (`./s*` could be `secrets.json`). Bash commands that only list names, such as `ls` and `find`, are exempt. A secret in
   a file with another name isn't recognized.
 - **Repository:** before a git command is approved, `gitrepo.py` reads the settings of every folder that a `cd` or `git -C` in the
   command may lead to. Settings and hooks that can start a program (`core.fsmonitor`, `diff.*.textconv`, `pager.*`, `filter.*`,
-  `post-index-change`) or that aren't known send the command to the prompt. So do folder names with quotes or outer spaces, and `..`
-  behind a junction or symbolic link. Reason in the log: `git-repo:...` or `not-proven:folder...`.
+  `post-index-change`) or that aren't known send the command to the prompt. So do folder names with quotes or outer spaces, `..`
+  behind a junction or symbolic link, and a repository that keeps objects elsewhere (`objects/info/alternates`). Reason in the log: `git-repo:...` or `not-proven:folder...`.
 - **Git and the model:** Jev never decides about git. `git commit`, `git fetch` and any command that mixes git with a T3 part, such as
   `pytest && git status`, go to the prompt. Git calls inside a script or test run aren't visible to the gate.
 - **Settings of your own** (user git config, shell profile, programs on `PATH`) are trusted.

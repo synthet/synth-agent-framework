@@ -68,8 +68,8 @@ def repo_risk(folder: Path, subcommand: str, _depth: int = 0) -> str | None:
     if git is None:
         return "git-not-found"
     listing = _run(git, folder, "config", "--list", "--show-scope", "-z")
-    places = _run(git, folder, "rev-parse", "--absolute-git-dir", "--git-path", "hooks")
-    if listing is None or places is None or len(places.splitlines()) != 2:
+    places = _run(git, folder, "rev-parse", "--absolute-git-dir", "--git-path", "hooks", "--git-path", "objects/info/alternates")
+    if listing is None or places is None or len(places.splitlines()) != 3:
         return "no-readable-repository"
     fields = listing.split("\0")[:-1]
     if len(fields) % 2:
@@ -78,6 +78,8 @@ def repo_risk(folder: Path, subcommand: str, _depth: int = 0) -> str | None:
         key, _, value = setting.partition("\n")
         if scope not in ("system", "global", "command") and _setting_risk(key, value):
             return "setting:" + re.sub(r"[^\w.*-]", "_", key)[:60]
+    if (folder / places.splitlines()[2]).exists():
+        return "objects-elsewhere"  # possibly on another host
     hooks = folder / places.splitlines()[1]
     try:
         names = {p.name.lower() for p in hooks.iterdir()} if hooks.is_dir() else set()  # Windows ignores case

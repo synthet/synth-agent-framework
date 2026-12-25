@@ -84,6 +84,11 @@ THIRD_REVIEW = [(c, "powershell") for c in (
     # fourth review: paths, a program that takes its start file from the project, names in another case
     "cat ../../../../../*/self/environ", "cat ../../../../../*/sys/Device/Mup/host/share/f", "cat /usr/../dev/clipboard", "cat ../*/x", "cat ../../dev/clipboard",
     "grep -f/dev/clipboard a", "npm --version", "npx --version", "npm -v", "npm -h", "cat ./s*", "cat ./.e*", "netstat -f", "netstat -ano 5", "echo a=~/x", "ls a:~/x",
+    # fifth review: ".*" stands for "..", an option that takes "--" as its value, names looked up over the network
+    "cat ./.*./.*./.*./.*./.*./*/self/environ", "ls ./.*/.*/.*/.*/.*/*/sys/Device/Mup/host/share", "cat a/.*", "cat a/.*/b", "cat a/.a*/b", "gh search prs --comments -- --web x",
+    "gh search issues --closed -- --web x", "gh search prs --merged -- --web x", "gh search prs --comments -- -w x", "gh search prs -w x", "gh pr view 1 -- --web",
+    "gh pr list -Lw", "gh pr list -cw", "gh api -iX DELETE repos/a/b", "git diff --stat -- --output=F", "git log -- --output=F", "rg -- --pre=evil a", "sort -- -oF",
+    "netstat", "netstat -a",
 )] + [(c, "powershell") for c in (
     "Get-ChildItem .netrc | Get-Content", "Get-Content '/env:PATH'", "Get-Content '*:PATH'", "Get-ChildItem -Path '[e]nv:'", "npm --version", "Test-Path env:x",
 )]
@@ -179,13 +184,30 @@ def test_a_hook_that_status_starts_goes_to_the_user(place, name):
 
 @pytest.mark.parametrize("command,dialect", [(c, "bash") for c in (
     'cd " lead" && git status', "git -C \"'q'\" status", "cd 'a ' && git status", "cd 'a.' && git status", "cd 'a /b' && git status", "cd a/.. && git status",
-    "cd ../app/../app && git status", "cd '/' && git status", "cd '\\a' && git status", "git -C '' status", "git -C 'a:b' status",
+    "cd ../app/../app && git status", 'git -C "~/x" status', "cd '~/x' && git status", "git -C '~' status", "cd '/' && git status", "cd '\\a' && git status", "git -C '' status", "git -C 'a:b' status",
 )] + [(c, "powershell") for c in ('cd " lead"; git status', "cd /d/Projects; git status", "cd '`a'; git status", "cd ~/x; git status", "cd env:; git status")])
 def test_folder_names_that_could_be_read_differently_ask(place, command, dialect):
     policy, repo = place
-    for name in (" lead", "'q'", "a", "q", "lead"):
+    for name in (" lead", "'q'", "a", "q", "lead", "~", "~/x"):
         (repo / name).mkdir()
     assert tier(place, command, dialect) != "T2"
+
+
+def test_a_quoted_tilde_is_not_the_home_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    (tmp_path / "x").mkdir()
+    assert prove("cd ~/x && git status", "bash", tmp_path, [tmp_path]).git == [(tmp_path / "x", "status")]
+    for command in ('cd "~/x" && git status', "git -C '~/x' status"):
+        assert prove(command, "bash", tmp_path, [tmp_path]).reason == "folder"
+
+
+def test_a_repository_with_objects_elsewhere_goes_to_the_user(place):
+    policy, repo = place
+    op = Operation("claude", "PermissionRequest", "Bash", "git log", str(repo), "default")
+    assert decide(op, policy, None).outcome == "approve"
+    (repo / ".git" / "objects" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "objects" / "info" / "alternates").write_text("C:/somewhere/objects")
+    assert decide(op, policy, None).reason == "git-repo:objects-elsewhere"
 
 
 @pytest.mark.skipif(os.name != "nt", reason="junctions")

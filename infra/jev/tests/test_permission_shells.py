@@ -17,13 +17,13 @@ import subprocess
 
 import pytest
 
-from jev_engineering.permission.readonly import EXPANDED_AGAIN, Unproven, read
+from jev_engineering.permission.readonly import EXPANDED_AGAIN, Unproven, Word, read
 
 BASH_SAMPLES = 400  # Bash starts slowly on Windows
 NAMES = ["git", "cat", "rg", "ls", "echo", "cd"]
 PIECES = [
     "a", "b", "-n", "-la", "-5", "-", "--", "--x", "--x=y", "--x=", "-a.b", "-a:b", "-a:", "--%", "%h", "1", "2", "1kb", "0x10", "1..3", ".5", "a.b", ".b", "a=b", "=b", "+x",
-    "a,b", ",", "@x", "@", "HEAD~1", "HEAD^", "^a", "~", "~/x", "~root", "a:b", ":", "x=~/y", "a:~/b", "C:/x", "C:\\x", "\\", "\\\\", "/", "//h", "dir/*", "dir/*.py", "*", "?", "[a]", "a*",
+    "a,b", ",", "@x", "@", "HEAD~1", "HEAD^", "^a", "~", "~/x", "~root", "a:b", ":", "x=~/y", "a:~/b", "C:/x", "C:\\x", "\\", "\\\\", "/", "//h", "dir/*", "dir/*.py", "dir/.*", "dir/.*/", ".*", "./.*/", "*/x", "\"~/x\"", "'~'", "*", "?", "[a]", "a*",
     "'q'", "'q r'", "'a|b'", "'$x `y'", "'a\\'", "'*'", "''", "'a\"b'", "'", "\"q\"", "\"q r\"", "\"a|b;c\"", "\"a\\|b\"", "\"a\\\\\"", "\"a\\\"b\"", "\"\\$x\"", "\"it's\"", "\"\"", "\"$x\"",
     "\"`x\"", "\"", "\"a!b\"", "--f='q r'", "--f=\"q r\"", "--f=\"a\\|b\"", "--f='*'", "--f=a'b'", "$x", "${x}", "$(a)", "`", "`n", "#", "#c", "a#b", "<#", "{", "}", "{a,b}", "(", ")", "!",
     "if", "then", "fi", "for", "in", "do", "done", "function", "return", "x=1", "\u00a0", "\u2019", "\u2013x", "\u201cq\u201d", "\u00e9", "'\u00e9'", "'\u2019'", "\"\u201d\"", "\\\n", "`\n",
@@ -72,7 +72,7 @@ def expand(words):
     result = []
     for w in words:
         found = [f for f in FILES if w.glob and f.count("/") == w.text.count("/") and fnmatch.fnmatchcase(f, w.text)]
-        result += found or ["/home/me" + w.text[1:] if w.text.startswith("~/") else w.text]
+        result += found or ["/home/me" + w.text[1:] if w.home else w.text]
     return result
 
 
@@ -155,7 +155,7 @@ def _rows(dialect, seed):
     for text, commands in samples(dialect, 3000, seed).items():
         for words in commands:
             for w in words[1:]:
-                if not w.glob and not w.text.startswith("~") and not (dialect == "powershell" and EXPANDED_AGAIN.search(w.text)):
+                if not w.glob and not w.home and not (dialect == "powershell" and EXPANDED_AGAIN.search(w.text)):
                     pieces[w.text] = _quote(w.text, dialect)
     words = sorted(pieces)
     rows = [words[i:i + 12] for i in range(0, len(words), 12)]
@@ -169,7 +169,7 @@ def _rows(dialect, seed):
 def _quote(word, dialect):
     for text in (word, f"'{word}'", '"' + re.sub(r'(["$`\\\\])', r"\\\1", word) + '"' if dialect == "bash" else f'"{word}"'):
         try:
-            if [w.text for w in read("git " + text, dialect)[0].words[1:]] == [word]:
+            if read("git " + text, dialect)[0].words[1:] == [Word(word)]:
                 return text
         except Unproven:
             pass

@@ -47,6 +47,7 @@ class Proof:
 class Word:
     text: str           # exactly what the program receives, or a wildcard behind a folder ("src/*.py")
     glob: bool = False
+    home: bool = False  # "~/" without quotes, which Bash replaces
 
 
 @dataclass
@@ -129,10 +130,10 @@ def _word(m: re.Match[str], dialect: str, first: bool) -> Word:
     if parts["bare"] is not None:
         if re.search(r"[=:]~", parts["bare"]):
             raise Unproven("syntax:tilde")  # Bash puts the home folder there
-        return Word(parts["bare"])
+        return Word(parts["bare"], home=parts["bare"].startswith("~/"))
     if parts.get("glob") is not None:
-        if ".." in parts["glob"]:
-            raise Unproven("syntax:wildcard")  # it could reach any folder, such as /proc
+        if ".." in parts["glob"] or any(name.startswith(".") and "*" in name for name in parts["glob"].split("/")):
+            raise Unproven("syntax:wildcard")  # ".*" also stands for "..", so it could reach any folder, such as /proc
         return Word(parts["glob"], glob=True)
     text = parts["single"]
     if text is None:
@@ -209,6 +210,7 @@ class Options:
     words: str = ""            # complete words, such as "-sb"
     number: bool = False       # -5
     grouped: bool = True       # -abc means -a -b -c
+    glued: bool = True         # -L5 means -L 5
     positional: int | None = None
     first: str = ""            # the first word must be one of these, before any option or "--"
     check: Callable[[list[str], list[tuple[str, str]]], None] | None = None
@@ -233,6 +235,9 @@ class Options:
             text = args[i].text
             if text == "--":
                 rest += [a.text for a in args[i + 1:]]
+                # If the option before "--" takes a value after all, the program still reads options here.
+                if any(a.text.startswith("-") for a in args[i + 1:]):
+                    raise Unproven("option-after--")
                 break
             if not text.startswith("-") or text == "-":
                 rest.append(text)
@@ -253,6 +258,8 @@ class Options:
                 while j < len(text):
                     letter = text[j]
                     if letter in self.values:
+                        if len(text) > 2 and not self.glued:
+                            raise Unproven(f"option-value:{letter}")
                         used.append((letter, text[j + 1:] or following(letter)))
                         break
                     if letter not in self.flags or (not self.grouped and len(text) > 2):
@@ -345,13 +352,13 @@ GIT = {
 }
 
 
-def _git_target(args: list[Word]) -> tuple[list[str], int]:
+def _git_target(args: list[Word]) -> tuple[list[Word], int]:
     """The ``-C`` folders and the position of the subcommand. Other options before it are refused."""
-    targets: list[str] = []
+    targets: list[Word] = []
     i = 0
     while i < len(args) and args[i].text.startswith("-"):
         if args[i].text == "-C" and i + 1 < len(args):
-            targets.append(args[i + 1].text)
+            targets.append(args[i + 1])
             i += 1
         elif args[i].text not in ("--no-pager", "--no-optional-locks"):
             raise Unproven(f"git-option:{args[i].text.split('=')[0]}")
@@ -397,6 +404,11 @@ def _find(args: list[Word]) -> None:
         i += 1
 
 
+def _netstat(_rest: list[str], used: list[tuple[str, str]]) -> None:
+    if ("n", "") not in used:
+        raise Unproven("netstat-looks-up-names")
+
+
 def _date(rest: list[str], _used: list[tuple[str, str]]) -> None:
     if any(not word.startswith("+") for word in rest):
         raise Unproven("date-sets-the-clock")
@@ -404,7 +416,7 @@ def _date(rest: list[str], _used: list[tuple[str, str]]) -> None:
 
 GH_READ = {"pr": "view list diff checks status", "issue": "view list status", "run": "view list watch", "repo": "view", "release": "view list",
            "search": "code commits issues prs repos", "workflow": "view list", "label": "list", "project": "view list item-list field-list"}
-GH = Options(flags="c", values="RqLsAlSHBjbaetu", long="comments log log-failed name-only patch required exit-status watch fail-fast verbose draft "
+GH = Options(flags="c", values="RqLsAlSHBjbaetu", grouped=False, glued=False, long="comments log log-failed name-only patch required exit-status watch fail-fast verbose draft "
              "closed archived include-prs merged compact", long_values="repo json jq template limit state author label search head base job workflow "
              "branch event status user commit interval attempt assignee app milestone mention owner format color order sort language "
              "created updated match extension filename visibility")
@@ -422,7 +434,9 @@ def _gh_values(rest: list[str], used: list[tuple[str, str]]) -> None:
 
 
 GH.check = _gh_values
-GH_SEARCH = replace(GH, check=lambda _rest, used: _gh_values([], used))  # every other word is part of the query
+# In a search, some of the flags above take a value. Every other word is part of the query.
+GH_SEARCH = replace(GH, flags="", long="archived", long_values=GH.long_values + " comments closed merged",
+                    check=lambda _rest, used: _gh_values([], used))
 
 
 def _gh_api(rest: list[str], used: list[tuple[str, str]]) -> None:
@@ -432,7 +446,7 @@ def _gh_api(rest: list[str], used: list[tuple[str, str]]) -> None:
     _gh_values([], used)
 
 
-GH_API = Options(flags="i", values="q", long="paginate slurp include", long_values="jq cache", check=_gh_api)
+GH_API = Options(flags="i", values="q", grouped=False, glued=False, long="paginate slurp include", long_values="jq cache", check=_gh_api)
 
 
 def _gh(args: list[Word]) -> None:
@@ -466,7 +480,7 @@ OPTIONS = {
                     "strip-trailing-cr color minimal", long_values="exclude label width"),
     "file": Options(flags="biLs", long="brief mime mime-type mime-encoding dereference"),
     "tree": Options(flags="adfishDCFpugJXA", values="LIP", long="noreport dirsfirst gitignore prune du"),
-    "hostname": Options(positional=0), "netstat": Options(flags="ano", positional=0),
+    "hostname": Options(positional=0), "netstat": Options(flags="ano", positional=0, check=_netstat),
     "date": Options(flags="uRI", values="dr", long="utc universal iso-8601 rfc-3339 rfc-email", long_values="date reference", words="-Iseconds -Idate",
                     check=_date),
     "docker": Options(flags="aqsl", values="fn", long="all quiet size latest no-trunc digests", long_values="format filter last", first="ps images"),
@@ -552,7 +566,7 @@ def _check(command: Command, dialect: str) -> None:
 
 FOLDER_COMMANDS = {"cd", "set-location"}
 # Also inside another word, such as a script text.
-GIT_WORD = re.compile(r"(?<![\w.-])git(?:\.exe)?(?![\w.-])", re.I)
+GIT_WORD = re.compile(r"(?<![\w.-])git(?:\.(?:exe|cmd|bat|com))?(?![\w.-])", re.I)
 
 
 # One folder name. Spaces at the ends, quotes and a last dot would be read differently by Windows, git or this check.
@@ -567,12 +581,13 @@ def _folders(commands: list[Command], cwd: Path | None, roots: list[Path], conta
     """Every folder each command may run in. A ``cd`` may fail, so only ``cd x && command`` is sure to have left the old one."""
     from .grammar import _resolve_target, is_within
 
-    def move(base: set[Path | None], target: str) -> set[Path | None]:
+    def move(base: set[Path | None], word: Word) -> set[Path | None]:
         if container:
             return {None}
+        target = word.text
         names = re.split(r"[\\/]", target)
         up = ".." in names
-        if not FOLDER_PATH[dialect].fullmatch(target) or any(name.endswith(".") and name not in (".", "..") for name in names):
+        if word.glob or target.startswith("~") != word.home or not FOLDER_PATH[dialect].fullmatch(target) or any(name.endswith(".") and name not in (".", "..") for name in names):
             raise Unproven("folder")
         if up and re.search(r"(?:^|[\\/])(?!\.\.?[\\/])[^\\/]+[\\/](?:.*[\\/])?\.\.(?:[\\/]|$)", target):
             raise Unproven("folder")  # a/..
@@ -596,7 +611,7 @@ def _folders(commands: list[Command], cwd: Path | None, roots: list[Path], conta
         if command.name.lower() in FOLDER_COMMANDS:
             if len(command.words) != 2 or command.words[1].glob or command.words[1].text.startswith("-") or "|" in (command.before, command.after):
                 raise Unproven("cd")
-            here = move(here, command.words[1].text)
+            here = move(here, command.words[1])
             seen |= here
             if not sure:
                 here = set(seen)
