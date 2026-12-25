@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 from typing import Any
 
 from .gate import Operation, Verdict
@@ -22,19 +23,23 @@ CODEX_KEYS = {"command", "cmd", "description", "cwd", "workdir", "timeout", "tim
               "sandbox_permissions", "justification", "with_escalated_permissions", "yield_time_ms",
               "max_output_tokens", "shell", "login", "tty"}
 CLAUDE_KEYS = {"command", "description", "timeout", "run_in_background", "dangerouslyDisableSandbox"}
-PWSH = re.compile(r"(?:^|[\\/])(?:pwsh|powershell)(?:\.exe)?$", re.I)
+# By name or from a system folder. A file in the project with the same name is not PowerShell.
+PWSH = re.compile(r"(?:[a-z]:\\(?:Program Files(?: \(x86\))?|Windows)\\(?:[\w .-]+\\)*)?(?:pwsh|powershell)(?:\.exe)?", re.I)
+PWSH_FLAGS = {"-noprofile", "-nologo", "-noninteractive"}
 
 
-def _command(value: Any) -> str | None:
+def _command(value: Any) -> tuple[str | None, str | None]:
+    """The command text and the shell that reads it, when the event names one."""
     if isinstance(value, str):
-        return value
+        return value, None
     if isinstance(value, list) and all(isinstance(v, str) for v in value) and value:
-        if PWSH.search(value[0]) and len(value) >= 3 and value[-2].lower() in ("-command", "-c"):
-            return value[-1]
+        if (PWSH.fullmatch(value[0]) and ".." not in value[0] and len(value) >= 3 and value[-2].lower() in ("-command", "-c")
+                and {flag.lower() for flag in value[1:-2]} <= PWSH_FLAGS):
+            return value[-1], "powershell"
         if value[0] in ("bash", "sh", "/bin/bash", "/bin/sh") and len(value) == 3 and value[1] in ("-c", "-lc"):
-            return value[2]
-        return " ".join(value)
-    return None
+            return value[2], "bash"
+        return shlex.join(value), None  # started without a shell: only what both shells read the same way
+    return None, None
 
 
 def normalize(harness: str, event: dict[str, Any]) -> Operation | None:
@@ -53,13 +58,13 @@ def normalize(harness: str, event: dict[str, Any]) -> Operation | None:
             return None
         if "cwd" in args and "workdir" in args and args["cwd"] != args["workdir"]:
             return None
-        command = _command(args.get("command", args.get("cmd")))
+        command, dialect = _command(args.get("command", args.get("cmd")))
         cwd = args.get("workdir") or args.get("cwd") or event.get("cwd")
         if command is None:
             return None
         return Operation(harness, "PermissionRequest", str(event.get("tool_name") or ""), command,
                          cwd if isinstance(cwd, str) else None, event.get("permission_mode"),
-                         event.get("session_id"), {"escalation": args.get("sandbox_permissions")})
+                         event.get("session_id"), {"escalation": args.get("sandbox_permissions")}, dialect)
     if harness == "cursor":
         if event.get("hook_event_name", "beforeShellExecution") != "beforeShellExecution":
             return None
@@ -93,12 +98,12 @@ def normalize(harness: str, event: dict[str, Any]) -> Operation | None:
             return None
         args = event.get("tool_input")
         args = args if isinstance(args, dict) else {}
-        command = _command(args.get("command") or args.get("cmd"))
+        command, dialect = _command(args.get("command") or args.get("cmd"))
         if command is None:
             return None
         return Operation(harness, "PreToolUse", str(event.get("tool_name") or ""), command,
                          event.get("cwd") if isinstance(event.get("cwd"), str) else None,
-                         event.get("permission_mode"), event.get("session_id"))
+                         event.get("permission_mode"), event.get("session_id"), dialect=dialect)
     return None
 
 

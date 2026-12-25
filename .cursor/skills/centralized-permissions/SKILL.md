@@ -88,7 +88,7 @@ python -m scripts.manage_permissions verify
    ```
    Inspect the output table and unified diffs. Ensure only managed permission keys are modified.
 2. **Review Invariants:**
-   - Claude: `defaultMode: "auto"` with `PermissionRequest` hook (`matcher: "Bash|PowerShell"`, `timeout: 15`) placed at index `0` ahead of notification hooks.
+   - Claude: `defaultMode: "auto"` with `PermissionRequest` hook (`matcher: "Bash|PowerShell"`, `timeout: 15`, no `onFailure`: a failure must ask, not deny) placed at index `0` ahead of notification hooks.
    - Codex: `approvals_reviewer = "auto_review"`, `on-request` + `workspace-write` (`network_access = false`).
    - Cursor CLI: `approvalMode = "auto-review"`, `sandbox: {"readBoundary": "workspace"}`, `terminalAllowlist`.
    - Antigravity CLI: `agentMode: "auto"`, `allowNonWorkspaceAccess: true` on Windows (setting `false` on Windows injects POSIX `readonly /` causing `sandbox configuration error: readonly /: non-absolute file path`), `user_home` stripped from `trustedWorkspaces`, and `~` expanded via `os.path.expanduser()` on all `read_file`/`write_file` deny rules (preventing `deny ~/.ssh: non-absolute file path`). To stop per-tool MCP prompt loops in batch workflows, add `"mcp(<server>/<tool>)"` entries for the read-only tools under `permissions.allow` in `~/.gemini/antigravity-cli/settings.json` and reload the CLI. Use `"mcp(<server>/*)"` only for a server with no write or delete tools, because it allows them all. `manage_permissions apply` replaces that whole list, so add the entries again after each apply; don't put them in `permission-policy.json`, whose allow entries are written as `command(...)`. Antigravity enforces a hardcoded system protection boundary on `settings.json`: never bypass it via shell; direct the user to `/permissions` or a timestamped-backup + BOM-free `[IO.File]::WriteAllText(..., [Text.UTF8Encoding]::new($false))` merge snippet and verify via `ConvertFrom-Json`.
@@ -107,6 +107,8 @@ python -m scripts.manage_permissions verify
    ```bash
    python -m scripts.manage_permissions sync-infra --direction to-runtime
    ```
+   A T2 pattern only names a candidate. `infra/jev/src/jev_engineering/permission/readonly.py` must also prove that the command
+   only reads, or the user is asked. Add a new read-only command there, with tests for its options that write or start programs.
 2. Test a specific command (do not pass literal T0 destructive strings on the shell command line, as the active `PreToolUse` hook will block the outer shell call; test T0 cases via `verify` pytest instead):
    ```bash
    python -m scripts.manage_permissions classify -- "my-tool --arg"

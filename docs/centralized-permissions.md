@@ -4,7 +4,7 @@ title: "Centralized Permission Auto-Approval & Harness Governance"
 description: "Unified permission auto-approval gate, command classification tiers and cross-harness hook contracts."
 resource: centralized-permissions.md
 tags: [permissions, hooks, governance]
-timestamp: 2026-10-25T00:00:00Z
+timestamp: 2026-12-24T00:00:00Z
 okf_version: 0.1
 ---
 # Centralized Permission Auto-Approval & Harness Governance
@@ -33,7 +33,8 @@ The centralized permission architecture replaces disparate, ever-expanding local
 harness hook ──► adapter.normalize ──► gate.decide ────────────────────────────────────────► adapter.encode
  (per harness)    Operation{harness,     1 Hard screen  (policy.screen: deny/ask)              approve  │ fallback
                   tool, command, cwd,    2 Segment classify (T0..T4)                            (native  │ (ask /
-                  mode, session}         3 Enrollment  (repo under D:\Projects)                 allow)   │ abstain)
+                  mode, session,         3 Enrollment  (repo under D:\Projects)                 allow)   │ abstain)
+                  dialect}                 T2: the repository's own git settings
                                          4 Tier-1 Jev: per-question Noul >= (0.88/0.80/0.75)
                                          5 Tier-2 Coin-Flip (0.45 <= min < thresh):
                                            synthet-agent-swarm decide (Flash/Mini <= 4.5s)
@@ -58,9 +59,55 @@ Compound commands are split on `&&`, `||`, `;`, `|`, and newlines for both bash 
 |---|---|---|---|---|
 | **T0** | **Deny** | Native deny rule | No | `diskpart`, `format`, `reg delete`, `Set-ExecutionPolicy`, destructive disk/VM resets, `.git/config` mutations. |
 | **T1** | **Human Ask** | Native prompt | No | `git push`, `gh pr create/merge`, `git reset --hard`, `git clean`, `docker compose down`, dependency installs (`npm/pip/uv install`), remote network requests (`curl` to external hosts), process termination (`Stop-Process`, `taskkill`). |
-| **T2** | **Static-Safe** | Broad native allow | No | Read-only inspection: `git status/diff/log/show/branch/rev-parse/merge-base/check-ignore`, `rg`, `grep`, `findstr`, `netstat`, `ls`, `dir`, `cat`, `head`, `tail`, `wc`, read-only `sed` (no `-i`), `Get-Content`, `Get-ChildItem`, `Test-Path`. |
-| **T3** | **Jev-Eligible** | Native prompt | **Yes** ($\ge 0.98$) | Project code execution within workspace: `python <script>`, `pytest`, `npm test`, `dotnet build/test`, `cargo check/test`, `uv run`, local git writes (`git add`, `git commit -m`, `git switch`), local file creation/moving in repo/scratch. |
-| **T4** | **Unclassified** | Native prompt | No | Unknown commands or custom binaries. Abstains and prompts the user; mined for future classification. |
+| **T2** | **Static-Safe** | Broad native allow | No | Plainly written commands [proven to only read](#how-t2-is-proven): `git status/diff/log/show/branch/rev-parse/merge-base/check-ignore`, `rg`, `grep`, `netstat`, `ls`, `cat`, `head`, `tail`, `wc`, `sed -n 1,20p`, `Get-Content`, `Get-ChildItem`, `Test-Path`. |
+| **T3** | **Jev-Eligible** | Native prompt | **Yes** (at least 0.88 / 0.80 / 0.75 per question) | Project code execution within workspace: `python <script>`, `pytest`, `npm test`, `dotnet build/test`, `cargo check/test`, `uv run`, local file creation/moving in repo/scratch. |
+| **T4** | **Unclassified** | Native prompt | No | Unknown commands or custom binaries, and T2 candidates that can't be proven. Abstains and prompts the user; mined for future classification. |
+
+### How T2 is proven
+
+The T2 patterns in the policy look at how a segment starts, so they only name candidates. `readonly.py` must then read the whole
+command. Anything it doesn't read with certainty becomes T4 and goes to the native prompt.
+
+- **Plain commands only:** bare words and whole quoted words with a space between them, joined by `&&`, `||`, `;`, `|` or a line
+  break. `2>&1` and `2>/dev/null` (`2>$null` in PowerShell) may stand at the end of a command. `cd 'D:/x' && git show HEAD:a | head -5`
+  passes.
+- **What asks:** variables, `$(...)`, assignments, loops, `if`, comments, heredocs, redirects into files, glued quotes such as
+  `'a'b`, a `*` outside a folder path such as `src/*.py`, nested shells, and every PowerShell expression or script block. Many of
+  these are harmless. Asking for them is on purpose, because a reader that understood them was wrong three times.
+- **Commands and options:** listed in `readonly.py`, with exact option names. `git diff --output=F`, `git diff --outp=F`, `sort -oF`,
+  `rg --pre=X` and `sed 's/a/b/w F'` ask. `sed` passes only as `sed -n 1,20p file`. `awk`, `jq` and `docker logs` always ask.
+- **Shell:** Claude Code's tool name says which shell reads the command. Other harnesses don't say it, and Codex calls every shell
+  `Bash`. Then the command must be proven for both shells, so most programs other than `git`, `gh` and `rg` ask.
+- **Paths:** network shares, `/proc`, `/dev` and PowerShell drives such as `env:` ask, wherever they stand in a word. A path with a
+  `*` can't contain `..` or a part such as `.*`, which also stands for `..`.
+- **Secrets:** each word is compared with usual names such as `.env`, `id_rsa`, `.netrc` and `*.key`, also behind an option letter
+  and with a `*` (`./s*` could be `secrets.json`). Bash commands that only list names, such as `ls` and `find`, are exempt. A secret in
+  a file with another name isn't recognized.
+- **Repository:** before a git command is approved, `gitrepo.py` reads the settings of every folder that a `cd` or `git -C` in the
+  command may lead to. Settings and hooks that can start a program (`core.fsmonitor`, `diff.*.textconv`, `pager.*`, `filter.*`,
+  `post-index-change`) or that aren't known send the command to the prompt. So do folder names with quotes or outer spaces, `..`
+  behind a junction or symbolic link, and a repository that keeps
+  objects elsewhere (`objects/info/alternates`). Some paths that the repository stores are checked too: a network share in its settings,
+  `.git` file, `commondir` or worktree list asks, and so does an index that names a file outside. Addresses of remotes are exempt, because
+  reading doesn't contact them. Reason in the log: `git-repo:...` or `not-proven:folder...`.
+  Git itself writes `core.worktree` into the settings of a submodule, so `git status` and `git diff` ask in a repository with submodules.
+- **Accepted limit: a prepared project can make git contact another computer.** Git follows paths in more places than the gate reads,
+  such as a `.git` file in a subfolder (`git status`) or file names inside a commit (`git show`). If such a path names a network share,
+  Windows may send the user's sign-in data (a password hash) to that computer. Git does the same without the gate. Unpack
+  archives from others outside your repositories. A symbolic link or junction that leads to a share isn't recognized either.
+- **Git and the model:** Jev never decides about git. `git commit`, `git fetch` and any command that mixes git with a T3 part, such as
+  `pytest && git status`, go to the prompt. Git calls inside a script or test run aren't visible to the gate.
+- **Settings of your own** (user git config, shell profile, programs on `PATH`) are trusted.
+
+T2 means "changes nothing". It doesn't mean "shows nothing private": a search through a whole folder can print secrets.
+A list of files that a program reads itself, as in `sha256sum -c list`, can still point to a secret file or a network share.
+
+To let another command pass, add it to `readonly.py` with a test for its harmful options. A policy pattern alone isn't enough. Don't
+teach the reader more shell syntax without adding its pieces to `tests/test_permission_shells.py`, which compares it with real Bash
+and PowerShell.
+
+The `native.allow` prefixes are not checked this way. A harness applies them itself, before the hook, so `git diff:*`
+there still allows `git diff --output=F`.
 
 ### Claude-only rule lists
 
@@ -112,6 +159,26 @@ Antigravity notes:
 
 ---
 
+### Hook commands and the switch for Jev
+
+`installer.hook_command` builds the command line for each harness.
+
+- Python starts with `-I`. Without it, `python -m` imports from the project folder first, so a `json.py` in a project would
+  run on every request.
+- Claude Code runs hook commands in Git Bash on Windows. Unquoted backslashes disappear there, so the path is quoted and
+  uses forward slashes. The earlier unquoted `uv run` command never started the gate: the dialog appeared and nothing was logged.
+- Codex needs the level `{"hooks": [...]}` under `PermissionRequest`. A flat entry isn't loaded.
+- The hook only runs when Claude Code is about to ask. In auto mode its classifier answers most commands first; those never reach
+  the gate and aren't in its log. In `plan`, `dontAsk` and bypass modes the gate leaves the decision to Claude Code.
+- The session's folder must be in an enrolled repository, a direct child of the projects folder. Sessions elsewhere, such as in a
+  `*.worktrees` folder, keep asking (`unenrolled-cwd`).
+- Don't add `"onFailure": "block"` to a `PermissionRequest` hook. A failure would then deny the request instead of asking.
+
+`hook --harness <name> --no-jev` never calls a model. T2 is still approved and T3 goes to the native prompt
+(`jev-disabled` in the log). Use it for the first stage on a machine.
+
+---
+
 ## 5. Option Routing (Implementation Choices)
 
 When an agent prompts with architectural or implementation choices (e.g., Antigravity `ask_question`, Claude option prompts), the request can be evaluated through Jev Choice:
@@ -150,7 +217,7 @@ python -m scripts.manage_permissions audit --since 7d
 # 6. Mine command catalog from transcripts across all harnesses
 python -m scripts.manage_permissions catalog --since 30d --out catalog.json
 
-# 7. Test how a specific command classifies
+# 7. Test how a specific command classifies (the gate itself also accepts --shell bash|powershell)
 python -m scripts.manage_permissions classify -- "docker exec db psql -c 'select 1'"
 
 # 8. Run full verification test suite and infra/jev parity check
@@ -212,4 +279,4 @@ On Windows workstations, cross-harness lifecycle and permission hooks have speci
 
 2. **GUI Environment PATH Boundaries:**
    - GUI desktop applications (Cursor IDE, Antigravity) do not run shell profile scripts (such as PowerShell `$PROFILE`) on startup. Consequently, binaries located in WinGet or Cargo paths (such as `uv.exe`) may not be on their `PATH`.
-   - **Rule:** Hook definitions for GUI harnesses must invoke Python directly via the resolved virtual environment path (`D:\Projects\_agent-infra\jev\.venv\Scripts\python.exe`) rather than relying on bare `uv run`. Terminal-native harnesses (Claude Code in PowerShell) can safely use `uv run`.
+   - **Rule:** Hook definitions for GUI harnesses must invoke Python directly via the resolved virtual environment path (`D:\Projects\_agent-infra\jev\.venv\Scripts\python.exe`) rather than relying on bare `uv run`. Claude Code needs the same direct path, quoted and with forward slashes, because it runs hooks in Git Bash. The Cursor and Codex entries still use `uv run`; where `uv` isn't on their `PATH`, change them to the direct path.

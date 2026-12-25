@@ -16,7 +16,7 @@ Each harness has its own permission model: TOML prefix rules, SQLite state blobs
 lifecycle hooks. Left unmanaged, interactive "Always Allow" approvals accumulate into hundreds of
 one-off rules per harness, including raw shells and home-root workspace trust. The centralized
 permission gate gives every harness a deterministic native floor (block T0 catastrophic commands,
-prompt on T1 high-risk mutations, auto-allow T2 read-only inspection) and routes borderline T3
+prompt on T1 high-risk mutations, auto-allow T2 commands proven to only read) and routes borderline T3
 commands through lifecycle hooks to a semantic reviewer.
 
 ## Cross-harness comparison matrix
@@ -30,7 +30,7 @@ commands through lifecycle hooks to a semantic reviewer.
 | **Sandbox Mechanism** | Native OS / WSL boundary | `sandbox_mode = "workspace-write"` | Optional CLI sandbox (disabled on Win) | `enableTerminalSandbox: true`<br>`allowNonWorkspaceAccess: false` | None (host execution) |
 | **Rule Syntax** | `Bash(git diff:*)`<br>`PowerShell(rg:*)`<br>`Read(**/.env)` | `prefix_rule(pattern=["git", "push"], decision="prompt")` | CLI: `Shell(git status)`<br>IDE: prefix tokens in `yoloCommandAllowlist` | `command(git status:*)`<br>`read_file(C:\path)`<br>`mcp(server/tool)` | `Bash(git status *)`<br>`Read(~/.ssh/**)` |
 | **Hook Intercept Event** | `PermissionRequest` (`Bash\|PowerShell`)<br>`PreToolUse` (advisory) | `PermissionRequest` | `beforeShellExecution` | `PreToolUse` (`run_command\|ask_permission`) | `PreToolUse` |
-| **Can Hook Auto-Approve?** | **Yes** (`decision.behavior = "allow"`) | **Yes** (`decision.behavior = "allow"`) | **Yes** (`permission = "allow"`) *(CLI only)* | **Yes** (`decision = "allow"`) | **No** (Wire only supports `deny`/`ask`/`defer`) |
+| **Can Hook Auto-Approve?** | **Yes** (`decision.behavior = "allow"`) | **Yes** (`decision.behavior = "allow"`) | **Yes** (`permission = "allow"`) *(CLI only)* | **Yes** (`decision = "auto_approve"`) | **No** (Wire only supports `deny`/`ask`/`defer`) |
 | **Fail-Closed Fallback** | `{}` (Native auto/dialog prompt) | `{}` (Native reviewer/dialog prompt) | `{"permission": "ask"}` (`failClosed: true`) | `{"decision": "ask"}` / `"force_ask"` | `{"decision": "ask"}` |
 
 ---

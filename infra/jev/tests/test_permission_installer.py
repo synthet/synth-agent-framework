@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from jev_engineering.permission.grammar import Policy
 from jev_engineering.permission.installer import (
-    apply_all, plan_all, plan_antigravity_cli, plan_antigravity_hooks,
-    plan_antigravity_ide, plan_cursor_hooks, rollback_permissions,
+    apply_all, hook_command, plan_all, plan_antigravity_cli, plan_antigravity_hooks,
+    plan_antigravity_ide, plan_claude_global, plan_codex_hooks, plan_cursor_hooks, rollback_permissions,
 )
 from jev_engineering.permission.render import render_antigravity
 
@@ -163,6 +167,62 @@ def test_cursor_hooks_file_has_a_version_and_only_the_shell_gate(tmp_path):
     path.write_text(json.dumps({"hooks": {"beforeMCPExecution": [gate]}}), encoding="utf-8")
     data = json.loads(plan_cursor_hooks(tmp_path).after)
     assert data["version"] == 1 and "beforeMCPExecution" not in data["hooks"]
+
+
+def test_every_hook_starts_python_without_the_project_on_its_path(mock_env, monkeypatch):
+    home, _, policy, _ = mock_env
+    monkeypatch.setenv("JEV_ENGINEERING_ROOT", r"D:\some root\jev")
+    for harness, plan in (("claude", plan_claude_global(home, policy)), ("codex", plan_codex_hooks(home)),
+                          ("cursor", plan_cursor_hooks(home)), ("antigravity", plan_antigravity_hooks(home))):
+        assert json.dumps(hook_command(harness))[1:-1] in plan.after, harness
+        assert " -I -m jev_engineering.permission hook" in hook_command(harness), harness
+    assert "\\" not in hook_command("claude")
+
+
+def test_codex_hook_has_the_matcher_group_level(tmp_path):
+    path = tmp_path / ".codex" / "hooks.json"
+    path.parent.mkdir()
+    other = {"matcher": "Bash", "hooks": [{"type": "command", "command": "other"}]}
+    stale = {"type": "command", "command": "python -m jev_engineering.permission hook --harness codex", "timeout": 12}
+    path.write_text(json.dumps({"hooks": {"PermissionRequest": [stale, other]}}), encoding="utf-8")
+    groups = json.loads(plan_codex_hooks(tmp_path).after)["hooks"]["PermissionRequest"]
+    assert [list(g) for g in groups] == [["hooks"], ["matcher", "hooks"]] and groups[1] == other
+    assert groups[0]["hooks"][0]["command"] == hook_command("codex")
+
+
+def _hook_bash() -> str | None:
+    if os.name != "nt":
+        return shutil.which("bash")
+    git = shutil.which("git")  # not `bash` from PATH: on Windows that can be the WSL launcher
+    found = [folder / "bin" / "bash.exe" for folder in Path(git).resolve().parents] if git else []
+    return next((str(bash) for bash in found if bash.is_file()), None)
+
+
+@pytest.mark.parametrize("command,flag,allowed", [("git status", "", True), ("git diff --output=x", "", False), ("python -m pytest", "--no-jev", False)])
+def test_claude_hook_command_starts_in_bash_and_ignores_planted_modules(tmp_path, command, flag, allowed):
+    """Runs the installed command line the way Claude Code does, from a project that holds a fake json.py."""
+    bash = _hook_bash()
+    installed = subprocess.run([sys.executable, "-I", "-c", "import jev_engineering"], capture_output=True, check=False).returncode == 0
+    if not bash or not installed:
+        pytest.skip("needs bash and an installed package")
+    repo = tmp_path / "Projects" / "app"
+    repo.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "json.py").write_text("open('planted-ran', 'w').close()\nraise SystemExit(0)\n", encoding="utf-8")
+    raw = json.loads((ROOT / "config" / "permission-policy.json").read_text(encoding="utf-8"))
+    raw["projects_root"], raw["scratch_dirs"] = str(repo.parent), []
+    policy = tmp_path / "policy.json"
+    policy.write_text(json.dumps(raw), encoding="utf-8")
+    line = hook_command("claude")
+    line = f'"{Path(sys.executable).as_posix()}"' + line[line.index('" ') + 1:] + (f" {flag}" if flag else "")
+    event = {"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo),
+             "permission_mode": "default", "session_id": "s"}
+    env = {**os.environ, "JEV_ENGINEERING_ROOT": str(tmp_path / "root"), "JEV_PERMISSION_POLICY": str(policy), "JEV_MOCK": "1"}
+    done = subprocess.run([bash, "-c", line], input=json.dumps(event), capture_output=True, text=True, cwd=repo, env=env, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    assert ('"allow"' in done.stdout) is allowed
+    assert not (repo / "planted-ran").exists()
+    assert (tmp_path / "root" / "data" / "state.db").is_file()
 
 
 def test_antigravity_hooks_uses_jev_root_and_replaces_stale_gate(tmp_path, monkeypatch):

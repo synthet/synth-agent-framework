@@ -6,11 +6,12 @@ Tiers (riskiest wins across the segments of a compound command):
 - ``T1`` human: always ask the user; Jev is not called.
 - ``T4`` unknown: not classified; native fallback; Jev is not called.
 - ``T3`` Jev-eligible: approved only if every Jev check passes the threshold.
-- ``T2`` static-safe: read-only inspection; approved without Jev.
+- ``T2`` static-safe: proven to only read (``readonly.py``); approved without Jev.
 
 T0/T1 patterns are searched anywhere in the command (including heredoc bodies and script
 blocks), so a dangerous word anywhere forces a human decision. T2/T3 patterns are anchored at
-the start of each segment after navigation/environment prefixes are removed.
+the start of each segment after navigation/environment prefixes are removed. A T2 pattern only makes a segment a
+candidate: ``readonly.prove`` must then read the whole command, or it becomes T4.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from ..policy import screen
+from .readonly import GIT_WORD, PROTECTED, prove
 
 ORDER = {"T0": 0, "T1": 1, "T4": 2, "T3": 3, "T2": 4}  # lower = riskier
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
@@ -33,7 +35,7 @@ SH_ASSIGN = re.compile(r"^(?:export\s+|local\s+|declare\s+)?[A-Za-z_][A-Za-z0-9_
 NAV = re.compile(r"^(?:cd|pushd|popd|chdir|Set-Location|sl|Push-Location|Pop-Location)\b\s*(.*)$", re.I)
 WRAPPERS = re.compile(r"^(?:timeout(?:\s+-\S+(?:\s+\S+)?)*\s+\d+[smhd]?|time|nice(?:\s+-n\s+-?\d+)?|nohup|env|command|exec|sudo|MSYS_NO_PATHCONV=\S+)\s+", re.I)
 CALL_OP = re.compile(r"^[&.]\s+")
-REDIRECT = re.compile(r"(?<![0-9&<>])(?:[1]?>>?|\*>)\s*(\"[^\"]+\"|'[^']+'|[^\s;|&)]+)")
+REDIRECT = re.compile(r"(?<![<>])(?:>>?\|?|>&(?![\d-]))\s*(\"[^\"]+\"|'[^']+'|[^\s;|&)]+)")
 NULL_TARGETS = re.compile(r"^(?:/dev/null|nul|\$null|&\d|con)$", re.I)
 EXPRESSION = re.compile(r"^(?:\$|\[|@?['\"]|\d|-?\$)")
 GIT_C = re.compile(r"\bgit\s+-C\s+(\"[^\"]+\"|'[^']+'|\S+)")
@@ -133,6 +135,7 @@ class Classification:
     tier: str
     rule: str
     segments: list[dict[str, str]] = field(default_factory=list)
+    git: list[tuple[Path | None, str]] = field(default_factory=list)  # (folder, subcommand) of each git call to check before approval
 
     def as_dict(self) -> dict[str, Any]:
         return {"tier": self.tier, "rule": self.rule, "segments": self.segments}
@@ -263,8 +266,10 @@ def _first(rules: list[Rule], text: str, anchored: bool) -> Rule | None:
 
 
 def classify(command: str, policy: Policy, *, cwd: Path | None = None,
-             allowed_roots: list[Path] | None = None, _depth: int = 0, _container: bool = False) -> Classification:
+             allowed_roots: list[Path] | None = None, dialect: str | None = None, _depth: int = 0,
+             _container: bool = False) -> Classification:
     """``allowed_roots`` are where navigation, ``git -C`` and redirects may point (repo + scratch).
+    ``dialect`` is the shell that will read the command: ``bash``, ``powershell`` or None (unknown).
     Inside ``docker exec`` (``_container``) host path checks do not apply."""
     command = command or ""
     if not command.strip():
@@ -282,13 +287,22 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
             return Classification(tier, rule.id)
 
     roots = list(allowed_roots or [])
+    folders = [cwd]  # a relative target counts from every folder the command may change to
+    for seg in split_segments(command) if not _container else ():
+        for nav in strip_prefixes(seg)[1]:
+            folders += [Path(p) for base in list(folders) if (p := _resolve_target(_substitute(nav, variables), base))]
+        if len(folders) > 64:
+            return Classification("T4", "too-many-folders")
     for m in REDIRECT.finditer(_mask_quotes_and_heredocs(command)) if not _container else ():
         target = _substitute(m.group(1), variables)
         if NULL_TARGETS.match(target.strip("'\"")):
             continue
-        resolved = _resolve_target(target, cwd)
-        if resolved is None or not is_within(resolved, roots):
-            return Classification("T1", f"redirect-outside:{m.group(1)[:60]}")
+        for folder in folders:
+            resolved = _resolve_target(target, folder)
+            if resolved is None or re.search(r"[*?\[`]", target) or not is_within(resolved, roots):
+                return Classification("T1", f"redirect-outside:{m.group(1)[:60]}")
+            if PROTECTED.search(resolved):
+                return Classification("T1", f"redirect-protected:{m.group(1)[:60]}")
     for m in GIT_C.finditer(command) if not _container else ():
         resolved = _resolve_target(_substitute(m.group(1), variables), cwd)
         if resolved is None or not is_within(resolved, roots):
@@ -298,6 +312,8 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
     worst = "T2"
     worst_rule = "static-safe"
     inline = False
+    read_only: list[str] = []  # whole parts; `segments` is shortened for the log
+    git: list[tuple[Path | None, str]] = []
     for seg in split_segments(command):
         text, nav = strip_prefixes(seg)
         for target in nav if not _container else ():
@@ -313,7 +329,7 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
         if wrapped and _depth < 2:
             container = wrapped.re is DOCKER_EXEC
             inner = _unquote(wrapped.group(3) if container else wrapped.group(1))
-            sub = classify(inner, policy, cwd=cwd, allowed_roots=allowed_roots, _depth=_depth + 1,
+            sub = classify(inner, policy, cwd=cwd, allowed_roots=allowed_roots, dialect=_inner_dialect(text, container), _depth=_depth + 1,
                            _container=_container or container)
             tier, rule_id = sub.tier, ("docker-exec:" if container else "wrap:") + sub.rule
             if container:
@@ -321,6 +337,9 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
                     tier = "T3"  # a container is shared state: never approve without Jev
                 elif tier == "T4":
                     tier = "T1"  # unknown container payload: require human review
+            git += sub.git
+            if tier == "T2":
+                read_only.append(seg)
             segments.append({"segment": seg[:200], "tier": tier, "rule": rule_id})
             worst, worst_rule = _worse(worst, worst_rule, tier, rule_id)
             continue
@@ -343,6 +362,7 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
             text = re.sub(r"^(['\"])([^'\"]+)\1", lambda m: m.group(2).replace(" ", "_"), text)
             text = re.sub(r"^\S*[\\/](python|py|node|pwsh|powershell)(?:\.exe)?\b", r"\1", text, flags=re.I)
         elif EXPRESSION.match(text):
+            read_only.append(seg)
             segments.append({"segment": seg[:200], "tier": "T2", "rule": "expression"})
             continue
         rule = _first(policy.rules["T2"], text, anchored=True)
@@ -355,11 +375,30 @@ def classify(command: str, policy: Policy, *, cwd: Path | None = None,
         else:
             rule_id = rule.id
             inline = inline or rule.id == "inline-code"
+        if tier == "T2":
+            read_only.append(seg)
         segments.append({"segment": seg[:200], "tier": tier, "rule": rule_id})
         worst, worst_rule = _worse(worst, worst_rule, tier, rule_id)
     if inline and len(command) > policy.inline_max_chars and ORDER[worst] > ORDER["T4"]:
         return Classification("T4", "inline-too-long", segments)
-    return Classification(worst, worst_rule, segments)
+    if worst == "T2":
+        proof = prove(command, dialect, cwd, allowed_roots, container=_container)
+        if proof.ok:
+            return Classification("T2", worst_rule, segments, proof.git)
+        return Classification("T4", f"not-proven:{proof.reason}", segments)
+    if worst == "T3":  # Jev judges the T3 parts; it must not have to vouch for a read-only part that hides something
+        for part in read_only:
+            proof = prove(part, dialect, cwd, allowed_roots, container=_container)
+            if not proof.ok:
+                return Classification("T4", f"not-proven:{proof.reason}", segments)
+        if GIT_WORD.search(command):  # settings and hooks can start programs that the model doesn't see
+            return Classification("T4", "git-beside-model", segments)
+    return Classification(worst, worst_rule, segments, git)
+
+
+def _inner_dialect(text: str, container: bool) -> str:
+    head = re.split(r"[\s.]", text, maxsplit=1)[0].lower()
+    return "bash" if container or head in ("bash", "sh", "zsh", "wsl") else "powershell" if head in ("pwsh", "powershell") else head
 
 
 def _worse(cur: str, cur_rule: str, tier: str, rule: str) -> tuple[str, str]:
