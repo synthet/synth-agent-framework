@@ -89,6 +89,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `app-icons` draws the 24 px icon sharp: it shows the 32 px drawing pixel for pixel with a narrower margin instead of scaling it.
+  Icons must now also differ at 24 and 32 px and when mirrored. Copied from synth-brand c36bdc3 (vault-cy0bo). dev-tools 0.5.8.
 - `cross-pc-update-checkouts` says not to run `apply` when no row is approved, which rows a session that was started by the
   question can hold back and not to repeat the question then, and that only agents with a recorded folder are skipped in
   their own checkout (scf-tf9nj). cross-pc 0.9.8.
