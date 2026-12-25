@@ -4,6 +4,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.ci import check_skill_portability as check  # noqa: E402
@@ -60,6 +62,23 @@ def test_scripts_and_commands_are_scanned(tmp_path):
 
 def test_placeholders_and_uri_forms_are_not_machine_paths(tmp_path):
     skill(tmp_path, "safe", body="Use C:/Users/<user>/x, %USERPROFILE%, and handle /c:/Users/name forms.")
+    assert check.check(tmp_path, []) == []
+
+
+@pytest.mark.parametrize("home", ["~", "$HOME", "${HOME}", "%USERPROFILE%", "$env:USERPROFILE"])
+@pytest.mark.parametrize("name", ["SKILL.md", "references/more.md", "templates/spec.py"])
+def test_a_plugin_skill_must_not_run_the_user_level_copy(tmp_path, home, name):
+    path = tmp_path / "plugins/family/skills/tool" / name
+    path.parent.mkdir(parents=True)
+    path.write_text(f"Run it:\npython {home}/.claude/skills/tool/scripts/x.py\n", encoding="utf-8")
+    errors = check.check(tmp_path, [])
+    assert len(errors) == 1 and f"plugins/family/skills/tool/{name}:2: user-level script path" in errors[0]
+
+
+def test_a_plugin_skill_may_name_its_own_scripts_and_the_skill_folders(tmp_path):
+    path = tmp_path / "plugins/family/skills/tool/SKILL.md"
+    path.parent.mkdir(parents=True)
+    path.write_text("python <skill-dir>/scripts/x.py, installed for example under ~/.claude/skills or ~/.agents/skills\n", encoding="utf-8")
     assert check.check(tmp_path, []) == []
 
 
