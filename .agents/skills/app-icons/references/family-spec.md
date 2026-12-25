@@ -15,10 +15,11 @@ this skill's `templates/` and `scripts/` (canonical copy: synthet/synth-brand `i
 | Surround | transparent outside the plate at every size (no black frame on the Windows desktop) |
 | Mark | one idea in silver: gradient `#F8FAFC` to `#C3CFDC` to `#A9B7C6` (x2 0.65, y2 1) on the master, flat `#A9B7C6` on small masters |
 | Safe box | mark inside x/y 224..800 |
-| Distinctness | every mark is recognisable in grayscale; colour is never the differentiator |
+| Distinctness | every mark is recognisable in grayscale at 16, 24 and 32 px; colour is never the differentiator, and neither is direction: a mirrored or turned copy of another mark is the same mark |
 | Variants | release channels share plate and mark; only the glyph tint differs (preview `#6897BB`, nightly `#9876AA`, dev `#CC7832`) |
 | Front-end tint | a second front end of the same app (a terminal UI beside the GUI) uses the same plate and mark with the glyph in `#6A8759` (Darcula green, `frontend_tint` in `tokens.json`), so the two shortcuts differ by colour. The grayscale rule still holds: the mark itself is shared. Example: Synthet Commander's `scmd.exe` (`render_icons.py --tint #6A8759`) |
 | Small sizes | hand-simplified `mark-32.svg` (bars >= 96 units, 32-unit grid) and `mark-16.svg` (bars >= 128 units, 64-unit grid). At 16 px the safe-box edges 224 and 800 fall on half pixels (3.5 and 12.5 px), so 16 px edges sit on 256..768 or 192..832; at 16 px keep only the element that tells the mark apart |
+| 24 px | the 32 px master shown pixel for pixel: the renderer crops the view to 128..896 and draws the plate at x/y 160, size 704, radius 144 (`frame_24` in `tokens.json`). Scaling it to 24 px would put every edge between two pixels. So a `mark-32.svg` must stay inside x/y 192..832 |
 | Rendering | rasterise each size directly from the vector (never downscale from 1024) |
 | Third-party marks | never copy or imitate another product's logo; draw the project's own idea |
 
@@ -33,11 +34,11 @@ this skill's `templates/` and `scripts/` (canonical copy: synthet/synth-brand `i
 | Vexlum Mobile | image-scoring-mobile | label tag with a punched hole | [`icons/projects/vexlum-mobile`](https://github.com/synthet/synth-brand/tree/main/icons/projects/vexlum-mobile) |
 | Eye Quality Model | image-scoring-model | almond eye with a pupil | [`icons/projects/eye-quality-model`](https://github.com/synthet/synth-brand/tree/main/icons/projects/eye-quality-model) |
 | Design Tokens | image-scoring-ui | three stepped bars | [`icons/projects/design-tokens`](https://github.com/synthet/synth-brand/tree/main/icons/projects/design-tokens) |
-| Agent SDLC | agent-sdlc | three chevrons | [`icons/projects/agent-sdlc`](https://github.com/synthet/synth-brand/tree/main/icons/projects/agent-sdlc) |
-| BirdWeather Bot | birdweather-telegram-bot | chat bubble with a gull (bot sub-family) | [`icons/projects/birdweather-telegram-bot`](https://github.com/synthet/synth-brand/tree/main/icons/projects/birdweather-telegram-bot) |
+| Agent SDLC | agent-sdlc | three chevrons; two at 16 px | [`icons/projects/agent-sdlc`](https://github.com/synthet/synth-brand/tree/main/icons/projects/agent-sdlc) |
+| BirdWeather Bot | birdweather-telegram-bot | chat bubble with a gull cut out (bot sub-family); the bubble alone at 16 px | [`icons/projects/birdweather-telegram-bot`](https://github.com/synthet/synth-brand/tree/main/icons/projects/birdweather-telegram-bot) |
 | Agent Remote | synth-agent-remote | chat bubble with a `>_` prompt (bot sub-family); at 16 px the bubble keeps the prompt cut out | [`icons/projects/cursor-telegram-bot`](https://github.com/synthet/synth-brand/tree/main/icons/projects/cursor-telegram-bot) |
 | Hetzner MCP | hetzner-mcp | two-unit server rack | [`icons/projects/hetzner-mcp`](https://github.com/synthet/synth-brand/tree/main/icons/projects/hetzner-mcp) |
-| Jev MCP | jev-mcp | bold J | [`icons/projects/jev-mcp`](https://github.com/synthet/synth-brand/tree/main/icons/projects/jev-mcp) |
+| Jev MCP | jev-mcp | balance scales: Jev weighs the evidence and returns a judgment | [`icons/projects/jev-mcp`](https://github.com/synthet/synth-brand/tree/main/icons/projects/jev-mcp) |
 | Lightroom Classic MCP | lightroom-classic-mcp | three sliders with offset knobs | [`icons/projects/lightroom-mcp`](https://github.com/synthet/synth-brand/tree/main/icons/projects/lightroom-mcp) |
 | Lightroom Settings | lightroom-settings | five-point star | [`icons/projects/lightroom-settings`](https://github.com/synthet/synth-brand/tree/main/icons/projects/lightroom-settings) |
 | NWN Modules | nwn-modules | crenellated tower with a door | [`icons/projects/nwn-modules`](https://github.com/synthet/synth-brand/tree/main/icons/projects/nwn-modules) |
@@ -99,9 +100,10 @@ transparent surround, confirms the ICO frame sizes, and that sub-256 frames are 
 `macos/` folder, it also checks the `.icns` sizes and that every frame uses the macOS tile, not the family one.
 
 `lint_icons.py`, which is only in synth-brand, checks the masters themselves for 16 px legibility: coordinates in `mark-16.svg` off the 64-unit
-grid, the share of blurred (partly covered) glyph pixels at 16 px, and pairs of marks whose 16 px renders are too
-similar. It only reports by default; `--strict` exits 1 when anything is flagged.
+grid, the share of blurred (partly covered) glyph pixels at 16 px, and pairs of marks whose glyphs overlap too much
+at 16, 24 or 32 px, also when one is mirrored. `--extra` compares with marks kept in other repos. The overlap ranks
+pairs for a look at the real sizes; it does not replace the look. It only reports by default; `--strict` exits 1 when anything is flagged.
 
 ```
-uv run --with pillow python icons/lint_icons.py [--strict] [--json report.json]
+uv run --with pillow python icons/lint_icons.py [--strict] [--json report.json] [--extra <dir> ...]
 ```
