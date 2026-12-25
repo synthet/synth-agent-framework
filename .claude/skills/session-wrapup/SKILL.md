@@ -95,7 +95,8 @@ Always do this, after the closing and before the summary: a log only names the u
 
 1. Collect the checkouts: every folder and worktree under "Files and branches" in the logs, and the folder of each session.
 2. Follow `cross-pc-save-work` for them, in its backup mode: scan, pack all repositories into one set, verify, copy it to the share, and
-   verify the copy. It only copies, so it needs no commit, push or stash. Pack only what a log names. Other
+   verify the copy. It only copies, so it needs no commit, push or stash. Pack only what a log names, and what you
+   changed yourself: your own log comes later, in step 7. Other
    unfinished work in those repositories can be someone else's: name it with `--left-out` instead. Work of a session that is still open can change
    afterwards: say so.
 3. Record the result:
@@ -108,7 +109,7 @@ python <skill-dir>/scripts/wrapup.py saved <folder> --none "<why>"       # nothi
 
 - When it refuses an item, such as one with a credential or a merge in progress, record it with `--left-out`, so that
   the summary names it, and say so in the report. The same goes for an item that `verify` fails. Never change the checkout to get it through. If nothing could be saved, `--none` gives that reason.
-- A newer log from a session makes the copy outdated: save again into a new set.
+- A log that is newer than the set makes the copy outdated: save again into a new set. Write the summary after this record, not before.
 
 ## 7. Write the summary
 

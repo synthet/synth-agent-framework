@@ -203,6 +203,7 @@ def test_start_can_leave_working_and_waiting_sessions_alone(tmp_path, monkeypatc
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "id-mine")
     assert wrapup.main(["start", str(tmp_path / "wrap"), "--idle"]) == 0
     assert {i["name"] for i in json.loads((tmp_path / "wrap/wrapup.json").read_text())["sessions"]} == {"gallery", "mine"}
+    assert wrapup.main(["start", str(tmp_path / "next"), "--idle", "--skip", "busy"]) == 0  # a name that --idle leaves out anyway
 
 
 def test_the_copy_of_unfinished_work_is_recorded_and_gets_outdated(tmp_path, item, monkeypatch):
@@ -220,6 +221,10 @@ def test_the_copy_of_unfinished_work_is_recorded_and_gets_outdated(tmp_path, ite
     assert wrapup.main(["saved", str(folder), str(copy)]) == 2  # not a set that save-work wrote
     assert wrapup.main(["saved", str(folder), "--none", " "]) == 2 and "saved" not in now()
     (copy / "SHA256SUMS").write_text("", encoding="utf-8")
+    (copy / "manifest.json").write_text("{}", encoding="utf-8")
+    assert wrapup.main(["saved", str(folder), str(copy)]) == 2  # it doesn't say when it was made
+    stamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    (copy / "manifest.json").write_text(json.dumps({"created_utc": stamp}), encoding="utf-8")
     assert wrapup.main(["saved", str(folder), str(copy)]) == 0 and wrapup.unsaved(now()) is None
     assert f"Copy of the unfinished work: `{copy}`" in wrapup.summary(now(), [], None, day)
     os.utime(item["log"], (time.time() + 60, time.time() + 60))

@@ -81,7 +81,7 @@ def load(skill: str, script: str):
 
 wrapup = load("session-wrapup", "wrapup.py")
 spaces = load("session-wrapup", "spaces.py")
-watch, fanout = wrapup.watch, wrapup.fanout
+watch, fanout, save = wrapup.watch, wrapup.fanout, wrapup.save
 
 
 class NotArmed(Exception):
@@ -93,19 +93,6 @@ class NotArmed(Exception):
 
 def state_file() -> Path:
     return fanout.record_file().with_name("shutdown.json")
-
-
-def save(path: Path, data: dict) -> None:
-    """Replace the file in one step, so that a reader never sees half of it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    draft = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    draft.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    for wait in (0.05, 0.1, 0.2, 0.4, 0.8):  # on Windows, a virus scanner or indexer can hold the old file for a moment
-        try:
-            return os.replace(draft, path)
-        except PermissionError:
-            time.sleep(wait)
-    os.replace(draft, path)
 
 
 def read_state() -> Optional[dict]:
@@ -175,8 +162,9 @@ def begun(folder: Path, own: str) -> dict:
     if time.time() - plan["started"] > FRESH:
         raise NotArmed("that wrap-up is too old: begin a new one, in a new folder")
     for item in plan["sessions"]:
-        if not item["own"] and "asked" not in item:
-            item.update(asked=plan["started"], asks=1, late=wrapup.LATE_ALONE)
+        if not item["own"]:  # armed again in the same folder: it gets its requests again, and is reported again
+            item.update(asked=item.get("asked", plan["started"]), asks=1, late=wrapup.LATE_ALONE)
+            item.pop("told", None)
     return plan
 
 
@@ -589,10 +577,10 @@ def unfinished(state: dict, plan: dict) -> list:
     problem = wrapup.unsaved(plan)
     if problem:
         return [problem]
+    newest = max([plan["saved"]["recorded"], *(Path(item["log"]).stat().st_mtime for item in plan["sessions"] if Path(item["log"]).is_file())])
     try:
-        if (folder / "summary.md").stat().st_mtime < max(Path(item["log"]).stat().st_mtime for item in plan["sessions"]
-                                                        if Path(item["log"]).is_file()):
-            return ["summary.md is older than a log: write it again"]
+        if (folder / "summary.md").stat().st_mtime < newest:
+            return ["summary.md is older than a log or than the record of the saved work: write it again"]
     except FileNotFoundError:
         return ["summary.md isn't written yet"]
     return []

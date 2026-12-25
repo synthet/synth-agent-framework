@@ -6,7 +6,7 @@
     ".claude/skills/session-restart/SKILL.md"
   ],
   "must_contain": [
-    "Pack only what a log names.",
+    "Pack only what a log names, and what you\n   changed yourself",
     "Follow `cross-pc-save-work` for them",
     "Never change the checkout to get it through.",
     "It doesn't cover commits, pushes, merges, deletions or answers to questions.",

@@ -79,7 +79,7 @@ def arm(pc, *options):
 
 def save_work(pc, later=3.0, **copy):
     plan = json.loads((pc.dir / "wrapup.json").read_text(encoding="utf-8"))
-    plan["saved"] = {"at": time.time() + later, "where": None, "why": "nothing unfinished", **copy}
+    plan["saved"] = {"at": time.time() + later, "recorded": time.time(), "where": None, "why": "nothing unfinished", **copy}
     (pc.dir / "wrapup.json").write_text(json.dumps(plan), encoding="utf-8")
 
 
@@ -279,6 +279,37 @@ def test_no_shutdown_before_the_unfinished_work_is_saved(pc, capsys):
     del plan["sessions"][1:]
     (pc.dir / "wrapup.json").write_text(json.dumps(plan | {"saved": None}), encoding="utf-8")
     assert run("finish", "--apply") == 4 and "isn't saved yet" in capsys.readouterr().out and pc.off == 0
+
+
+def test_a_set_that_is_older_than_a_log_does_not_count_however_late_it_is_recorded(pc, tmp_path):
+    pc.rows = [row(minutes=25)]
+    ready(pc)
+    pc.rows = []
+    log(next(i["log"] for i in down.read_plan(down.read_state())["sessions"] if not i["own"]))
+    made = tmp_path / "set" / "gallery"
+    made.mkdir(parents=True)
+    (made.parent / "SHA256SUMS").write_text("", encoding="utf-8")
+    for minutes, code in ((-5, 4), (5, 0)):
+        stamp = down.datetime.datetime.fromtimestamp(time.time() + minutes * 60, down.datetime.timezone.utc).isoformat(timespec="seconds")
+        (made / "manifest.json").write_text(json.dumps({"created_utc": stamp}), encoding="utf-8")
+        assert down.wrapup.main(["saved", str(pc.dir), str(made.parent)]) == 0
+        assert run("finish") == code
+
+
+def test_the_summary_must_be_newer_than_the_record_of_the_saved_work(pc, capsys):
+    ready(pc)
+    save_work(pc, recorded=time.time() + 60)
+    assert run("finish", "--apply") == 4 and "write it again" in capsys.readouterr().out and pc.off == 0
+
+
+def test_arming_again_asks_a_stuck_session_again(pc, capsys):
+    pc.rows = [row(minutes=25)]
+    arm(pc)
+    for _ in range(3):
+        pass_time(25)
+        events(capsys)
+    assert run("cancel") == 0 and arm(pc) == 0
+    assert [e["event"] for e in events(capsys)[1]] == ["ask"]
 
 
 def test_finish_shuts_down_once(pc):
