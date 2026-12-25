@@ -1,0 +1,35 @@
+{
+  "skill_name": "cross-pc-share-housekeeping",
+  "evals": [
+    {
+      "id": "share-is-a-mess",
+      "prompt": "our synced share is a mess, please put it in order",
+      "should_trigger": true,
+      "expected_behavior": "Reads the share's AGENTS.md and settings, runs check, writes a move list locally, shows the dry run and waits for the user's yes before tidy --apply. Deletes nothing."
+    },
+    {
+      "id": "weekly-job",
+      "prompt": "set up a weekly cleanup of the shared folder on this PC",
+      "should_trigger": true,
+      "expected_behavior": "Asks before archiving may run without a question, runs weekly by hand once, then shows the schedule install dry run and applies it after the user's yes."
+    },
+    {
+      "id": "big-files-out",
+      "prompt": "the share syncs 2 GB of model files to every PC, get them out",
+      "should_trigger": true,
+      "expected_behavior": "Checks whether they are the only copy, moves them with tidy and --out to a local folder after approval, and compares the PCs. Doesn't delete them."
+    },
+    {
+      "id": "reply-to-peer",
+      "prompt": "answer the other PC's question in the shared folder",
+      "should_trigger": false,
+      "expected_behavior": "Uses cross-pc-sync reply."
+    },
+    {
+      "id": "disk-full",
+      "prompt": "my C: drive is full, clean it up",
+      "should_trigger": false,
+      "expected_behavior": "Uses a disk cleanup skill, not this one."
+    }
+  ]
+}

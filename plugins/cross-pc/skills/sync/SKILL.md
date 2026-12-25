@@ -76,8 +76,10 @@ Lifecycle: **open → done → archived.**
    - it refuses other hosts' threads, anything modified in the last 10 minutes, `*.!sync` partials, and any
      moved entry whose target name already exists there.
 
-   Show the user the dry run and get approval before `--apply`. The peer's replies stay in its own folder;
-   `status` on both hosts shows the thread as `archived` (only with `--all`) until a newer message reopens it.
+   Show the user the dry run and get approval before `--apply`. If the share's own `AGENTS.md` says that the owner
+   allows regular archiving, for example once a week, that is the approval for the threads it describes. The peer's
+   replies stay in its own folder until the peer runs `archive`, which also moves its replies in threads that their
+   sender has archived; `status` on both hosts shows the thread as `archived` (only with `--all`) until a newer message reopens it.
 
 ## Send
 

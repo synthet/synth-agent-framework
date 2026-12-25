@@ -348,6 +348,20 @@ class Archive(ShareTest):
         with mock.patch.dict(os.environ, {"CROSS_PC_HOST": "beta"}):
             self.assertEqual(self.status(), {})
 
+    def test_replies_left_in_an_archived_thread_follow_it(self):
+        self.put("alpha-to-beta/fan-2026-10-02.md", "# x\n- **Reply needed:** no\n")
+        self.put("beta-to-alpha/fan-2026-10-02-result.md", "# x\n- **Reply needed:** no\n")
+        self.put("beta-to-alpha/lamp-2026-10-02-reply.md")  # its base is gone and was never archived
+        with mock.patch.dict(os.environ, {"CROSS_PC_HOST": "beta"}):
+            self.assertNotIn("would archive", self.run_cli("archive")[1])  # not archived by its sender yet
+        self.assertEqual(self.run_cli("archive", "--older-than", "30", "--apply")[0], 0, self.stderr)
+        with mock.patch.dict(os.environ, {"CROSS_PC_HOST": "beta"}):
+            code, out = self.run_cli("archive", "--apply")
+            self.assertEqual(code, 0, self.stderr)
+            self.assertIn("archive alpha fan-2026-10-02 (archived by its sender): 1 entries", out)
+        self.assertEqual([p.name for p in self.in_dir.iterdir()], ["lamp-2026-10-02-reply.md"])
+        self.assertNotIn("fan-2026-10-02", self.status("--all"))  # nothing of it is left in the message folders
+
     def test_undated_thread_archives_under_its_name(self):
         self.put("alpha-to-beta/keys.md")
         self.put("beta-to-alpha/keys-done.md")

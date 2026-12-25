@@ -8,6 +8,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-share-housekeeping` keeps a synced share in order: `share_housekeeping.py check` compares it with the layout, size and age
+  limits stored in the share, `tidy` moves a reviewed list of files with SHA-256 and an undo list, `weekly` writes one report per PC and
+  archives that PC's own finished threads when the share allows it, `compare` checks that all PCs hold the same files, and `schedule`
+  sets up the weekly task. It never deletes a file. `cross-pc-sync archive` (version 7) also moves this PC's replies in threads
+  that their sender has archived (scf-f5ue1). cross-pc 0.9.9.
 - `session-shutdown` always begins with `session-wrapup`: `shutdown.py arm` takes over the wrap-up that this session began and refuses a folder
   without one, and `wrapup.py start --idle` leaves working sessions alone. `session-wrapup` backs up unfinished work with
   `cross-pc-save-work` and records it (`wrapup.py saved`); `finish` refuses to shut down without that (scf-pkjfa). agent-ops 0.8.37.
