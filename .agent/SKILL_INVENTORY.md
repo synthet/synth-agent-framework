@@ -47,7 +47,7 @@ commands or edit code/config as part of its procedure.
 | karpathy-guidelines | Deliberate coding checklist: assumptions, simplicity, surgical diffs, verifiable goals | L2 | 2026-07-14 |
 | lesson-to-skill | Turn session corrections, mistakes, and repetitions into enriched or new agent assets | L2 | 2026-12-19 |
 | elaborate-spec | Ground an external spec or roadmap in the repo: prior-work search, area explorers, first-hand verification, per-item specs, tasks, checker (`scripts/spec_checks.py`) and a T-n agent-flow import table | L2 | 2026-12-16 |
-| mcp-server-design | Design MCP servers with safe transport, discoverable tools, pagination, and validation; protocol 2026-07-28, local HTTP and stdio rules, client text and time limits | L1 | 2026-12-24 |
+| mcp-server-design | Design MCP servers with safe transport, discoverable tools, pagination, and validation; protocol 2026-07-28, local HTTP and stdio rules, client text and time limits, portable servers | L1 | 2026-12-24 |
 | synthet-repos | Map a task to the public synthet repository that owns it | L1 | 2026-11-07 |
 | release-bump | Semver bump, changelog promotion, release commit prep (**compiled harness**) | L2 | 2026-07-19 |
 | security-review | Lightweight pre-merge security sanity check | L1 | 2026-07-01 |
@@ -56,7 +56,7 @@ commands or edit code/config as part of its procedure.
 | systematic-debugging | Evidence-first root-cause debugging with reproduce/minimise/hypothesis/regression loop | L2 | 2026-07-14 |
 | test-driven-development | Red-green-refactor workflow for behavior changes with practical test seams, differential and property tests | L2 | 2026-12-16 |
 | rust-testing | Cargo/nextest unit tests beside modules | L2 | 2026-08-14 |
-| threat-modeling-agentic-tools | Threat-model MCP/tool abuse, injection and headless runs on untrusted code | L1 | 2026-12-24 |
+| threat-modeling-agentic-tools | Threat-model MCP/tool abuse, injection, headless runs on untrusted code, headless approval and inherited MCP servers | L1 | 2026-12-24 |
 | decide | Entry point of the decide family: frame open decisions, settle facts by check, route, one batched Jev call, act on confident reversible picks, hand back the rest; owns thresholds, hard limits and receipts (`scripts/decision_tool.py`). Replaces `use-jev` | L2 | 2026-12-16 |
 | decide-classify | Label, triage, route, rank or tie-break many items: rules first, one batched Jev call for the rest, actions from a decision table | L2 | 2026-12-11 |
 | decide-investigate | Settle decisions by investigation: complexity-matched read-only sub-agents (Opus, Sonnet) with a typed recommendation, checked claims, final Jev call through `decide`. Replaces `decide-with-agents` | L2 | 2026-12-11 |
@@ -98,7 +98,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 
 | Skill | Purpose | Risk | Last reviewed |
 |-------|---------|------|---------------|
-| agent-setup | Inventory, review, install, check and roll back native harness setup; installing one skill from a cut plan; preserve scopes during explicit MCP replacement, name clashes and header helpers when a server moves to a URL, proof with a real tool call; expected hashes from a plan into empty folders | L2 | 2026-12-24 |
+| agent-setup | Inventory, review, install, check and roll back native harness setup; installing one skill from a cut plan; preserve scopes during explicit MCP replacement, name clashes and header helpers when a server moves to a URL, proof with a real tool call, Codex checks; expected hashes from a plan into empty folders | L2 | 2026-12-24 |
 | flow-resume | Recover unfinished local cross-harness work with evidence and a continuation brief | L2 | 2026-12-16 |
 | architecture-decisions | Compare consequential alternatives and record ADRs | L1 | 2026-10-11 |
 | agent-runtime-handoff | Application agent-runtime contracts and handoff | L2 | 2026-10-11 |

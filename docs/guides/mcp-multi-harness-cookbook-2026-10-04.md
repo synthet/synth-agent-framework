@@ -218,6 +218,51 @@ Windows, with a harmless probe server and a session opened through `agy acp` wit
 So set an absolute `cwd` at user level when a server needs one, or let the server resolve its root from its own file
 path (`import.meta.url`). After the user has trusted a repo, check a project server with one read-only tool call.
 
+## Recipe 7 — Move a server entry from one client to another
+
+Field names and time units differ, so rewrite the entry instead of copying it. Checked against the documentation on
+2026-12-24. Defaults change between versions.
+
+| Client | Root key | Local process | Remote address | Headers; header helper | Start limit | Call limit | Turn off |
+|---|---|---|---|---|---|---|---|
+| Claude Code | `mcpServers` | `command`, `args`, `env` | `url` with `type: "http"` | `headers`; `headersHelper` | `MCP_TIMEOUT` (environment), **ms**, 30 s | `timeout`, **ms**, at least 1000; about 28 h. Idle limit: 5 min HTTP, 30 min stdio | `/mcp` panel, per project |
+| Codex | `[mcp_servers.<name>]` | `command`, `args`, `env`, `env_vars`, `cwd` | `url` | `http_headers`, `env_http_headers`, `bearer_token_env_var`; `http_headers_helper` | `startup_timeout_sec`, **s**, see below | `tool_timeout_sec`, **s**, see below | `enabled = false` |
+| Antigravity | `mcpServers` | `command`, `args`, `env`, `cwd` | `serverUrl` (`url` also works) | `headers`; none documented | `timeoutSeconds`, **s**, 300 s | the same field, 180 s | `disabled: true` |
+| Grok Build | `[mcp_servers.<name>]` | `command`, `args`, `env`, `cwd` | `url` | `headers`, `bearer_token_env_var`; `headers_helper` | `startup_timeout_sec`, **s**, 30 s | `tool_timeout_sec`, **s**, 6000 s | `enabled = false` |
+| Gemini CLI | `mcpServers` | `command`, `args`, `env`, `cwd` | `httpUrl` (`url` means SSE) | `headers`; none documented | `timeout`, **ms**, 60 s to connect and 10 s to list | the same field, 10 min | `gemini mcp disable <name>` |
+| opencode (V2 config) | `mcp.servers` | `type: "local"`, `command` as one array with the arguments, `environment`, `cwd` | `type: "remote"` and `url` | `headers`; none documented | `timeout.startup`, **ms**, 30 s | `timeout.execution`, **ms**, 12 h | `disabled: true` |
+| Cursor | `mcpServers` | `type: "stdio"`, `command`, `args`, `env`, `envFile` | `url` | `headers`; none documented | not documented | not documented | switch under Customize |
+
+Traps when you copy an entry:
+
+- **A `url` without `type` in Claude Code** is read as a stdio server and skipped. Add `"type": "http"`.
+- **The unit.** `30` is 30 seconds in Codex, Antigravity and Grok Build, and 30 milliseconds in Claude Code, Gemini CLI and opencode.
+- **One value for two limits.** `timeoutSeconds` in Antigravity and `timeout` in Gemini CLI replace the start limit and the call
+  limit together. A short call limit can stop a slow start.
+- **Gemini CLI is not Antigravity.** Antigravity does not support `httpUrl`; rename it to `serverUrl`. In Gemini CLI, `url` selects
+  the old SSE transport.
+- **A third limit in Claude Code.** An HTTP server also gets only 60 s to start answering each request. Raise `MCP_TIMEOUT` or the
+  `timeout` of the server above `60000` for a slow one.
+- **Ready is not connected in Codex.** `required = true` asks for a live connection by default. With `startup_readiness = "catalog"`
+  a valid cached tool list is enough, and the first tool call can still fail.
+- **Codex defaults.** The documentation says 10 s to start and 60 s per call; the source of 0.180.0 has 30 s and 300 s. Set both fields.
+- **Placeholders for secrets.** Claude Code and Grok Build expand `${VAR}`, Gemini CLI `$VAR` and `${VAR}` in `env`, opencode
+  `{env:VAR}`, Cursor `${env:VAR}`. Codex takes the name of the variable in its own fields. The Antigravity page documents none, so test
+  before you rely on one.
+- **Double entries.** Grok Build also reads the MCP files of Claude Code and Cursor. Check `grok inspect` before you add a server again.
+- **Server names.** Use letters, digits and `-` only. A space breaks Antigravity CLI ([issue 1494](https://github.com/google-antigravity/antigravity-cli/issues/1494), reported), and `_` can make
+  permission rules of Gemini CLI fail silently.
+
+- **Turned off is not always stopped.** `agy` is reported to start a server that has `disabled: true`
+  ([issue 2355](https://github.com/google-antigravity/antigravity-cli/issues/2355)). Remove an entry that you do not need.
+
+After the move, make one read-only tool call in the new client.
+
+Sources: [Claude Code](https://code.claude.com/docs/en/mcp), [Codex](https://learn.chatgpt.com/docs/extend/mcp),
+[Antigravity](https://antigravity.google/docs/mcp/), [Grok Build](https://docs.x.ai/build/features/mcp-servers) and the guide installed with it
+(2.0.25, for `cwd`, `enabled`, `bearer_token_env_var` and `headers_helper`), [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/),
+[opencode](https://opencode.ai/docs/mcp-servers/), [Cursor](https://cursor.com/docs/mcp).
+
 ## Gotchas
 
 - Several harnesses on one PC can each spawn the same peer server. If the server also listens on a
