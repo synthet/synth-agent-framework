@@ -1,12 +1,14 @@
+import hashlib
 import json
 from pathlib import Path
 
+from jev_engineering.hook import prompt_decision
 from jev_engineering.install_config import apply, rollback
 from jev_engineering.mcp_server import create_server
 from jev_engineering.service import Engineering
 from jev_engineering.state_store import StateStore
 
-ROOT = Path(__file__).resolve().parents[1]
+TOOLS = {"jev_decide", "jev_route_task", "jev_select_context", "jev_assess_risk"}
 
 
 def _home(tmp_path: Path) -> Path:
@@ -62,38 +64,51 @@ def _home(tmp_path: Path) -> Path:
     return home
 
 
-def test_apply_preserves_existing_config_and_rolls_back(tmp_path, monkeypatch):
-    monkeypatch.delenv("JEV_ENV_FILE", raising=False)
+def _contents(home: Path) -> dict[str, bytes]:
+    return {path.relative_to(home).as_posix(): path.read_bytes() for path in sorted(home.rglob("*")) if path.is_file()}
+
+
+def test_apply_only_adds_the_hooks_and_rolls_back(tmp_path):
     root = tmp_path / "proj"
-    (root / "instructions").mkdir(parents=True)
-    (root / "scripts").mkdir()
-    for name in ("JEV_ENGINEERING.md", "cursor-rule.mdc"):
-        (root / "instructions" / name).write_text((ROOT / "instructions" / name).read_text(encoding="utf-8"), encoding="utf-8")
     home = _home(tmp_path)
-    secret = "github_pat_testvalue_do_not_copy"
+    before = _contents(home)
     receipt = apply(home=home, root=root)
-    cursor = json.loads((home / ".cursor" / "mcp.json").read_text(encoding="utf-8"))
-    assert "jev-engineering" in cursor["mcpServers"]
-    assert cursor["mcpServers"]["llmwiki-ro-core"]["command"] == "llmwiki"
-    assert secret in cursor["mcpServers"]["github"]["headers"]["Authorization"]
-    assert "jev-rw-systemone" in json.loads((home / ".gemini" / "config" / "mcp_config.json").read_text(encoding="utf-8"))["mcpServers"]
-    settings = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
-    assert settings["permissions"]["defaultMode"] == "auto"
-    assert settings["model"] == "opus"
-    assert settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"] == "warp"
-    assert any("hook-pre-tool.ps1" in hook["command"] for group in settings["hooks"]["PreToolUse"] for hook in group["hooks"])
-    codex = (home / ".codex" / "config.toml").read_text(encoding="utf-8")
-    assert 'approval_policy = "on-request"' in codex
-    assert "jev-engineering" in codex
-    assert "<!-- BEGIN JEV ENGINEERING -->" in (home / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
-    assert secret not in json.dumps(receipt)
-    again = apply(home=home, root=root)
-    assert again["files"] == []
+    after = _contents(home)
+    assert {name for name in {*before, *after} if before.get(name) != after.get(name)} == {".claude/settings.json"}
+    assert [Path(item["path"]).name for item in receipt["files"]] == ["settings.json"]
+
+    settings, expected = json.loads(after[".claude/settings.json"]), json.loads(before[".claude/settings.json"])
+    scripts = (root / "scripts").as_posix()
+    hook = {"type": "command", "timeout": 15}
+    expected["hooks"]["PreToolUse"] = [{"hooks": [{**hook, "command": f'pwsh -NoProfile -File "{scripts}/hook-pre-tool.ps1"'}]}]
+    expected["hooks"]["UserPromptSubmit"].append({"hooks": [{**hook, "command": f'pwsh -NoProfile -File "{scripts}/hook-prompt.ps1"'}]})
+    assert settings == expected
+
+    assert apply(home=home, root=root)["files"] == []
     rollback(root / "backups" / receipt["stamp"] / "receipt.json")
-    restored = json.loads((home / ".cursor" / "mcp.json").read_text(encoding="utf-8"))
-    assert "jev-engineering" not in restored["mcpServers"]
-    assert secret in restored["mcpServers"]["github"]["headers"]["Authorization"]
-    assert not (home / ".cursor" / "rules" / "jev-engineering.mdc").exists()
+    assert _contents(home) == before
+
+
+def test_rollback_still_takes_an_older_installation_back(tmp_path):
+    """Before 2026-12-25 apply also registered the MCP server and wrote a rule file."""
+    config, backup, rule = tmp_path / "mcp.json", tmp_path / "mcp.json.bak", tmp_path / "jev-engineering.mdc"
+    backup.write_text("{}", encoding="utf-8")
+    config.write_text('{"mcpServers": {"jev-engineering": {}}}', encoding="utf-8")
+    rule.write_text("rule", encoding="utf-8")
+    sha = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in (config, backup, rule)}
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(json.dumps({"files": [
+        {"path": str(config), "backup": str(backup), "before_sha": sha[backup], "after_sha": sha[config]},
+        {"path": str(rule), "backup": "", "before_sha": "", "after_sha": sha[rule], "created": "true"},
+    ]}), encoding="utf-8")
+    assert rollback(receipt) == 0
+    assert config.read_text(encoding="utf-8") == "{}"
+    assert not rule.exists()
+
+
+def test_prompt_hook_names_no_tool_of_the_mcp_server():
+    text = prompt_decision({"prompt": "add a docstring"})["hookSpecificOutput"]["additionalContext"]
+    assert text and not [tool for tool in TOOLS if tool in text]
 
 
 def test_mcp_tools_are_registered(tmp_path):
@@ -105,7 +120,7 @@ def test_mcp_tools_are_registered(tmp_path):
     )
     server = create_server(engineering)
     names = _tool_names(server)
-    assert names == {"jev_decide", "jev_route_task", "jev_select_context", "jev_assess_risk"}
+    assert names == TOOLS
 
 
 class FailingBackend:
