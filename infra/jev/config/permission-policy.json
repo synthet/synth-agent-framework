@@ -83,7 +83,7 @@
       {"id": "force-push", "pattern": "\\bgit\\s+push\\b[^\\n;&|]*\\s(?:--force(?:-with-lease)?(?:=\\S+)?|-f)\\b"},
       {"id": "rd-drive-root", "pattern": "\\b(?:rd|rmdir)\\s+/s\\s+/q\\s+[A-Za-z]:\\\\?\\s*$"},
       {"id": "remove-item-root", "pattern": "Remove-Item\\b[^\\n;|]*-Recurse[^\\n;|]*\\s['\"]?(?:[A-Za-z]:\\\\?|~|\\$HOME|\\$env:USERPROFILE|C:\\\\Users\\\\[^\\\\\\s'\"]+)['\"]?(?:\\s|$)"},
-      {"id": "rm-root", "pattern": "\\brm\\s+(?=(?:[^\\n;&|]{0,1000}\\s)?-(?:[a-z]*r[a-z]*|-recursive)(?:\\s|$))(?:[^\\n;&|]{0,1000}\\s)?['\"]?(?:[\\\\/]+(?:[a-z][\\\\/]*)?|(?:~|\\$HOME|\\$\\{HOME\\}|\\$env:USERPROFILE)[\\\\/]*|[a-z]:[\\\\/]*|(?:[\\\\/]+[a-z]|[a-z]:)?[\\\\/]+(?:Users|home)(?:[\\\\/]+[^\\\\/\\s'\"*]+)?[\\\\/]*)\\*?['\"]?(?=$|[\\s;&|)'\"`])"},
+      {"id": "rm-root", "pattern": "(?<!-)\\brm\\s(?=(?:[^\\n;&|#]{0,1000}\\s)?-(?:[a-z]*r[a-z]*|-recursive)(?:\\s|$))(?:[^\\n;&|#]{0,1000}\\s)?(?:(?P<q>['\\\"])(?:[\\\\/]+(?:[a-z][\\\\/]*)?|(?:~|\\$HOME|\\$\\{HOME\\}|\\$env:USERPROFILE)[\\\\/]*|[a-z]:[\\\\/]*|(?:(?:[\\\\/]+[a-z]|[a-z]:)?[\\\\/]+Users|[\\\\/]+home)(?:[\\\\/]+[^\\\\/'\\\"*\\n]+)?[\\\\/]*)\\*?(?P=q)[\\\\/]*\\*?|(?:[\\\\/]+(?:[a-z][\\\\/]*)?|(?:~|\\$HOME|\\$\\{HOME\\}|\\$env:USERPROFILE)[\\\\/]*|[a-z]:[\\\\/]*|(?:(?:[\\\\/]+[a-z]|[a-z]:)?[\\\\/]+Users|[\\\\/]+home)(?:[\\\\/]+[^\\\\/\\s'\\\"*]+)?[\\\\/]*)\\*?)(?=['\\\"`]*(?:$|[\\s;&|)]))"},
       {"id": "format-disk", "pattern": "\\b(?:format\\s+[A-Za-z]:|Format-Volume|Clear-Disk|diskpart)\\b"},
       {"id": "registry-delete", "pattern": "\\breg(?:\\.exe)?\\s+delete\\b|Remove-ItemProperty\\b[^\\n]*HK(?:LM|CU)"},
       {"id": "execution-policy", "pattern": "Set-ExecutionPolicy\\b"},

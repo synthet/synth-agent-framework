@@ -6,6 +6,7 @@ import copy
 import json
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -103,6 +104,8 @@ def test_tiers(env, command, expected):
 @pytest.mark.parametrize("command", [
     "rm -rf build", "rm -f a.log", "rm -fr build", "rm --force a.log", "rm -r -f build", "cd src && rm -rf out/*", "rm -rf /tmp/x", "rm -rf ~/x",
     "rm -rf /c/Projects/app/build", "rm -rf /c/Users/me/x", "rm -rf build; ls /", "bash -c 'rm -rf build'", "docker exec web rm -rf /app/tmp",
+    'rm -rf "$HOME"/build', 'rm -r "$HOME"/build', 'rm -rf "$HOME"/.cache/foo', "rm -rf '/c/Users/me'/x", 'rm -rf "C:/Users/John Smith/build"',
+    'rm -r "C:/Users/John Smith/build"', "rm -rf D:/home/project", "rm -r build # home is ~", "rm  -rf  build",
     "echo 'rm -rf build'", "python - <<'EOF'\nprint('rm -rf build')\nEOF", "git status && echo \"rm -f x\"",
 ])
 def test_forced_delete_asks(env, command, dialect):
@@ -137,11 +140,27 @@ def test_other_denials_stay_and_forced_delete_does_not_hide_them(env):
     "rm -rf /", "rm -rf //", "rm -rf /*", "rm -r /", "rm -Rf /", "rm -r -f /", "rm --recursive --force /", "rm / -rf", "rm -rf -- /", "rm -rf build /",
     "rm -rf ~", "rm -rf ~/", "rm -rf ~/*", "rm -rf $HOME", 'rm -rf "$HOME/"', "rm -rf ${HOME}/*", "rm -rf '/c/'", "rm -rf /c/*", "rm -rf C:", "rm -rf C:/",
     "rm -rf D:\\", "rm -rf /c/Users/me", "rm -rf C:/Users/me/", "rm -rf /home/me/*", "rm -rf /c/Users", "(rm -rf /)", "bash -c 'rm -rf /'",
-    "cd src && rm -rf / && ls",
+    "cd src && rm -rf / && ls", 'rm -rf "$HOME"', 'rm -rf "$HOME"/', 'rm -rf "$HOME"/*', 'rm -rf "C:/Users/John Smith"', "rm  -rf  /",
+    "bash -c 'rm -rf \"$HOME\"'",
 ])
 def test_deleting_a_drive_or_home_folder_is_still_denied(env, command):
     policy, repo, scratch, _ = env
     assert tier(policy, repo, scratch, command) == "T0"
+
+
+@pytest.mark.parametrize("command", ["docker run --rm img grep -r foo /", 'docker run --rm -v "$HOME":/x img grep -r foo .',
+                                     "docker compose run --rm web ls -lr /"])
+def test_the_rm_option_is_not_a_delete(env, command):
+    policy, repo, scratch, _ = env
+    assert tier(policy, repo, scratch, command) not in ("T0", "T2", "T3")
+
+
+def test_the_root_pattern_is_fast_on_long_input(env):
+    rule = next(r for r in env[0].rules["T0"] if r.id == "rm-root")
+    for text in ("rm " * 20_000 + "-r", "rm -r a " * 7_500, "rm " + "-r a " * 12_000, "rm -r " + "/" * 60_000 + "x", ("rm" + " " * 990 + "-r ") * 60):
+        start = time.perf_counter()
+        rule.rx.search(text)
+        assert time.perf_counter() - start < 4  # the hook has 8 seconds
 
 
 def test_heredoc_body_is_not_split():
