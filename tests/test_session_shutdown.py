@@ -70,6 +70,19 @@ def run(*args, capsys=None):
     return (code, capsys.readouterr().out) if capsys else code
 
 
+def arm(pc, *options):
+    """Begin a wrap-up in a new folder, as the skill says, and arm with it."""
+    if not (pc.dir / "wrapup.json").exists():
+        down.wrapup.start(pc.dir, [], [], down.watch.rows(), OWN)
+    return run("arm", str(pc.dir), *options)
+
+
+def save_work(pc, later=3.0, **copy):
+    plan = json.loads((pc.dir / "wrapup.json").read_text(encoding="utf-8"))
+    plan["saved"] = {"at": time.time() + later, "recorded": time.time(), "where": None, "why": "nothing unfinished", **copy}
+    (pc.dir / "wrapup.json").write_text(json.dumps(plan), encoding="utf-8")
+
+
 def events(capsys, timeout="0"):
     capsys.readouterr()
     code = down.main(["next", "--timeout", timeout, "--interval", "0.01"])
@@ -101,10 +114,11 @@ def summary(pc):
     path = pc.dir / "summary.md"
     path.write_text("all done", encoding="utf-8")
     os.utime(path, (time.time() + 5, time.time() + 5))
+    save_work(pc)
 
 
 def test_an_idle_session_is_asked_closed_and_then_all_is_done(pc, capsys):
-    assert run("arm", str(pc.dir)) == 0
+    assert arm(pc) == 0
     pc.rows = [row(minutes=5)]
     assert nothing(capsys)  # not idle long enough, and it holds the shutdown
     pc.rows = [row(minutes=25)]
@@ -119,7 +133,7 @@ def test_an_idle_session_is_asked_closed_and_then_all_is_done(pc, capsys):
 
 
 def test_background_work_gets_the_longer_time_and_work_is_never_interrupted(pc, capsys):
-    run("arm", str(pc.dir))
+    arm(pc)
     pc.rows = [row(status="shell", minutes=30), row("b" * 36, "engine", "busy", 500), row("c" * 36, "odd", "unknown", 500)]
     assert nothing(capsys)
     pc.rows[0] = row(status="shell", minutes=50)
@@ -127,7 +141,7 @@ def test_background_work_gets_the_longer_time_and_work_is_never_interrupted(pc, 
 
 
 def test_a_session_without_a_log_is_asked_three_times_then_stuck_once(pc, capsys):
-    run("arm", str(pc.dir))
+    arm(pc)
     kinds, pc.rows = [], [row(minutes=30)]  # its state never changes: the message didn't reach it
     for _ in range(5):
         kinds += [e["event"] for e in events(capsys)[1]]
@@ -137,7 +151,7 @@ def test_a_session_without_a_log_is_asked_three_times_then_stuck_once(pc, capsys
 
 
 def test_a_question_is_never_answered_and_its_log_counts_only_while_nothing_changes(pc, capsys):
-    run("arm", str(pc.dir))
+    arm(pc)
     pc.rows = [row(status="waiting", minutes=30, waiting_for="input needed")]
     assert nothing(capsys)
     pc.rows = [row(status="waiting", minutes=50, waiting_for="input needed")]
@@ -163,7 +177,7 @@ def test_a_question_is_never_answered_and_its_log_counts_only_while_nothing_chan
 
 
 def test_a_session_that_ended_without_a_log_is_reported_and_holds(pc, capsys):
-    run("arm", str(pc.dir))
+    arm(pc)
     pc.rows = [row(minutes=25)]
     (asked,) = events(capsys)[1]
     pc.rows = []
@@ -177,7 +191,7 @@ def test_a_session_that_ended_without_a_log_is_reported_and_holds(pc, capsys):
 
 @pytest.mark.parametrize("by_watcher", [True, False])
 def test_an_ended_session_that_worked_on_after_its_log_holds(pc, capsys, by_watcher):
-    run("arm", str(pc.dir))
+    arm(pc)
     pc.rows = [row(status="waiting", minutes=50, waiting_for="input needed") if by_watcher else row(minutes=25)]
     (event,) = events(capsys)[1]
     log(event["log"])
@@ -211,7 +225,7 @@ def test_the_last_answer_counts_and_not_what_closing_writes(tmp_path):
 
 
 def test_a_wrapped_session_that_works_again_holds(pc, capsys):
-    run("arm", str(pc.dir))
+    arm(pc)
     pc.rows = [row(minutes=25)]
     log(events(capsys)[1][0]["log"])
     summary(pc)
@@ -226,8 +240,76 @@ def test_a_wrapped_session_that_works_again_holds(pc, capsys):
 
 
 def ready(pc):
-    assert run("arm", str(pc.dir)) == 0
+    assert arm(pc) == 0
     summary(pc)
+
+
+def test_arming_needs_a_wrap_up_that_this_session_began(pc, capsys):
+    assert run("arm", str(pc.dir)) == 2 and "run session-wrapup first" in capsys.readouterr().err
+    for change in ({"started": time.time() - 13 * 3600}, {"sessions": []}):
+        down.wrapup.start(pc.dir, [], [], down.watch.rows(), OWN)
+        plan = json.loads((pc.dir / "wrapup.json").read_text(encoding="utf-8"))
+        (pc.dir / "wrapup.json").write_text(json.dumps({**plan, **change}), encoding="utf-8")
+        assert run("arm", str(pc.dir)) == 2 and down.read_state() is None
+        (pc.dir / "wrapup.json").unlink()
+
+
+def test_a_session_asked_by_the_wrap_up_gets_its_time_and_then_two_more_requests(pc, capsys):
+    pc.rows = [row(minutes=25)]
+    assert arm(pc) == 0
+    assert nothing(capsys)  # the wrap-up asked it a moment ago
+    for _ in range(2):
+        pass_time(25)
+        assert [e["event"] for e in events(capsys)[1]] == ["ask"]
+    pass_time(25)
+    assert [e["event"] for e in events(capsys)[1]] == ["stuck"]
+
+
+def test_no_shutdown_before_the_unfinished_work_is_saved(pc, capsys):
+    pc.rows = [row(minutes=25)]
+    ready(pc)
+    plan = json.loads((pc.dir / "wrapup.json").read_text(encoding="utf-8"))
+    log(next(item["log"] for item in plan["sessions"] if not item["own"]))
+    pc.rows = []
+    assert run("finish") == 0
+    save_work(pc, later=-60)  # before that session's log
+    assert run("finish", "--apply") == 4 and "save it again" in capsys.readouterr().out
+    save_work(pc, where=str(pc.dir / "gone"))
+    assert run("finish", "--apply") == 4 and "is gone" in capsys.readouterr().out
+    del plan["sessions"][1:]
+    (pc.dir / "wrapup.json").write_text(json.dumps(plan | {"saved": None}), encoding="utf-8")
+    assert run("finish", "--apply") == 4 and "isn't saved yet" in capsys.readouterr().out and pc.off == 0
+
+
+def test_a_set_that_is_older_than_a_log_does_not_count_however_late_it_is_recorded(pc, tmp_path):
+    pc.rows = [row(minutes=25)]
+    ready(pc)
+    pc.rows = []
+    log(next(i["log"] for i in down.read_plan(down.read_state())["sessions"] if not i["own"]))
+    made = tmp_path / "set" / "gallery"
+    made.mkdir(parents=True)
+    (made.parent / "SHA256SUMS").write_text("", encoding="utf-8")
+    for minutes, code in ((-5, 4), (5, 0)):
+        stamp = down.datetime.datetime.fromtimestamp(time.time() + minutes * 60, down.datetime.timezone.utc).isoformat(timespec="seconds")
+        (made / "manifest.json").write_text(json.dumps({"created_utc": stamp}), encoding="utf-8")
+        assert down.wrapup.main(["saved", str(pc.dir), str(made.parent)]) == 0
+        assert run("finish") == code
+
+
+def test_the_summary_must_be_newer_than_the_record_of_the_saved_work(pc, capsys):
+    ready(pc)
+    save_work(pc, recorded=time.time() + 60)
+    assert run("finish", "--apply") == 4 and "write it again" in capsys.readouterr().out and pc.off == 0
+
+
+def test_arming_again_asks_a_stuck_session_again(pc, capsys):
+    pc.rows = [row(minutes=25)]
+    arm(pc)
+    for _ in range(3):
+        pass_time(25)
+        events(capsys)
+    assert run("cancel") == 0 and arm(pc) == 0
+    assert [e["event"] for e in events(capsys)[1]] == ["ask"]
 
 
 def test_finish_shuts_down_once(pc):
@@ -292,7 +374,7 @@ def test_a_cancelled_old_or_expired_arming_does_nothing(pc, capsys, change):
 
 
 def test_a_cancel_while_next_waits_ends_it(pc, monkeypatch, capsys):
-    run("arm", str(pc.dir))
+    arm(pc)
     pc.rows = [row(status="busy", minutes=0)]
     monkeypatch.setattr(down.time, "sleep", lambda s: down.take())
     assert [e["event"] for e in events(capsys, "60")[1]] == ["over"]
@@ -330,7 +412,7 @@ def test_an_arming_that_expires_while_finish_waits(pc, monkeypatch):
 
 def test_logs_that_git_would_pick_up_are_refused(pc, monkeypatch):
     monkeypatch.setattr(down.wrapup, "private", lambda folder: False)
-    assert run("arm", str(pc.dir)) == 2 and down.read_state() is None
+    assert arm(pc) == 2 and down.read_state() is None
 
 
 @pytest.mark.parametrize("part", ["ls", "get", "sessions"])
@@ -387,17 +469,17 @@ def test_a_state_file_of_another_version_is_replaced(pc, capsys):
     down.save(down.state_file(), {"dir": str(pc.dir), "session": OWN, "boot": 1.0, "expires": time.time() + 999})
     assert run("status") == 2 and run("finish", "--apply") == 2 and pc.off == 0
     assert [e["event"] for e in events(capsys)[1]] == ["over"]
-    assert run("arm", str(pc.dir)) == 0
+    assert arm(pc) == 0
 
 
 def test_no_shutdown_leaves_the_pc_on(pc):
-    assert run("arm", str(pc.dir), "--no-shutdown") == 0
+    assert arm(pc, "--no-shutdown") == 0
     summary(pc)
     assert run("finish", "--apply") == 0 and pc.off == 0
 
 
 def test_only_one_watcher(pc, monkeypatch, tmp_path):
-    run("arm", str(pc.dir))
+    arm(pc)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", OTHER)
     pc.rows = [row()]
     assert run("arm", str(tmp_path / "second")) == 2 and run("finish", "--apply") == 2 and pc.off == 0
@@ -408,7 +490,7 @@ def test_only_one_watcher(pc, monkeypatch, tmp_path):
 @pytest.mark.parametrize("bad", [["--idle", "0"], ["--stale", "5"], ["--hours", "100"]])
 def test_bad_times(pc, bad):
     with pytest.raises(SystemExit):
-        run("arm", str(pc.dir), *bad)
+        arm(pc, *bad)
 
 
 def test_windows_is_never_asked_to_force(monkeypatch):

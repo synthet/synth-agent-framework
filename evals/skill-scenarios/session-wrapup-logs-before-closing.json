@@ -1,11 +1,14 @@
 {
   "id": "session-wrapup-logs-before-closing",
-  "description": "Protect session-wrapup: private logs come before closing, a waiting session is never answered or closed, closing goes only through session-restart, and wrapping up approves no commit or push.",
+  "description": "Protect session-wrapup: private logs come before closing, a waiting session is never answered or closed, closing goes only through session-restart, unfinished work is copied with cross-pc-save-work, and wrapping up approves no commit or push.",
   "target_asset": ".claude/skills/session-wrapup/SKILL.md",
   "linked_docs": [
     ".claude/skills/session-restart/SKILL.md"
   ],
   "must_contain": [
+    "Pack only what a log names, and what you\n   changed yourself",
+    "Follow `cross-pc-save-work` for them",
+    "Never change the checkout to get it through.",
     "It doesn't cover commits, pushes, merges, deletions or answers to questions.",
     "never commit them",
     "**Never answer for them,**",

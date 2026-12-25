@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-shutdown` always begins with `session-wrapup`: `shutdown.py arm` takes over the wrap-up that this session began and refuses a folder
+  without one, and `wrapup.py start --idle` leaves working sessions alone. `session-wrapup` backs up unfinished work with
+  `cross-pc-save-work` and records it (`wrapup.py saved`); `finish` refuses to shut down without that (scf-pkjfa). agent-ops 0.8.37.
 - `decide` can show whether Jev changes decisions. `decision_tool.py pick` stores the agent's own choice before the Jev call,
   `receipt --pick` puts it next to Jev's answer and the option that was carried out, and `effect` counts how often Jev
   disagreed and was followed. Receipts are now version 2; `effect` still reads version 1 (scf-lbfyy). decide 0.6.0.

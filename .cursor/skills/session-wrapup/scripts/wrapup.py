@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Wrap up the Claude Code sessions on this PC: one work log per session, then one summary document.
 
-  start DIR [--only WHO ...] [--skip WHO ...]   save the list of sessions with their ids, and print the message for each one
+  start DIR [--idle] [--only WHO ...] [--skip WHO ...]
+                                                save the list of sessions with their ids, and print the message for each one
   use-log DIR WHO FILE                          the session could write its log only in FILE: read it there
   check DIR [--json]                            which logs are complete, and which sessions can be closed now
+  saved DIR (SET | --none WHY) [--left-out WHAT ...]
+                                                record where cross-pc-save-work put the unfinished work, or why there is no
+                                                copy, and each item that it refused
   summary DIR [--headline TEXT]                 write DIR/summary.md from the logs, the live state and git
 
 DIR is a new folder outside every repository, or one that git ignores: the logs are private. WHO is a session id, or a
@@ -31,6 +35,7 @@ from typing import Optional, Sequence
 
 HEADINGS = ("Goal", "Done", "Open", "Waiting on the user", "Files and branches", "How to continue")
 LATE = 600  # seconds: a session that was active this long after its log may have done more work since
+LATE_ALONE = 120  # the same when nobody is there to notice it, as in session-shutdown
 
 MESSAGE = """The user is wrapping up all sessions on this PC and asks each one to pause and leave a work log.
 
@@ -96,13 +101,27 @@ def pick(who: str, rows: Sequence[dict]) -> str:
     return found[0]
 
 
-def start(folder: Path, only: Sequence[str], skip: Sequence[str], rows: Sequence[dict], own: Optional[str]) -> dict:
-    """The list that check and summary work from. Written once, before any message goes out."""
+def save(path: Path, data: dict) -> None:
+    """Replace the file in one step, so that a reader never sees half of it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    draft = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    draft.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    for wait in (0.05, 0.1, 0.2, 0.4, 0.8):  # on Windows, a virus scanner or indexer can hold the old file for a moment
+        try:
+            return os.replace(draft, path)
+        except PermissionError:
+            time.sleep(wait)
+    os.replace(draft, path)
+
+
+def start(folder: Path, only: Sequence[str], skip: Sequence[str], rows: Sequence[dict], own: Optional[str],
+          idle: bool = False) -> dict:
+    """The list that check and summary work from. Written once, before any message goes out. idle: only sessions that are idle now."""
     wanted = {pick(who, rows) for who in only} or {row["session_id"] for row in rows}
     wanted = (wanted | {own}) - {pick(who, rows) for who in skip}
     items = []
     for row in rows:
-        if row["session_id"] in wanted:
+        if row["session_id"] in wanted and (not idle or row["status"] == "idle" or row["session_id"] == own):
             log = folder / f"{slug(row['name'])}-{str(row['session_id'])[:8]}.md"
             items.append({"name": row["name"], "session_id": row["session_id"], "cwd": row["cwd"],
                           "log": str(log), "own": row["session_id"] == own})
@@ -121,7 +140,7 @@ def add(folder: Path, plan: dict, row: dict) -> dict:
         item = {"name": row["name"], "session_id": row["session_id"], "cwd": row["cwd"], "log": str(log), "own": False}
         plan["sessions"].append(item)
     item["asked"] = time.time()
-    item["late"] = 120  # nobody is there to notice work after the log, so less of it is accepted
+    item["late"] = LATE_ALONE
     for key in ("stand_in", "by_watcher"):
         item.pop(key, None)
     return item
@@ -135,8 +154,43 @@ def use_log(folder: Path, plan: dict, who: str, log: Path) -> dict:
     if not log.is_file():
         raise LookupError(f"no such file: {log}")
     found[0]["log"] = str(log)
-    (folder / "wrapup.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
+    save(folder / "wrapup.json", plan)
     return found[0]
+
+
+def made(where: Path) -> float:
+    """When the set was packed: the oldest manifest in it. The files' own times change when the set is copied."""
+    manifests = [*where.glob("*/manifest.json"), *where.glob("manifest.json")]
+    if not manifests or not (where / "SHA256SUMS").is_file():
+        raise LookupError(f"{where} is no saved set: cross-pc-save-work writes SHA256SUMS and manifest.json files into it")
+    try:
+        return min(datetime.datetime.fromisoformat(json.loads(path.read_text(encoding="utf-8"))["created_utc"]).timestamp()
+                   for path in manifests)
+    except (LookupError, TypeError, ValueError):
+        raise LookupError(f"a manifest.json in {where} doesn't say when it was made") from None
+
+
+def saved(folder: Path, plan: dict, where: Optional[Path], why: Optional[str], left_out: Sequence[str] = ()) -> dict:
+    """Record the copy of the unfinished work, or why there is none. It counts until a session writes a newer log."""
+    if where is None and not (why or "").strip():
+        raise ValueError("say why nothing was saved")
+    now = time.time()
+    plan["saved"] = {"at": made(where) if where else now, "recorded": now, "where": str(where) if where else None, "why": why,
+                     "left_out": list(left_out)}
+    save(folder / "wrapup.json", plan)
+    return plan["saved"]
+
+
+def unsaved(plan: dict) -> Optional[str]:
+    """Why the unfinished work of the sessions doesn't count as saved. None: it does."""
+    copy = plan.get("saved")
+    if copy is None:
+        return "the unfinished work isn't saved yet"
+    if copy["where"] and not Path(copy["where"], "SHA256SUMS").is_file():
+        return f"the saved set is gone: {copy['where']}"
+    late = [item["name"] for item in plan["sessions"]
+            if not item["own"] and Path(item["log"]).is_file() and Path(item["log"]).stat().st_mtime > copy["at"]]
+    return f"the unfinished work was saved before the log of {', '.join(late)}: save it again" if late else None
 
 
 def message(item: dict) -> str:
@@ -275,7 +329,12 @@ def summary(plan: dict, rows: Sequence[dict], headline: Optional[str], now: date
     out += [f"| `{cell(work['path'])}` | {cell(', '.join(work['sessions']) or '-')} | {cell(work['branch'])} | "
             f"{cell(work['changed'])} | {cell(work['unpushed'])} |" for work in checkouts(plan["sessions"])]
     out += ["", "The checkout of every session is listed, also a clean one. Other checkouts of the same repositories are listed only with",
-            "unsaved work, which can be someone else's."]
+            "unsaved work, which can be someone else's.", ""]
+    copy, problem = plan.get("saved"), unsaved(plan)
+    out.append(f"Not backed up: {problem}." if problem else
+               f"Copy of the unfinished work: `{copy['where']}`" if copy["where"] else f"No copy was made: {copy['why']}")
+    if copy and copy.get("left_out"):
+        out += ["", "**Not in the copy, only on this PC:**", "", *(f"- {what}" for what in copy["left_out"])]
     return "\n".join(out) + "\n"
 
 
@@ -286,15 +345,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     first = actions.add_parser("start", help="save the list and print the messages")
     first.add_argument("--only", action="append", default=[], metavar="WHO")
     first.add_argument("--skip", action="append", default=[], metavar="WHO")
+    first.add_argument("--idle", action="store_true", help="leave out sessions that still work or wait for the user")
     second = actions.add_parser("check", help="which sessions are ready")
     second.add_argument("--json", action="store_true")
     other = actions.add_parser("use-log", help="read one session's log from another file")
+    copy = actions.add_parser("saved", help="record the copy of the unfinished work")
     third = actions.add_parser("summary", help="write summary.md")
     third.add_argument("--headline")
-    for action in (first, second, other, third):
+    for action in (first, second, other, copy, third):
         action.add_argument("dir", type=Path)
     other.add_argument("who")
     other.add_argument("file", type=Path)
+    choice = copy.add_mutually_exclusive_group(required=True)
+    choice.add_argument("set", nargs="?", type=Path, help="the verified folder that cross-pc-save-work wrote")
+    choice.add_argument("--none", metavar="WHY", help="no copy was made, and why")
+    copy.add_argument("--left-out", action="append", default=[], metavar="WHAT", help="work that isn't in the copy, and why")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # a pipe on Windows can't print every session name otherwise
         if hasattr(stream, "reconfigure"):
@@ -305,7 +370,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.action == "start":
             if not private(folder):
                 raise LookupError(f"git would pick up files in {folder}: use an ignored folder, or one outside the repository")
-            plan = start(folder, args.only, args.skip, rows, os.environ.get("CLAUDE_CODE_SESSION_ID"))
+            own = os.environ.get("CLAUDE_CODE_SESSION_ID")
+            plan = start(folder, args.only, args.skip, rows, own, args.idle)
             fanout.remember("wrapup", plan["sessions"])
             for item in plan["sessions"]:
                 print(f"=== {item['name']} | {item['session_id']} | " + ("own session: write this log yourself, last" if item["own"] else "send this"))
@@ -315,6 +381,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.action == "use-log":
             item = use_log(folder, plan, args.who, args.file.absolute())
             print(f"{item['name']}: {read_log(item, plan['started'])[1] or 'complete'}")
+            return 0
+        if args.action == "saved":
+            copy = saved(folder, plan, args.set.absolute() if args.set else None, args.none, args.left_out)
+            print(copy["where"] or f"no copy: {copy['why']}")
             return 0
     except FileExistsError:
         print(f"error: {folder} already holds a wrap-up; use a new folder", file=sys.stderr)
