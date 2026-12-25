@@ -23,14 +23,18 @@ risk_class: medium
 2. Pick a clear, stable **server name** and a tool-naming scheme (`<scope>_<verb>`, e.g. `db_query`).
 3. **Study the target API before designing tools.** Identify auth, rate limits, pagination,
    filtering, data models, write operations, and the workflows agents are expected to complete.
-4. **Transport:** stdio for local servers; streamable HTTP for remote servers. Pass secrets via
-   **environment variables**, never CLI args.
+4. **Transport:** stdio when one client starts and owns the process. Streamable HTTP for a remote
+   server, and for a local server that several clients share; then follow
+   [Local HTTP servers](#local-http-servers). Pass secrets to the server via **environment
+   variables**, never CLI args. Design for the current protocol: see
+   [Protocol 2026-07-28](#protocol-2026-07-28).
 5. **Tools** — validate every input with a schema (e.g. Zod / pydantic). Use clear,
    action-oriented names with a consistent prefix (for example `github_create_issue` or
    `notion_search_pages`). Balance comprehensive API coverage with workflow helpers: broad API
    coverage gives agents flexibility, while workflow tools are useful for frequent multi-step tasks.
 6. **Context management:** keep tool descriptions concise, support filtering/pagination, and return
-   focused data instead of unbounded raw API payloads.
+   focused data instead of unbounded raw API payloads. See
+   [Text and output limits](#text-and-output-limits).
 7. **Separate read from write.** Read-only tools are safe-by-default; **write/side-effecting tools**
    must require explicit confirmation (e.g. a `confirmed: true` flag and an allowlist of actions).
 8. **Resources** — expose read-only context (status, schema, recent events) — **no secrets**.
@@ -38,6 +42,78 @@ risk_class: medium
 10. On a downstream/dependency failure: return **structured diagnostics** with specific recovery
     suggestions; do not throw opaque errors.
 11. Test tool handlers with mocked dependencies (no live side effects in unit tests).
+
+## Protocol 2026-07-28
+
+- **No handshake, no protocol session.** Each request carries its protocol version and client
+  capabilities in `_meta`. Do not remember them from an earlier request.
+- **Keep state behind a handle.** A tool that needs state returns an id, and later calls pass it as an
+  argument. Check on every call that the caller may use that id.
+- **Take the working folder as an argument,** and also an agent label that is used only for attribution;
+  do not infer them from the process or the connection. The user identity for an access decision comes
+  from the verified credential of each request, never from an argument.
+- **Implement `server/discover`** (required) and answer an unsupported version with
+  `UnsupportedProtocolVersionError` and the versions you support. Client and server names are
+  self-reported: never base a security decision on them.
+- **Older clients open with `initialize`.** Support both eras while your clients need it, and test both.
+  A server for the new era only should name its supported versions in the error to `initialize`.
+- **Ask the user through a result, not a server request.** `tools/call`, `resources/read` and
+  `prompts/get` may return `resultType: "input_required"` with `inputRequests`, `requestState` or both. The
+  client repeats the original request with a new id, `inputResponses` and the same `requestState`.
+  - Ask only for input types that the client declared. Handle decline, cancel and no retry at all.
+  - Do nothing irreversible before the answer has arrived.
+  - Treat `requestState` as untrusted input. When it affects access or logic, sign or encrypt it, bind
+    it to the user and the original request, and let it expire soon. Enforce single use on the server.
+  - Never ask for passwords, keys or tokens in a form; use URL mode for those.
+- **Do not build on deprecated features:**
+
+  | Deprecated | Use instead |
+  |---|---|
+  | Roots | Tool arguments, resource URIs or server configuration |
+  | Sampling | A direct call to the model provider |
+  | Protocol logging | stderr on stdio; OpenTelemetry |
+  | Dynamic Client Registration | Client ID Metadata Documents |
+  | HTTP+SSE transport | Streamable HTTP |
+
+## Local HTTP servers
+
+A loopback address is not authentication: other local processes, and web pages through the browser,
+can reach the port.
+
+- Bind to `127.0.0.1`, never to all interfaces.
+- Require a bearer on every MCP request, and refuse to start when none is configured.
+- Check `Host`, `Origin` and the bearer before you read the body. Answer an invalid `Origin` with 403; a
+  client that is not a browser may send none.
+- For requests of protocol 2026-07-28 (an `initialize` client still follows its older version):
+  - One endpoint, POST only. Ignore `Mcp-Session-Id` and `Last-Event-ID`; a server without older clients
+    answers GET and DELETE with 405.
+  - Require `MCP-Protocol-Version` and `Mcp-Method`, and `Mcp-Name` for `tools/call`, `resources/read` and
+    `prompts/get`. Reject a value that differs from the body with 400 and a `HeaderMismatch` error.
+  - A closed response stream means the request is cancelled: stop the work.
+
+## stdio servers
+
+- Write only protocol messages to stdout, one per line. Send every log line, banner and library
+  message to stderr.
+- Exit promptly when stdin closes; it is the only shutdown signal that works on every platform. Handle
+  `SIGINT` and `SIGTERM` the same way on macOS and Linux.
+- Save state while you work, not at exit. Claude Code, for example, forces the process to end within a
+  fraction of a second: about 500 ms after `SIGINT` on macOS and Linux, 300 ms after it closes stdin
+  on Windows.
+
+## Text and output limits
+
+Clients cut long text. The numbers belong to the named client and change between versions, so check its
+documentation before you rely on one.
+
+- **Server instructions:** put the most important rules first and make the first 512 characters
+  complete on their own (advice for Codex). Claude Code cuts instructions at 4,096 characters.
+- **Tool descriptions:** put the words an agent would search for first. Claude Code cuts a description at
+  4,096 characters, or 16,384 when tool search loads it, and searches only the shorter part.
+- **Results:** page or filter before you reach the limit. Claude Code saves a text result to a file above
+  25,000 tokens or 50,000 characters. Raise the limit for one tool with
+  `_meta["anthropic/maxResultSizeChars"]` only when the output must be large.
+- **Errors:** put the cause and the fix first. Claude Code removes the middle of a long `isError` text.
 
 ## Safety checks
 
@@ -52,10 +128,19 @@ risk_class: medium
 - Tool outputs are paginated/filtered where needed and avoid oversized context dumps.
 - Error responses include actionable next steps for auth, rate limits, validation, and missing data.
 - Secrets only via env; never logged or returned in tool output.
+- A shared HTTP server refuses a missing or wrong bearer, a wrong `Host` and a wrong `Origin`; tests show each.
+- Tests cover each protocol era the server claims to support.
 - Build produces the server entrypoint referenced by your MCP config.
 - An inventory/reference doc is regenerated when the tool set changes.
 
-References: [MCP docs](https://modelcontextprotocol.io), Cursor / Claude Code MCP configuration guides.
+Sources: [discovery](https://modelcontextprotocol.io/specification/2026-07-28/server/discover),
+[versioning](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning),
+[multi round-trip requests](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr),
+[Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http),
+[stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio),
+[deprecated features](https://modelcontextprotocol.io/specification/2026-07-28/deprecated),
+[local server security](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/local-server-security),
+[Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp).
 
 ## Diagnosing an existing MCP integration
 

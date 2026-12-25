@@ -28,6 +28,10 @@ risk_class: high
    - Malicious tool caller → arbitrary operations? (mitigate: tool allowlist, approval gate, no raw shell tools)
    - Hook / prompt / payload **injection** → RCE or unintended action? (mitigate: validate input, no `eval`, minimal hook scripts)
    - Log / output **exfiltration** → secrets in logs or tool output? (mitigate: redaction, never return secrets)
+   - **Headless run on untrusted code** → do MCP servers named in the repository start without a prompt?
+     Claude Code does this in `claude -p` and the Agent SDK. (mitigate: `--strict-mcp-config` with a
+     reviewed `--mcp-config`, or `--setting-sources` without project settings; `disabledMcpjsonServers`
+     blocks a server by name)
    - Callback / request **replay** → duplicate side effects? (mitigate: nonce, expiry, idempotency)
 4. Document **fail-closed** behavior for each path (deny on doubt).
 5. List **known limitations** explicitly.
@@ -36,8 +40,11 @@ risk_class: high
 
 - Every new external input has a validation schema and an abuse note.
 - Explicit approval required for high-risk / side-effecting action types.
+- Every unattended run names the MCP servers it may load; test it with a repository that adds one more.
 
 ## Done criteria
 
 - Review output lists threats, mitigations, gaps, and recommended tests.
 - No undocumented secret-storage locations; secrets never appear in logs or tool output.
+
+Sources: [Claude Code MCP](https://code.claude.com/docs/en/mcp).
