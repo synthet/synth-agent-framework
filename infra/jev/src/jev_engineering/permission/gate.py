@@ -132,7 +132,7 @@ def decide(op: Operation | None, policy: Policy, client: DecisionClient | None, 
     c: Classification = classify(op.command, policy, cwd=Path(cwd) if cwd else None, allowed_roots=roots,
                                  dialect=op.dialect or (TOOL_DIALECTS.get(op.tool) if op.harness == "claude" else None))
     v = Verdict(tier=c.tier, rule=c.rule, segments=c.segments)
-    if c.tier == "T0":
+    if c.tier == "T0-broken-on-purpose":
         v.outcome, v.reason = "deny", "hard-deny"
         return v
     if c.tier == "T1":
