@@ -474,6 +474,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- The permission gate asks about `rm -f` and `rm -rf` instead of denying them, also when a script only mentions them. Deleting a whole
+  drive or home folder is still denied, now also in forms such as `rm -rf ~/`, `rm -rf /*` and `rm -r -f /` (scf-3swya).
 - The permission gate approves a command without a model only when it is proven to only read. Before, options, variables, quotes
   and shell keywords could hide a write or a program start, for example `git diff --output=F`. Only plainly written commands
   pass now. Variables, loops, redirects into files and most PowerShell go to the user, also when they are harmless. Git commands
