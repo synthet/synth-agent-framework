@@ -66,9 +66,15 @@ Use this procedure when the user asks to replace one harness's MCP registrations
 
 **Prove each server in each client with one real read-only tool call.** A list of servers or tools is not proof: users of Antigravity CLI reported tools that were listed while every call failed ([issue 71](https://github.com/google-antigravity/antigravity-cli/issues/71), closed after fixes). Report a client where you could not make the call as not checked.
 
+**Check three more things in Codex** before you report a server as ready:
+
+- **Approval in `codex exec`.** It cannot ask, so a tool call that needs approval fails. With the user's agreement, set `approval_mode = "approve"` under `[mcp_servers.<server>.tools.<tool>]` for each reviewed tool, then test with `codex exec` (tested with 0.172.0 by a Codex contributor, [issue 16685](https://github.com/openai/codex/issues/16685)). The settings of a plugin server need the full plugin id with its marketplace ([issue 29857](https://github.com/openai/codex/issues/29857)). Do not use `--dangerously-bypass-approvals-and-sandbox` for this.
+- **Subagents.** A custom agent gets every MCP server of the parent session, and its own file cannot change that. An empty `mcp_servers` table was reported not to clear them ([issue 20135](https://github.com/openai/codex/issues/20135)). Limit the servers and tools in the parent session.
+- **Auth status.** `Bearer token` in `codex mcp list` means only that a variable name is configured. Codex 0.180.0 does not check that the variable is set ([issue 30125](https://github.com/openai/codex/issues/30125)). Prove it with the real call.
+
 **Remove an entry that nobody uses instead of disabling it.** Antigravity documents `disabled` as suspending the connection, but users report that `agy` still starts the process ([issue 2355](https://github.com/google-antigravity/antigravity-cli/issues/2355), open, last confirmed there with 1.5.31). Put the removal in the reviewed plan with a backup.
 
-Sources: [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp), [Grok Build MCP](https://docs.x.ai/build/features/mcp-servers), [Antigravity MCP](https://antigravity.google/docs/mcp/).
+Sources: [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp), [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents), [Grok Build MCP](https://docs.x.ai/build/features/mcp-servers), [Antigravity MCP](https://antigravity.google/docs/mcp/).
 
 Qualitative verification cases for this guidance:
 

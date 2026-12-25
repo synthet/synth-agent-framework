@@ -17,5 +17,5 @@ Before acting on plan conflicts, look in `runs/` for a receipt newer than your p
 Apply an exact reviewed plan. Check its receipt, run applicable validation and rerun plan to identify drift. Roll back only exact writes whose current hashes still match. Never replace credentials, permissions, models or .git/config.
 For an explicit MCP replacement, follow [scope-preserving replacement](references/usage.md#explicit-mcp-replacement): use the named source, preserve each registration's scope and local overrides, and distinguish replacement from additive synchronization.
 
-When a server moves from `command` to `url`, or a local HTTP server needs a bearer, read the last part of the same section: it covers entries of the same name in other scopes, header helpers, the proof with a real tool call and unused entries.
+When a server moves from `command` to `url`, or a local HTTP server needs a bearer, read the last part of the same section: it covers entries of the same name in other scopes, header helpers, the proof with a real tool call, the Codex checks and unused entries.
 Installation is explicit. Do not add startup self-update hooks.

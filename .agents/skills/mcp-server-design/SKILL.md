@@ -21,8 +21,9 @@ risk_class: medium
 
 1. Read the [MCP specification](https://modelcontextprotocol.io/specification) and your SDK's docs.
 2. Pick a clear, stable **server name** and a tool-naming scheme (`<scope>_<verb>`, e.g. `db_query`). Use only
-   letters, digits, `-` and `_` in the server name: Antigravity CLI is reported to fail every prompt when a
-   name contains a space ([issue 1494](https://github.com/google-antigravity/antigravity-cli/issues/1494)).
+   letters, digits and `-` in the server name: Antigravity CLI is reported to fail every prompt when a name
+   contains a space ([issue 1494](https://github.com/google-antigravity/antigravity-cli/issues/1494)), and
+   Gemini CLI warns that `_` can make its permission rules fail silently.
 3. **Study the target API before designing tools.** Identify auth, rate limits, pagination,
    filtering, data models, write operations, and the workflows agents are expected to complete.
 4. **Transport:** stdio when one client starts and owns the process. Streamable HTTP for a remote
@@ -103,6 +104,23 @@ can reach the port.
   fraction of a second: about 500 ms after `SIGINT` on macOS and Linux, 300 ms after it closes stdin
   on Windows.
 
+## Work in every client
+
+- **Build on tools and plain text.** Every essential workflow must work with tool calls and text results
+  alone. Prompts, resource subscriptions, tasks, MCP Apps, sampling and roots are extras: many clients lack
+  some of them, and the last two are deprecated.
+- **Keep the tool list and the schemas stable while a client is connected.** Send
+  `notifications/tools/list_changed` when they do change, but do not depend on it: Codex is reported to keep
+  the old list in a running session ([issue 33266](https://github.com/openai/codex/issues/33266),
+  [issue 37417](https://github.com/openai/codex/issues/37417)). In Codex 0.180.0 the refresh is an
+  unfinished feature that is off by default. Tell the user to start a new session after such a change.
+- **Make a repeated call safe.** A client can lose or reject the answer after the action ran, and the agent
+  then tries again. Make a changing tool idempotent, or let the caller send a request key: the same key
+  returns the first result, and the same key with other arguments is an error.
+- **Keep the answer of a changing tool short.** Codex rejects a reply line over 8 MiB from a server that runs
+  through its executor. A [change after 0.180.0](https://github.com/openai/codex/commit/e5704dc1557174665ce8721e68004e06707ae34c)
+  fails only that call and warns that the action may already be done; before it, the connection closed.
+
 ## Client limits
 
 Clients cut long text and stop slow calls. The numbers belong to the named client and change between versions, so check its
@@ -138,6 +156,7 @@ documentation before you rely on one.
 - Secrets only via env; never logged or returned in tool output.
 - A shared HTTP server refuses a missing or wrong bearer, a wrong `Host` and a wrong `Origin`; tests show each.
 - Tests cover each protocol era the server claims to support.
+- A test repeats each changing call and shows that the action happens once.
 - Build produces the server entrypoint referenced by your MCP config.
 - An inventory/reference doc is regenerated when the tool set changes.
 
@@ -150,7 +169,8 @@ Sources: [discovery](https://modelcontextprotocol.io/specification/2026-07-28/se
 [local server security](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/local-server-security),
 [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp),
 [Antigravity MCP](https://antigravity.google/docs/mcp/) and
-[building servers for it](https://antigravity.google/docs/build-mcp-servers/).
+[building servers for it](https://antigravity.google/docs/build-mcp-servers/),
+[Gemini CLI MCP](https://geminicli.com/docs/tools/mcp-server/).
 
 ## Diagnosing an existing MCP integration
 

@@ -89,6 +89,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- MCP across clients: `mcp-server-design` asks for a stable tool list, safe repeated calls and workflows that need only tools and
+  plain text. The multi-harness MCP guide has a table for moving a server entry between seven clients. `agent-setup` and
+  `threat-modeling-agentic-tools` cover approval in `codex exec`, MCP servers that Codex agents inherit and the auth status (scf-p8dj7).
+  dev-tools 0.5.11, agent-ops 0.8.36, sdlc 0.5.13.
 - Antigravity and MCP: `mcp-server-design` adds text beside structured results, server names without spaces and the default timeouts;
   `agent-setup` asks for one real read-only tool call per client and removal of unused entries; `centralized-permissions` lists the
   `mcp(...)` rule forms. The multi-harness MCP guide now has the project scope and `cwd` of `agy` right (scf-dfq44).

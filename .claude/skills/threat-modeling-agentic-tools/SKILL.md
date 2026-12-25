@@ -32,6 +32,12 @@ risk_class: high
      Claude Code does this in `claude -p` and the Agent SDK. (mitigate: `--strict-mcp-config` with a
      reviewed `--mcp-config`, or `--setting-sources` without project settings; `disabledMcpjsonServers`
      blocks a server by name)
+   - **Headless approval** → does a run that cannot ask fail, or does someone switch the sandbox off to make it
+     work? `codex exec` cannot ask. (mitigate: approve single reviewed tools; never use the flag that bypasses
+     approvals and sandbox)
+   - **Subagent with more reach than its task** → can a read-only or review agent call MCP tools that write? A
+     custom Codex agent inherits every MCP server of the parent, and its file cannot change that. (mitigate:
+     limit servers and tools in the parent, or start a separate session with fewer servers)
    - Callback / request **replay** → duplicate side effects? (mitigate: nonce, expiry, idempotency)
 4. Document **fail-closed** behavior for each path (deny on doubt).
 5. List **known limitations** explicitly.
@@ -47,4 +53,6 @@ risk_class: high
 - Review output lists threats, mitigations, gaps, and recommended tests.
 - No undocumented secret-storage locations; secrets never appear in logs or tool output.
 
-Sources: [Claude Code MCP](https://code.claude.com/docs/en/mcp).
+Sources: [Claude Code MCP](https://code.claude.com/docs/en/mcp),
+[Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents),
+[Codex MCP](https://learn.chatgpt.com/docs/extend/mcp).
