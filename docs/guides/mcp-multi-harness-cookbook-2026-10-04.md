@@ -241,6 +241,10 @@ Traps when you copy an entry:
   limit together. A short call limit can stop a slow start.
 - **Gemini CLI is not Antigravity.** Antigravity does not support `httpUrl`; rename it to `serverUrl`. In Gemini CLI, `url` selects
   the old SSE transport.
+- **A third limit in Claude Code.** An HTTP server also gets only 60 s to start answering each request. Raise `MCP_TIMEOUT` or the
+  `timeout` of the server above `60000` for a slow one.
+- **Ready is not connected in Codex.** `required = true` asks for a live connection by default. With `startup_readiness = "catalog"`
+  a valid cached tool list is enough, and the first tool call can still fail.
 - **Codex defaults.** The documentation says 10 s to start and 60 s per call; the source of 0.180.0 has 30 s and 300 s. Set both fields.
 - **Placeholders for secrets.** Claude Code and Grok Build expand `${VAR}`, Gemini CLI `$VAR` and `${VAR}` in `env`, opencode
   `{env:VAR}`, Cursor `${env:VAR}`. Codex takes the name of the variable in its own fields. The Antigravity page documents none, so test
