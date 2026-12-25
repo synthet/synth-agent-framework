@@ -57,10 +57,30 @@ Use this procedure when the user asks to replace one harness's MCP registrations
 4. Resolve source-specific path syntax for the destination, preserve environment references, and adapt harness/actor identity rather than copying another agent's identity. Preserve tool policies and provider-managed runtimes. Do not edit provider packages or copy literal credentials; record any separate authentication required for account connectors or HTTP servers.
 5. Apply only the reviewed replacement, refusing changed-after-plan targets. Compare per-scope server sets, resolved transports, effective enabled/disabled state, and unchanged unrelated settings. Check the receipt, rerun the plan for zero drift, and load the native destination client's MCP list. Report registration validation separately from live connection/authentication checks and client reload requirements.
 
+**Before a server moves from `command` to `url`,** look for the same server name in every scope, including each project's own file. The two kinds of entry do not combine:
+
+- Codex merges its config layers field by field. A `url` in the user config and a `command` in a trusted project's `.codex/config.toml` become one invalid entry, and Codex does not start in that project (seen with Codex 0.179.0). Change or remove the project entry in the same reviewed plan, then start Codex in that project.
+- Claude Code uses one whole entry: local, then project, then user. An approved `.mcp.json` entry therefore wins, and the old command keeps running. Look for the warning: `claude mcp list` prints `[Conflicting scopes]` (seen with Claude Code 2.1.358), and `/mcp` shows it too. In Grok Build an entry in a project's `.grok/config.toml` replaces the user entry of the same name, while `.mcp.json` ranks below `config.toml`.
+
+**Give a local HTTP server its bearer through a header helper,** a command that prints a JSON object of headers when the client connects: `headersHelper` in Claude Code, `http_headers_helper` in Codex, `headers_helper` in Grok Build (described in the guide it installs). In Codex an explicit bearer or OAuth login wins over the helper, so remove the old setting. The helper reads the protected store; the config holds only the command. Never write the bearer into `headers`, a URL or a command argument. If a client documents only fixed headers, as Antigravity does, report that and leave its registration as it is until the user decides. Check one connection with the helper, and one refusal without the bearer.
+
+**Prove each server in each client with one real read-only tool call.** A list of servers or tools is not proof: users of Antigravity CLI reported tools that were listed while every call failed ([issue 71](https://github.com/google-antigravity/antigravity-cli/issues/71), closed after fixes). Report a client where you could not make the call as not checked.
+
+**Check three more things in Codex** before you report a server as ready:
+
+- **Approval in `codex exec`.** It cannot ask, so a tool call that needs approval fails. With the user's agreement, set `approval_mode = "approve"` under `[mcp_servers.<server>.tools.<tool>]` for each reviewed tool, then test with `codex exec` (tested with 0.172.0 by a Codex contributor, [issue 16685](https://github.com/openai/codex/issues/16685)). The settings of a plugin server need the full plugin id with its marketplace ([issue 29857](https://github.com/openai/codex/issues/29857)). Do not use `--dangerously-bypass-approvals-and-sandbox` for this.
+- **Subagents.** A custom agent gets every MCP server of the parent session, and its own file cannot change that. An empty `mcp_servers` table was reported not to clear them ([issue 20135](https://github.com/openai/codex/issues/20135)). Limit the servers and tools in the parent session.
+- **Auth status.** `Bearer token` in `codex mcp list` means only that a variable name is configured. Codex 0.180.0 does not check that the variable is set ([issue 30125](https://github.com/openai/codex/issues/30125)). Prove it with the real call.
+
+**Remove an entry that nobody uses instead of disabling it.** Antigravity documents `disabled` as suspending the connection, but users report that `agy` still starts the process ([issue 2355](https://github.com/google-antigravity/antigravity-cli/issues/2355), open, last confirmed there with 1.5.31). Put the removal in the reviewed plan with a backup.
+
+Sources: [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp), [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents), [Grok Build MCP](https://docs.x.ai/build/features/mcp-servers), [Antigravity MCP](https://antigravity.google/docs/mcp/).
+
 Qualitative verification cases for this guidance:
 
 - Replace from a named source containing two global servers and one project server: only the corresponding destination scopes change, and stale entries in the authorized scopes are removed.
 - A global server is disabled for project A: the destination keeps the global registration enabled and carries the disable only into A; project B is unaffected.
+- A user-level server moves to a URL while one project still has a `command` entry of that name: the plan lists the project entry, and the client starts in that project afterwards.
 - The user asks to add one project server: use additive synchronization, preserve other entries, and do not perform a full replacement. A source account connector's credential is not copied as part of either operation.
 
 ## Tracked repository copies

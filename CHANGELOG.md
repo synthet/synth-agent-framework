@@ -10,7 +10,7 @@ All notable changes to this framework are documented here. The format follows
 
 - `session-shutdown` always begins with `session-wrapup`: `shutdown.py arm` takes over the wrap-up that this session began and refuses a folder
   without one, and `wrapup.py start --idle` leaves working sessions alone. `session-wrapup` backs up unfinished work with
-  `cross-pc-save-work` and records it (`wrapup.py saved`); `finish` refuses to shut down without that (scf-pkjfa). agent-ops 0.8.34.
+  `cross-pc-save-work` and records it (`wrapup.py saved`); `finish` refuses to shut down without that (scf-pkjfa). agent-ops 0.8.37.
 - `decide` can show whether Jev changes decisions. `decision_tool.py pick` stores the agent's own choice before the Jev call,
   `receipt --pick` puts it next to Jev's answer and the option that was carried out, and `effect` counts how often Jev
   disagreed and was followed. Receipts are now version 2; `effect` still reads version 1 (scf-lbfyy). decide 0.6.0.
@@ -92,6 +92,18 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- MCP across clients: `mcp-server-design` asks for a stable tool list, safe repeated calls and workflows that need only tools and
+  plain text. The multi-harness MCP guide has a table for moving a server entry between seven clients. `agent-setup` and
+  `threat-modeling-agentic-tools` cover approval in `codex exec`, MCP servers that Codex agents inherit and the auth status (scf-p8dj7).
+  dev-tools 0.5.11, agent-ops 0.8.36, sdlc 0.5.13.
+- Antigravity and MCP: `mcp-server-design` adds text beside structured results, server names without spaces and the default timeouts;
+  `agent-setup` asks for one real read-only tool call per client and removal of unused entries; `centralized-permissions` lists the
+  `mcp(...)` rule forms. The multi-harness MCP guide now has the project scope and `cwd` of `agy` right (scf-dfq44).
+  dev-tools 0.5.10, agent-ops 0.8.35.
+- `mcp-server-design` covers MCP 2026-07-28 (state behind handles, `server/discover`, asking the user through results, deprecated
+  features), local HTTP and stdio servers, and the text limits of clients. `agent-setup` covers entries of the same name when a
+  server moves from `command` to `url`, and header helpers. `threat-modeling-agentic-tools` covers headless runs on untrusted
+  code (scf-sq2pz). dev-tools 0.5.9, agent-ops 0.8.34, sdlc 0.5.12.
 - `app-icons` draws the 24 px icon sharp: it shows the 32 px drawing pixel for pixel with a narrower margin instead of scaling it.
   Icons must now also differ at 24 and 32 px and when mirrored. Copied from synth-brand c36bdc3 (vault-cy0bo). dev-tools 0.5.8.
 - `cross-pc-update-checkouts` says not to run `apply` when no row is approved, which rows a session that was started by the

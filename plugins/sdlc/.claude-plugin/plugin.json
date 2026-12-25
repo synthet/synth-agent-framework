@@ -1,6 +1,6 @@
 {
   "name": "sdlc",
-  "version": "0.5.11",
+  "version": "0.5.13",
   "description": "Framework commands, review agents, and process skills: specification, implementation, architecture, testing, security and verification.",
   "author": {
     "name": "synthet"

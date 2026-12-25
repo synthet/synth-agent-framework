@@ -178,6 +178,18 @@ These fail quietly, so test each one:
   refused and that a plain push and an ordinary file read still work. Test with Code Mode on as well if
   anyone uses it.
 
+### Antigravity MCP rules
+
+- **Forms:** `mcp(<server>/<tool>)` for one tool, `mcp(<server>/*)` for all tools of a server, `mcp(*)` for every MCP tool.
+- **Order:** deny, then ask, then allow. The broader rule does not lose: `mcp(*)` under `ask` prompts for every tool, also
+  for one that `allow` names.
+- **No rule:** the tool asks. Two exceptions: the Turbo preset allows MCP tools, and since agy 1.6.0 Auto mode on
+  consumer accounts approves a tool whose server marks it `readOnlyHint: true` and not `destructiveHint: true`. The server
+  sets that mark itself, so give a server you do not trust an `ask` or `deny` rule.
+- Allow single read-only tools by name. Never put `mcp(*)` under `allow`.
+
+Sources: [Antigravity permissions](https://antigravity.google/docs/permissions/); `agy changelog` for the Auto mode exception.
+
 ### Claude Code Mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`)
 
 Claude writes JavaScript that the `REPL` tool runs, and that one piece of code can make many tool calls.
