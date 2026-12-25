@@ -1,17 +1,18 @@
 ---
 name: llm-wiki
-description: Use when searching, asking, ingesting, compiling, reviewing, refreshing, validating, or answering from the shared local LLM Wiki (CLI `llmwiki` or MCP server `llmwiki-ro-core`).
+description: Use when searching, asking, ingesting, compiling, reviewing, refreshing, validating, or answering from the shared local LLM Wiki (CLI `llmwiki` or MCP server `synth-agent-wiki`, older name `llmwiki-ro-core`).
 capability: "evidence-bound LLM Wiki workflow"
 side_effect_level: local_write
 approval_required: false
-requires_tools: "llmwiki CLI or llmwiki-ro-core MCP server"
+requires_tools: "llmwiki CLI or MCP server synth-agent-wiki (older name llmwiki-ro-core)"
 output_schema: "Cited answer or structured operation result"
 risk_class: medium
 ---
 
 # LLM Wiki (shared)
 
-Use the installed `llmwiki` CLI or the `llmwiki-ro-core` MCP server. Do **not** edit
+Use the installed `llmwiki` CLI or the MCP server `synth-agent-wiki`, which is called `llmwiki-ro-core` where the
+client still has the older name. Both names offer the same tools. Do **not** edit
 `.llmwiki/wiki.db`, object files, or generated `wiki/pages/*.md` directly.
 
 Select the existing wiki root from the connected MCP configuration, an explicit user path,
@@ -20,7 +21,7 @@ or `LLMWIKI_ROOT`. Do not initialize or relocate it implicitly. In examples belo
 
 ## Find and answer
 
-1. Prefer MCP tools from `llmwiki-ro-core` when connected.
+1. Prefer the MCP tools when the server is connected under either name.
 2. Start with reviewed-only search/ask. Non-reviewed states need an explicit filter (`--include-status candidate`, repeatable)
    and visible labels. A fact ingested and compiled today is a candidate, so default search doesn't show it.
 3. Return exact source-revision/evidence citations. If support is inadequate, say so; do not invent facts.

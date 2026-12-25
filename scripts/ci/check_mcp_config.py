@@ -19,6 +19,13 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIGS = (".mcp.json", ".cursor/mcp.example.json")
 
 SERVER_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*-(ro|rw|read|write)-[a-z0-9][a-z0-9-]*$")
+# Servers that carry the name of their repository, which says nothing about access, with the class that
+# their older names had (llmwiki-ro-core, jev-rw-systemone, everypixel-rw-labs; those still match above).
+REPOSITORY_NAMED_SERVERS = {
+    "synth-agent-wiki": "read-only",
+    "jev-mcp": "write-capable",
+    "everypixel-mcp": "write-capable",
+}
 ENV_REF_RE = re.compile(r"^(?:\$\{[A-Z_][A-Z0-9_]*\}|\$[A-Z_][A-Z0-9_]*)$")
 ENV_REF_ANYWHERE_RE = re.compile(r"(?:\$\{[A-Z_][A-Z0-9_]*\}|\$[A-Z_][A-Z0-9_]*)")
 SECRET_KEY_RE = re.compile(r"(?i)(authorization|api[_-]?key|token|secret|password|client[_-]?secret)")
@@ -92,7 +99,8 @@ def iter_secret_fields(value: Any, path: str = ""):
 
 def validate_server(config_path: Path, group: str, name: str, server: Any, errors: list[str]) -> None:
     loc = f"{config_path}:{group}.{name}"
-    if not SERVER_NAME_RE.fullmatch(name):
+    known_class = REPOSITORY_NAMED_SERVERS.get(name)
+    if known_class is None and not SERVER_NAME_RE.fullmatch(name):
         errors.append(
             f"{loc}: server name must follow <scope>-<ro|rw>-<purpose> "
             "(use ro/read for read-only and rw/write for write-capable servers)"
@@ -104,6 +112,8 @@ def validate_server(config_path: Path, group: str, name: str, server: Any, error
     classification = side_effect_class(server)
     if classification is None:
         errors.append(f"{loc}: missing side_effects classification (read-only or write-capable)")
+    elif known_class is not None and classification != known_class:
+        errors.append(f"{loc}: this server must be classified as {known_class}")
     elif ("-rw-" in name or "-write-" in name) and classification != "write-capable":
         errors.append(f"{loc}: rw/write server name must be classified as write-capable")
     elif ("-ro-" in name or "-read-" in name) and classification != "read-only":

@@ -4,7 +4,7 @@ description: Use when a decision or research question should be settled by inves
 capability: "Settle decisions and research questions by investigation: complexity-matched read-only sub-agents, typed recommendations, verified claims, a final Jev call through decide."
 side_effect_level: remote_write
 approval_required: false
-requires_tools: "Agent tool (sub-agents with a model override; SendMessage to resume one); MCP jev-rw-systemone; ../decide/scripts/decision_tool.py."
+requires_tools: "Agent tool (sub-agents with a model override; SendMessage to resume one); MCP server jev-mcp (older name jev-rw-systemone); ../decide/scripts/decision_tool.py."
 output_schema: "Per decision: investigation summary with file:line or numeric evidence, Jev answer and probability, action taken or item handed back, receipt path."
 risk_class: medium
 ---
@@ -31,8 +31,7 @@ answers it, run the check and stop here.
 
 - One agent per independent question. Batch questions into one agent when they share the same evidence.
 - Pass the model with the `Agent` tool's `model` override, and `effort: "xhigh"` where the table says so.
-  `jev_route_task` can recommend a model (use Opus at `xhigh` effort if it names Fable) at this
-  boundary; keep its choice for the whole task.
+  Keep the model for the whole task.
 - Run agents in the background when other work can proceed. Never predict their results.
 - An approval or acceptance review belongs to `decide-review`.
 

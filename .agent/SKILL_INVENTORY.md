@@ -58,11 +58,11 @@ commands or edit code/config as part of its procedure.
 | test-driven-development | Red-green-refactor workflow for behavior changes with practical test seams, differential and property tests | L2 | 2026-12-16 |
 | rust-testing | Cargo/nextest unit tests beside modules | L2 | 2026-08-14 |
 | threat-modeling-agentic-tools | Threat-model MCP/tool abuse, injection, headless runs on untrusted code, headless approval and inherited MCP servers | L1 | 2026-12-24 |
-| decide | Entry point of the decide family: frame open decisions, settle facts by check, route, one batched Jev call, act on confident reversible picks, hand back the rest; owns thresholds, hard limits and receipts (`scripts/decision_tool.py`). Replaces `use-jev` | L2 | 2026-12-16 |
-| decide-classify | Label, triage, route, rank or tie-break many items: rules first, one batched Jev call for the rest, actions from a decision table | L2 | 2026-12-11 |
-| decide-investigate | Settle decisions by investigation: complexity-matched read-only sub-agents (Opus, Sonnet) with a typed recommendation, checked claims, final Jev call through `decide`. Replaces `decide-with-agents` | L2 | 2026-12-11 |
-| decide-review | Approve, reject or escalate a plan, PR, ticket, spec or design: deterministic gates, independent typed reviewer verdict, spot-checked evidence, rule-based aggregation, Jev for the residual judgment | L2 | 2026-12-16 |
-| flow-go | Finish every open item: take recommendations, settle the rest with Jev, execute in order, report once. User-typed only | L2 | 2026-12-16 |
+| decide | Entry point of the decide family: frame open decisions, settle facts by check, route, one batched Jev call, act on confident reversible picks, hand back the rest; owns thresholds, hard limits and receipts (`scripts/decision_tool.py`). Replaces `use-jev` | L2 | 2026-12-25 |
+| decide-classify | Label, triage, route, rank or tie-break many items: rules first, one batched Jev call for the rest, actions from a decision table | L2 | 2026-12-25 |
+| decide-investigate | Settle decisions by investigation: complexity-matched read-only sub-agents (Opus, Sonnet) with a typed recommendation, checked claims, final Jev call through `decide`. Replaces `decide-with-agents` | L2 | 2026-12-25 |
+| decide-review | Approve, reject or escalate a plan, PR, ticket, spec or design: deterministic gates, independent typed reviewer verdict, spot-checked evidence, rule-based aggregation, Jev for the residual judgment | L2 | 2026-12-25 |
+| flow-go | Finish every open item: take recommendations, settle the rest with Jev, execute in order, report once. User-typed only | L2 | 2026-12-25 |
 | build | Build the current project for this OS with its own procedure (recipe, release script, documented command, else the ecosystem default) and check each artifact by running it. Never installs | L2 | 2026-11-21 |
 | deploy | Install a fresh build on this machine only: the project procedure first, else a per-user install folder with a backup, PATH-folder tools, and shortcuts with new icon names; stops on running or locked targets; reads everything back. User-typed only | L2 | 2026-11-27 |
 | remote-build | Build on a paired build PC over SSH: resolve the host by hostname, pre-flight it (no other heavy build, RAM, disk, clean checkout fast-forwarded to the exact commit), start the build detached with a done-file, verify artifacts (commit, size, SHA-256, version), copy them into a same-commit checkout on each target with a hash read-back, and run each target's project install only after the user approves that PC. User-typed only | L2 | 2026-12-16 |
@@ -103,7 +103,7 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 | flow-resume | Recover unfinished local cross-harness work with evidence and a continuation brief | L2 | 2026-12-16 |
 | architecture-decisions | Compare consequential alternatives and record ADRs | L1 | 2026-10-11 |
 | agent-runtime-handoff | Application agent-runtime contracts and handoff | L2 | 2026-10-11 |
-| archive-session-transcripts | Hash-verified, privacy-reviewed transcript archiving | L2 | 2026-10-11 |
+| archive-session-transcripts | Hash-verified, privacy-reviewed transcript archiving | L2 | 2026-12-25 |
 | codebase-size-audit | Read-only file and Python AST size report | L1 | 2026-10-11 |
 | container-operations | Volume-aware Docker/Compose diagnostics | L2 | 2026-11-01 |
 | database-backups | Verified backups and recovery evidence | L2 | 2026-10-11 |
@@ -117,8 +117,8 @@ Jev evidence and reviewed choices: [decision ledger](setup/decisions.json).
 | typescript-monorepo-quality | Workspace boundaries, shared schemas and checks | L2 | 2026-10-11 |
 | unity-testing | Unity compile/EditMode/PlayMode validation | L2 | 2026-10-11 |
 | windows-keep-awake | Explicit bounded Windows sleep prevention | L2 | 2026-10-11 |
-| jev-mcp | Typed semantic Choice/Score/Noul decisions over sanitized state | L2 | 2026-10-11 |
-| llm-wiki | Explicit-root local wiki query, ingestion, agent-mode compilation and validation; copying a store to another PC | L2 | 2026-12-18 |
+| jev-mcp | Typed semantic Choice/Score/Noul decisions over sanitized state | L2 | 2026-12-25 |
+| llm-wiki | Explicit-root local wiki query, ingestion, agent-mode compilation and validation; copying a store to another PC | L2 | 2026-12-25 |
 | centralized-permissions | Centralized cross-harness permission gate (`infra/jev` + `_agent-infra/jev`), T0-T4 classification, and coin-flip adjudication; auto-mode custom-rule authoring reference; Claude rule-writing notes; Antigravity MCP rule forms | L2 | 2026-12-24 |
 
 Git/fork/PR guidance, environment/dependency guidance and MCP diagnostics were

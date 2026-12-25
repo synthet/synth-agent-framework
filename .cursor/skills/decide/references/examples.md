@@ -6,8 +6,8 @@ limit from `decide` in practice.
 
 - "use Jev to make decision on each item" over PR merges and dirty-tree groups: one `jev_system_one` batch. Adding issue evidence raised several picks from about 0.3 to 0.6–0.9 confidence.
 - "use jev" while blocked:
-  - `jev_assess_risk` returned deny on merges and defer on a settings allowlist edit, so those were handed back.
-  - `jev_decide` cleared a docs and typecheck fix, which was implemented and opened as a PR in the same turn.
+  - the merges and a settings allowlist edit were the user's call, so those were handed back.
+  - a docs and typecheck fix needed no clarification, so it was implemented and opened as a PR in the same turn.
 - "use jev" over a production rollout (a photo project, 2026-10-31):
   - first ask, PR still open: "merge first" (0.62, confidence 0.43), the plan's own next step;
   - re-asked after the merge: "continue into shadow" (0.79);
@@ -23,14 +23,14 @@ limit from `decide` in practice.
   so the dry run (common to the top two choices) ran first, and the write waited for the user.
 - Algorithm tie-breaks (keep-one near-duplicates): 23 tie sets answered in one `jev_system_one` batch, numbers only,
   then fed back with `--tie-answers` and recorded per proposal.
-- "use jev" with `jev-engineering` down:
+- "use jev" while a hook blocks one of the steps:
   - `jev_system_one` chose "issue first, then a small PR" and the fix route.
-  - The hook still blocked the force-push, so the user got the exact `!` command.
+  - The hook still blocked the force-push. The user got the exact command then; today a force-push is neither done nor offered (see the hard limits).
 - "use jev" over hub cleanup leftovers (a photo project, 2026-11-01):
   - moving drafts with prohibited terms into an ignored folder, rather than deleting them, won at
     0.97 and was done;
   - a commit-or-keep-local bundle tied 0.51/0.48 and was held;
-  - pushes had an advisory 0.85, and `jev_assess_risk` said ask, so both went into one clickable
+  - pushes had an advisory 0.85, and a risk check used at that time said ask, so both went into one clickable
     question and were approved there;
   - a folder rename the user had approved was aborted: Docker had come back up and another
     session was working in the folder;

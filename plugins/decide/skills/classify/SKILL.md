@@ -4,7 +4,7 @@ description: Use when many similar items each need a label, a route, a priority,
 capability: "Label, triage, route, rank or tie-break many items: rules first, one batched Jev call for the rest, actions from a decision table."
 side_effect_level: remote_write
 approval_required: false
-requires_tools: "MCP jev-rw-systemone (jev_system_one); ../resolve/scripts/decision_tool.py; optional opt-in subagent-review for swarm votes."
+requires_tools: "MCP server jev-mcp (older name jev-rw-systemone): jev_system_one; ../resolve/scripts/decision_tool.py; optional opt-in subagent-review for swarm votes."
 output_schema: "Table of item | label | decided by (rule, Jev p, votes) | action, the rule set used, and a receipt per batch."
 risk_class: medium
 ---
