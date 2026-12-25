@@ -17,7 +17,7 @@ this skill's `templates/` and `scripts/` (canonical copy: synthet/synth-brand `i
 | Safe box | `mark.svg`: mark inside x/y 224..800. The small masters have their own limit: x/y 192..832 for `mark-32.svg` and `mark-16.svg` (see Small sizes and 24 px) |
 | Distinctness | every mark is recognisable in grayscale at 16, 24 and 32 px; colour is never the differentiator, and neither is direction: a mirrored or turned copy of another mark is the same mark |
 | Variants | release channels share plate and mark; only the glyph tint differs (preview `#6897BB`, nightly `#9876AA`, dev `#CC7832`) |
-| Front-end tint | a second front end of the same app (a terminal UI beside the GUI) uses the same plate and mark with the glyph in `#6A8759` (Darcula green, `frontend_tint` in `tokens.json`), so the two shortcuts differ by colour. The grayscale rule still holds: the mark itself is shared. Example: Synthet Commander's `scmd.exe` (`render_icons.py --tint #6A8759`) |
+| Front-end tint | a second front end of the same app (a terminal UI beside the GUI) uses the same plate and mark with the glyph in `#6A8759` (Darcula green, `frontend_tint` in `tokens.json`), so the two shortcuts differ by colour. The grayscale rule still holds: the mark itself is shared. Example: a terminal program beside its GUI (`render_icons.py --tint #6A8759`) |
 | Small sizes | hand-simplified `mark-32.svg` (bars >= 96 units, 32-unit grid) and `mark-16.svg` (bars >= 128 units, 64-unit grid). At 16 px the safe-box edges 224 and 800 fall on half pixels (3.5 and 12.5 px), so 16 px edges sit on 256..768 or 192..832; at 16 px keep only the element that tells the mark apart |
 | 24 px | the 32 px master shown pixel for pixel: the renderer crops the view to 128..896 and draws the plate at x/y 160, size 704, radius 144 (`frame_24` in `tokens.json`). Scaling it to 24 px would put every edge between two pixels. So the one limit for `mark-32.svg` is x/y 192..832, not the 224..800 of `mark.svg`; `lint_icons.py` in synth-brand checks it |
 | Rendering | rasterise each size directly from the vector (never downscale from 1024) |
@@ -48,7 +48,7 @@ this skill's `templates/` and `scripts/` (canonical copy: synthet/synth-brand `i
 | Synth Agent Mail | synth-agent-mail (was synthet-agent-mailbox) | envelope | [`icons/projects/synthet-agent-mailbox`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synthet-agent-mailbox) |
 | Synth Agent Swarm | synth-agent-swarm (was synthet-agent-swarm) | three linked nodes | [`icons/projects/synthet-agent-swarm`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synthet-agent-swarm) |
 | Code Framework | synthet-code-framework | curly braces | [`icons/projects/synthet-code-framework`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synthet-code-framework) |
-| Synth Agent Wiki | synth-agent-wiki (was synthet-llm-wiki) | open book | [`icons/projects/synthet-llm-wiki`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synthet-llm-wiki) |
+| Synth Agent Wiki | synth-agent-wiki (was llm-wiki) | open book | [`icons/projects/synthet-llm-wiki`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synthet-llm-wiki) |
 | USB Switch | usb-switch | two opposing arrows | [`icons/projects/usb-switch`](https://github.com/synthet/synth-brand/tree/main/icons/projects/usb-switch) |
 | Synth Sync | synth-sync | two folded arrows forming an S, split by a diagonal break | [`icons/projects/synth-sync`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synth-sync) |
 | Agent Flow | synth-agent-flow | ticket with notched sides and a forward arrow cut out | [`icons/projects/agent-flow`](https://github.com/synthet/synth-brand/tree/main/icons/projects/agent-flow) |
@@ -63,7 +63,7 @@ this skill's `templates/` and `scripts/` (canonical copy: synthet/synth-brand `i
 | Synth Brand | synth-brand | pen nib with a collar and a slit | [`icons/projects/synth-brand`](https://github.com/synthet/synth-brand/tree/main/icons/projects/synth-brand) |
 | Zed, Warp | synthet/zed, synthet/warp | labyrinth Z, two-panel mark | in those forks (reference implementation) |
 
-Sub-brands share a base shape and differ by an inner glyph. The photo products no longer use letter monograms (the Vexlum V and the
+Sub-brands share a base shape and differ by an inner glyph (the bots: BirdWeather Bot and Agent Remote). The photo products no longer use letter monograms (the Vexlum V and the
 Driftara D are retired); their folders keep the old names so that paths in other repos still resolve.
 
 ## Outputs and where they go
