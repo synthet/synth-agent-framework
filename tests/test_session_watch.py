@@ -5,6 +5,7 @@ import importlib.util
 import inspect
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -395,6 +396,20 @@ def test_herdr_errors_are_reported(tmp_path, live, monkeypatch, capsys):
         done = watch.subprocess.CompletedProcess([], 1, text, "")
         monkeypatch.setattr(watch.subprocess, "run", lambda *a, done=done, **k: done)
         assert call(tmp_path, "status", "--herdr") == 1 and expected in capsys.readouterr().err
+
+
+def test_arguments_reads_the_words_of_a_real_process():
+    script = "import sys; sys.stdin.read()"
+    child = subprocess.Popen([sys.executable, "-c", script, "two words", "--x=1"], stdin=subprocess.PIPE)
+    try:
+        words = watch.arguments(child.pid)
+        if sys.platform == "darwin":  # ps doesn't show where a word with spaces ends
+            assert words[-3:] == ["two", "words", "--x=1"]
+        else:
+            assert words[-4:] == ["-c", script, "two words", "--x=1"]
+    finally:
+        child.communicate()
+    assert watch.arguments(0) is None or os.name != "nt"
 
 
 def test_parents_reads_this_process():

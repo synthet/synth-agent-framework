@@ -33,6 +33,8 @@ class Fake:
         self.command = f"claude --resume {who}"  # what Claude prints when it ends
         self.line, self.output, self.keys, self.resumes = "", [], [], True
         self.on_key, self.shell, self.after_resume = None, {**SHELL, "pid": pid // 2}, "idle"
+        self.front = self.root = self.above = None  # what Herdr reports, when that isn't the shell that started Claude
+        self.claude = ["claude.exe", "-n", name]
         self.projects = self.tmp = folder
         self.write()
 
@@ -97,7 +99,8 @@ class Fake:
         assert program == "hc"
         if args[0] == "read":
             return {"text": self.text()}
-        return {"address": self.address, "pid": self.first // 2, "foreground": self.shell, "records": self.records, "labels": {"where": "app / worker"},
+        return {"address": self.address, "pid": self.root or self.first // 2, "foreground": self.front or self.shell,
+                "records": self.records, "labels": {"where": "app / worker"},
                 "status": {"app": "claude-code", "state": "idle"} if self.running else None}
 
 
@@ -126,7 +129,10 @@ def fake(tmp_path, monkeypatch):
     monkeypatch.setattr(restart, "press", lambda terminal, *keys: at(terminal).press(terminal, *keys))
     monkeypatch.setattr(watch, "herdr", herdr)
     monkeypatch.setattr(watch, "alive", lambda pid, started=None: any(o.running and pid == o.pid for o in fake.all))
-    monkeypatch.setattr(watch, "parents", lambda: {one.pid: one.first // 2 for one in fake.all})
+    monkeypatch.setattr(watch, "parents", lambda: {child: parent for one in fake.all for child, parent in (
+        (one.pid, one.first // 2), *((one.above or {}).items()))})
+    monkeypatch.setattr(watch, "arguments", lambda pid: next(
+        (argv for one in fake.all for own, argv in ((one.pid, one.claude), (one.first // 2, one.shell["argv"])) if own == pid), None))
     monkeypatch.setattr(watch, "idle_seconds", lambda: 60.0)
     monkeypatch.setattr(watch.time, "time", lambda: fake.now)
     monkeypatch.setattr(restart.time, "monotonic", lambda: fake.now)
@@ -323,9 +329,36 @@ def test_a_question_after_the_restart_is_reported(fake, capsys):
     assert "it asks something" in capsys.readouterr().out
 
 
+def typed_at_the_prompt(fake):
+    """Claude was typed in an open shell: Herdr reports Claude itself as the program in front."""
+    fake.shell["argv"] = ["pwsh.exe", "-NoExit", "-Command", "function prompt {'> '}"]
+    fake.front = {"argv": fake.claude, "name": "claude.exe", "pid": fake.pid, "cwd": "C:\\src\\app"}
+
+
+def behind_more_shells(fake):
+    """The tab's start command runs through sh and bash: Herdr reports the first shell, and the last one started Claude."""
+    fake.root, fake.above = 40, {fake.pid // 2: 45, 45: 40}
+    fake.front = {"argv": ["sh", "-c", "bash -lic pwsh"], "name": "sh.exe", "pid": 40, "cwd": "C:\\src"}
+
+
+@pytest.mark.parametrize("arrange", [typed_at_the_prompt, behind_more_shells])
+@pytest.mark.parametrize("action, code", [("--restart", 101), ("--close", 100)])
+def test_the_shell_is_the_one_that_started_claude_whatever_herdr_reports(fake, capsys, arrange, action, code):
+    arrange(fake)
+    assert go(fake, action, "worker") == 0
+    assert fake.pid == code and fake.running is (action == "--restart")
+    assert "refused" not in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("change, reason", [
     (lambda f: f.shell.update(argv=["pwsh", "-Command", "claude"]), "terminal ends with Claude"),
-    (lambda f: f.shell.update(pid=51), "not started by the shell"),
+    (lambda f: f.claude.extend(["--mcp-config", "x.json"]), "started with --mcp-config"),
+    (lambda f: f.claude.append("--dangerously-skip-permissions"), "only the user"),
+    (lambda f: setattr(f, "claude", None), "how it was started"),
+    (lambda f: (typed_at_the_prompt(f), f.shell.update(argv=None)), "how it was started"),
+    (lambda f: (typed_at_the_prompt(f), f.shell.update(argv=["bash", "start.sh"])), "terminal ends with Claude"),
+    (lambda f: (behind_more_shells(f), f.shell.update(argv=["bash", "-lic", "claude"])), "terminal ends with Claude"),
+    (lambda f: setattr(f, "root", f.pid), "terminal ends with Claude"),
     (lambda f: f.shell.update(cwd="C:\\src\\other"), "resuming there would fail"),
     (lambda f: f.shell.update(cwd="C:\\src\\c#"), "prompt sign"),
     (lambda f: f.shell.update(argv=["pwsh", "-NoExit", "-Command", "claude --dangerously-skip-permissions"]), "only the user"),
