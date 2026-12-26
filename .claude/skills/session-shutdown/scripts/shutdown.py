@@ -350,22 +350,7 @@ def usage(pid: int) -> Optional[tuple]:
     return ((times[2].value + times[3].value) / 1e7, traffic[3] + traffic[4], traffic[3], traffic[4]) if known else None
 
 
-def command_line(pid: int) -> Optional[str]:
-    """How a process was started. None: that can't be told."""
-    if not WINDOWS:
-        return None
-    kernel, system = ctypes.WinDLL("kernel32"), ctypes.WinDLL("ntdll")
-    kernel.OpenProcess.restype = ctypes.c_void_p
-    handle = ctypes.c_void_p(kernel.OpenProcess(0x1000, False, pid))  # PROCESS_QUERY_LIMITED_INFORMATION
-    if not handle:
-        return None
-    answer = ctypes.create_string_buffer(70000)  # UNICODE_STRING: its length in bytes, then a pointer to the text behind it
-    failed = system.NtQueryInformationProcess(handle, 60, answer, len(answer), None)  # ProcessCommandLineInformation
-    kernel.CloseHandle(handle)
-    if failed:
-        return None
-    text = ctypes.c_void_p.from_buffer(answer, ctypes.sizeof(ctypes.c_void_p)).value
-    return ctypes.wstring_at(text, ctypes.c_ushort.from_buffer(answer).value // 2) if text else ""
+command_line = watch.command_line  # how a process was started, or None when that can't be told
 
 
 def hidden_agent(pid: int, name: str) -> bool:

@@ -172,11 +172,15 @@ def herdr(program: str, *args: str) -> dict:
     return answer
 
 
+def ps(*options: str, check: bool = True) -> str:
+    """What ps prints, on macOS and Linux. It also fails when no process matches: check=False gives an empty text then."""
+    return subprocess.run(["ps", *options], capture_output=True, text=True, check=check).stdout
+
+
 def parents() -> dict:
     """The parent process id of every process on this PC."""
     if os.name != "nt":
-        out = subprocess.run(["ps", "-Ao", "pid=,ppid="], capture_output=True, text=True, check=True).stdout
-        return {int(pid): int(parent) for pid, parent in (line.split() for line in out.splitlines())}
+        return {int(pid): int(parent) for pid, parent in (line.split() for line in ps("-Ao", "pid=,ppid=").splitlines())}
 
     class Entry(ctypes.Structure):  # PROCESSENTRY32W
         _fields_ = [("size", ctypes.c_ulong), ("usage", ctypes.c_ulong), ("pid", ctypes.c_ulong),
@@ -196,6 +200,47 @@ def parents() -> dict:
         more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
     kernel.CloseHandle(snapshot)
     return table
+
+
+def command_line(pid: int) -> Optional[str]:
+    """How a process was started. None: that can't be told."""
+    if os.name != "nt":
+        return ps("-ww", "-o", "args=", "-p", str(pid), check=False).strip() or None
+    kernel, system = ctypes.WinDLL("kernel32"), ctypes.WinDLL("ntdll")
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    handle = ctypes.c_void_p(kernel.OpenProcess(0x1000, False, pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    answer = ctypes.create_string_buffer(70000)  # UNICODE_STRING: its length in bytes, then a pointer to the text behind it
+    failed = system.NtQueryInformationProcess(handle, 60, answer, len(answer), None)  # ProcessCommandLineInformation
+    kernel.CloseHandle(handle)
+    if failed:
+        return None
+    text = ctypes.c_void_p.from_buffer(answer, ctypes.sizeof(ctypes.c_void_p)).value
+    return ctypes.wstring_at(text, ctypes.c_ushort.from_buffer(answer).value // 2) if text else ""
+
+
+def arguments(pid: int) -> Optional[list]:
+    """The words of the command line that started a process. None: that can't be told."""
+    if os.name != "nt":
+        try:
+            text = Path(f"/proc/{pid}/cmdline").read_text(encoding="utf-8", errors="replace").rstrip("\0")
+            return text.split("\0") if text else None
+        except OSError:  # macOS has no /proc, and ps doesn't show where a word with spaces ends
+            line = command_line(pid)
+            return line.split() if line else None
+    line = command_line(pid)
+    if not line:  # for an empty text Windows would answer with this program's own path
+        return None
+    shell, kernel, count = ctypes.WinDLL("shell32"), ctypes.WinDLL("kernel32"), ctypes.c_int()
+    shell.CommandLineToArgvW.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    shell.CommandLineToArgvW.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int)]
+    words = shell.CommandLineToArgvW(line, ctypes.byref(count))
+    if not words:
+        return None
+    found = [words[i] for i in range(count.value)]
+    kernel.LocalFree(ctypes.cast(words, ctypes.c_void_p))
+    return found
 
 
 def add_terminals(found: list) -> list:

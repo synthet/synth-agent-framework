@@ -514,6 +514,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `session-restart` finds the shell of a tab again. It relied on the program that Herdr reports as in front, which is Claude itself in a tab
+  where someone typed `claude`, and the first shell in a tab with a longer start command, so it refused every such session. It now
+  takes the shell from the process tree, and also checks the options in the command line of Claude itself. `session-shutdown` shares the function
+  that reads a command line, now in `session-watch` (scf-ncvaz). agent-ops 0.8.39.
 - `bg-status` runs the script in its own folder. The plugin called the copy under `~/.claude/skills`, which is missing for anyone who
   only has the plugin. The portability check now fails when a plugin skill names such a path (scf-k4919). agent-ops 0.8.38.
 - The installer no longer writes script paths that don't exist. It turned `~/.claude/skills/<name>/scripts/` into `~/scripts/` in every

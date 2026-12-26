@@ -250,16 +250,38 @@ def claude_commands(text: str) -> Iterator[list[str]]:
         yield found
 
 
-def not_repeatable(argv: Sequence[object]) -> Optional[str]:
-    """An option in the command that started Claude which this script won't type again."""
-    for words in claude_commands(" ".join(str(word) for word in argv)):
-        for word, following in zip(words, [*words[1:], ""]):
-            name, equals, value = word.partition("=")
-            if not re.match(r"--?[A-Za-z]", name) or name in HARMLESS:
-                continue
-            if not repeatable(name, value if equals else following):
-                return name if equals or name not in OPTIONS else f"{name} {following}".strip()
+def refused_option(words: Sequence[str]) -> Optional[str]:
+    """The first of these launch options which this script won't type again."""
+    for word, following in zip(words, [*words[1:], ""]):
+        name, equals, value = word.partition("=")
+        if not re.match(r"--?[A-Za-z]", name) or name in HARMLESS:
+            continue
+        if not repeatable(name, value if equals else following):
+            return name if equals or name not in OPTIONS else f"{name} {following}".strip()
     return None
+
+
+def not_repeatable(argv: Sequence[object]) -> Optional[str]:
+    """An option in the shell command that started Claude which this script won't type again."""
+    found = (refused_option(words) for words in claude_commands(" ".join(str(word) for word in argv)))
+    return next((option for option in found if option), None)
+
+
+def shell_of(item: dict, terminal: dict) -> dict:
+    """The shell that started Claude: its parent process, which watch.find has traced to this terminal.
+
+    Herdr's "foreground" is that shell only in some tabs. It is Claude itself when the user typed "claude" at the prompt, and
+    the first shell of the tab when the start command runs through several.
+    """
+    front, parent = terminal.get("foreground") or {}, watch.parents().get(item["pid"])
+    if terminal.get("pid") == item["pid"]:
+        raise Left("the terminal ends with Claude, so nothing could be typed there afterwards")
+    if parent is not None and front.get("pid") == parent:
+        return front
+    argv = watch.arguments(parent) if parent else None
+    if not argv:
+        raise Left("can't tell how it was started: the command line of its shell can't be read")
+    return {"pid": parent, "argv": argv, "cwd": item["cwd"]}  # Claude starts in the folder of its shell
 
 
 def shell_stays(process: dict) -> bool:
@@ -276,12 +298,13 @@ def inspect(session_id: str, action: str, folder: Optional[Path]) -> dict:
     """Where the session runs and whether it can be restarted there. Reads only."""
     item = watch.find(session_id, folder)
     terminal = watch.herdr("hc", "get", item["terminal"], "--json")
-    shell = terminal.get("foreground") or {}
-    if shell.get("pid") != watch.parents().get(item["pid"]):
-        raise Left("Claude was not started by the shell of this terminal")
+    shell = shell_of(item, terminal)
     if not shell_stays(shell):
         raise Left("the terminal ends with Claude, so nothing could be typed there afterwards")
-    option = not_repeatable(shell.get("argv") or []) if action == "restart" else None
+    own = watch.arguments(item["pid"]) if action == "restart" else []
+    if own is None:
+        raise Left("can't tell how it was started: its command line can't be read")
+    option = (not_repeatable(shell.get("argv") or []) or refused_option(own[1:])) if action == "restart" else None
     if option:
         raise Left(f"it was started with {option}, which only the user may repeat, so the user has to restart it")
     if action == "restart" and not PROMPT.fullmatch(f"{shell.get('cwd')}>"):
