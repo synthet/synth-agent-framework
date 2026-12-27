@@ -12,7 +12,8 @@ Installing a new plugin, or removing one, is a separate decision.
 4. **Run one command for all peers.** Every `ssh` call is its own permission prompt, and an unanswered prompt blocks the
    script until its time runs out. Send the script below as `powershell -NoProfile -NonInteractive -EncodedCommand <base64 of
    UTF-16LE>`, once per peer, joined with `;` in a single shell command. The prompt shows only encoded text, so save the
-   readable script to a file first and tell the user where it is.
+   readable script to a file first and tell the user where it is. If ssh can't connect or log in to a peer, "When ssh can't connect or log in" in
+   [`remote-ops.md`](../../sync/references/remote-ops.md) says when the same script may go through Herdr.
 5. **Read the printed lines, not the exit code:** some peers' shells turn every failure into exit 1. A plugin is done when
    `NOW` shows the approved version for both the list and the files. `STOP` means nothing was installed for that plugin.
 6. **Report:** open sessions keep the old version until they restart or the user runs `/reload-plugins`. Nothing restarts them.

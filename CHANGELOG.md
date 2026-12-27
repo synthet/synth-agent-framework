@@ -8,6 +8,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-remote-session`: the send step is one command that reads the state and sends at most once, the message comes from a file, and the
+  skill covers empty ids, tool time limits, the state fields and a first message that didn't arrive (scf-gcq98). cross-pc 0.9.17.
+- Skill lessons: `verification-before-completion` keeps a command's own exit code instead of the one of a pipe, `validate-implementation` marks a
+  criterion Verified only when every part was shown, `cross-pc-update-checkouts` shows a peer's real error behind ssh's post-quantum warning, and
+  `remote-ops.md` covers programs that must keep running and when Herdr may stand in for ssh (scf-r5n81). cross-pc 0.9.16, sdlc 0.5.17.
 - Four lessons in existing skills (scf-30wn4). `flow-resume` looks for the work on the user's other PCs when nothing is found here, names the PC,
   and offers to open the session. `cross-pc-save-work` has a way on after a refused item: a private repository. `save_work.py push-check` looks
   through all history and open files without printing a found value, and `snapshot` copies uncommitted files into a commit without a branch.
@@ -113,7 +118,13 @@ All notable changes to this framework are documented here. The format follows
 
 - `cross-pc-handoff` says what to do when no session on the other PC can pick the work up: tell the user, offer to start one with
   `cross-pc-remote-session`, and don't wait. An automatic reply is never a pickup. `subagent-review` proves the Cursor sign-in with a command that
-  makes no model call before a live run, for the older and the merged CLI. cross-pc 0.9.17.
+  makes no model call before a live run, for the older and the merged CLI. cross-pc 0.9.19.
+- `cross-pc-remote-session` sends nothing when the message file is missing, unreadable or blank. It also keeps Git Bash from rewriting paths in the
+  message, uses a new file per message, and says what a time limit after a send, a task left unsent in the input line, and `done` versus `finished`
+  mean. A test runs the send block with a stand-in for `hc` (scf-1a6sj). cross-pc 0.9.18.
+- `systematic-debugging` ties a sign-in, a reinstall or a bug report to the failing command's own error text and version, not to what
+  another command said. `fast-forward` compares an existing `.venv`'s Python with the project's minimum after an update (scf-xkqgi).
+  sdlc 0.5.18, git 0.5.14.
 - `flow-tracks` looks for a newer handoff note before it lists another PC's work as open or waiting, and `session-fanout` checks
   sign-ins and limits before it proposes a session that needs them (scf-5ld0o). flow 0.8.2, agent-ops 0.8.41.
 - The review agents, commands and `subagent-review` know the MCP server `synth-agent-swarm` and its older name `synthet-agent-swarm`, and

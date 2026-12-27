@@ -470,6 +470,26 @@ class Peers(Base):
         self.assertIn("timed out", pcs["down"][0]["reason"])
         self.assertIn("exit 9009", pcs["nopython"][0]["reason"])
 
+    def test_the_peers_error_shows_behind_the_ssh_warning(self):
+        warning = (b"** WARNING: connection is not using a post-quantum key exchange algorithm.\r\n"
+                   b'** This session may be vulnerable to "store now, decrypt later" attacks.\r\n'
+                   b"** The server may need to be upgraded. See https://openssh.com/pq.html\r\n")
+        answers = {"denied": (1, b"", warning + b"Access is denied.\r\n"),
+                   "silent": (1, b"", warning),
+                   "other": (1, b"", b"** disk is full\r\n" + warning + b"post-quantum test failed\r\n"),
+                   "noise": (0, b"Welcome", warning + b"python: broken\r\n")}
+        self.config([*answers])
+        self.repo("level")
+        local = uc.launch
+
+        def launch(argv, stdin, timeout, kill):
+            return answers[argv[-2]] if argv[0] == "ssh" else local(argv, stdin, timeout, kill)
+        reasons = {p["pc"]: p["rows"][0]["reason"] for p in json.loads(self.main("--json", launch=launch)[1])["pcs"]}
+        self.assertTrue(reasons["denied"].endswith("(exit 1): Access is denied."), reasons["denied"])
+        self.assertTrue(reasons["silent"].endswith("(exit 1): no message"), reasons["silent"])
+        self.assertTrue(reasons["other"].endswith("(exit 1): ** disk is full post-quantum test failed"), reasons["other"])
+        self.assertTrue(reasons["noise"].endswith(": python: broken"), reasons["noise"])
+
     def test_the_program_runs_from_stdin_and_one_pc_is_shown_once(self):
         self.config()
         # The fake peer answers with this PC's host name. It gets its own folder: two fetches in one checkout collide.

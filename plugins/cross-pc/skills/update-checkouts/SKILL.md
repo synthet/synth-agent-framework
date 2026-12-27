@@ -80,6 +80,8 @@ Ask the owner, unless they have just asked for a check of the other PCs. Say wha
 - `~/.config/repo-inventory.json` can add `depth` and, per peer, the command that starts Python:
   `"ssh_python": {"<peer>": {"python": "py -3", "root": "<projects folder>"}}`. The default is `python`. A Windows path
   with spaces goes in double quotes.
+- "Access is denied" from a peer's `python` usually means the Microsoft Store alias, which doesn't start over SSH
+  ([details](../sync/references/remote-ops.md)). This check needs Python there, so `ssh_python` must name another one by its full path.
 - A configured PC without a projects folder is `not checked`. Don't edit these files yourself; show the owner the line
   to add.
 

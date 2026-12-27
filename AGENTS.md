@@ -135,6 +135,7 @@ that was not obvious from the error message. Keep entries short: date, symptom, 
 | 2026-10-24 | Antigravity PreToolUse hook failed with exit status 1 | GUI desktop process environment lacks terminal PATH containing `uv` | Invoke `.venv\Scripts\python.exe` directly rather than bare `uv run` in hook specs |
 | 2026-12-24 | The Claude Code permission hook never ran and logged nothing | Hook commands run in Git Bash on Windows, which drops unquoted backslashes | Quote the venv Python path, use forward slashes, start it with `-I`; tested through Git Bash |
 | 2026-12-08 | `python -m pytest` fails: no module named pytest | No global dev dependencies and no project venv on the PC | Run `uv run --no-project --with-requirements requirements-dev.txt python -m pytest tests -q` |
+| 2026-12-27 | Many pytest errors on Windows about files that can't be found or made, although the change is fine | A deep `--basetemp` pushes the paths of the tests past the Windows length limit | Give `--basetemp` a new, short folder used for nothing else, because pytest empties it first |
 
 ## AI workspace assets
 

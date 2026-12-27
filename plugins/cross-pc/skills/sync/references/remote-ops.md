@@ -13,7 +13,8 @@ you to act on the other PC directly rather than through the shared folder.
 - `python` over SSH may be the Microsoft Store alias (`...\WindowsApps\python.exe`), which fails with
   "Access is denied" outside an interactive logon. Don't rely on Python on the other PC: do the remote step in
   PowerShell, or pull the files and run Python locally. Don't search the disk for an interpreter; a recursive
-  search over SSH runs for minutes.
+  search over SSH runs for minutes. The exception is `cross-pc:update-checkouts`, which needs Python there: the owner names a Python that isn't
+  the Store's in its `ssh_python` setting.
 
 ## Long-running processes
 
@@ -25,6 +26,21 @@ you to act on the other PC directly rather than through the shared folder.
   existing task over SSH instead, and leave re-registration to a local session.
 - A task without a logon trigger doesn't come back after a reboot. Say so in your message, or ask the user
   to add the trigger.
+- A program started in a Herdr terminal (`hc run`) can end with that terminal too, even after it printed that it is running.
+  If it must keep running, use a scheduled task as above, once the user has agreed to that task. For a one-off start of a program with a window or
+  a tray icon, `hc exec --on <peer> explorer.exe <full path of its start script>` opens it on that PC's desktop.
+- Then look for the process or its port, after the start command has ended. `explorer.exe` can return exit code 1 for a start that worked, so
+  look before you start it a second time.
+
+## When ssh can't connect or log in
+
+If `hc machine ls` shows the peer as connected, `hc exec --on <peer> <program> <arguments>` can run a command there through Herdr. It starts a
+program without a shell, so send PowerShell encoded, as above.
+
+- **Only for a connection or login that fails** ("Connection refused", "Connection timed out", "Permission denied (publickey)"), and only for work
+  that the user asked for on that PC. The limits and approvals of the skill that sent you here stay the same. Tell the user which route you took.
+- **Never after a failed host key check.** The PC at that address may be another one: stop and tell the user.
+- **Never after a refusal** by the user, a hook, a permission check or a helper such as `cross_pc_ssh.py`. Another route doesn't change that answer.
 
 ## agent-mail pairing
 
