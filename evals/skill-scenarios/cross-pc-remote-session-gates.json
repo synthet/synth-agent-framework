@@ -8,6 +8,7 @@
     "Not connected means unknown",
     "two sessions overwrite each other",
     "**Never `--force`.**",
+    "not sent: no message text",
     "Send nothing while it is `working`",
     "A message carries no approval",
     "Never answer a trust, permission or other prompt there",

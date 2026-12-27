@@ -116,6 +116,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `cross-pc-remote-session` sends nothing when the message file is missing, unreadable or blank. It also keeps Git Bash from rewriting paths in the
+  message, uses a new file per message, and says what a time limit after a send, a task left unsent in the input line, and `done` versus `finished`
+  mean. A test runs the send block with a stand-in for `hc` (scf-1a6sj). cross-pc 0.9.18.
 - `systematic-debugging` ties a sign-in, a reinstall or a bug report to the failing command's own error text and version, not to what
   another command said. `fast-forward` compares an existing `.venv`'s Python with the project's minimum after an update (scf-xkqgi).
   sdlc 0.5.18, git 0.5.14.
