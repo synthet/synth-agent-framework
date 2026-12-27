@@ -10,7 +10,7 @@ risk_class: high
 
 # /run-codex-review — Run Codex review (MCP)
 
-Delegate a **review-only** task to **Codex** through the **synthet-agent-swarm** MCP server. Do **not** run `codex exec` directly in the terminal unless the user explicitly asks to bypass the orchestrator.
+Delegate a **review-only** task to **Codex** through the **synth-agent-swarm** MCP server (older entries: `synthet-agent-swarm`). Do **not** run `codex exec` directly in the terminal unless the user explicitly asks to bypass the orchestrator.
 
 ## Inputs
 

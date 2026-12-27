@@ -4,7 +4,7 @@
   "target_asset": ".claude/skills/subagent-review/SKILL.md",
   "linked_docs": [".claude/skills/subagent-review/references/mcp-tools.md", ".agent/SAFETY.md"],
   "must_contain": [
-    "Run external judges **through the synthet-agent-swarm MCP server**",
+    "Run external judges **through the synth-agent-swarm MCP server**",
     "Do not spawn `codex`, `agy`, `claude`, or `agent` in the terminal.",
     "Writes stay off. Never set `allowWrites: true`."
   ],

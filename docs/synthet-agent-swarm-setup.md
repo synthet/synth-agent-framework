@@ -26,7 +26,7 @@ npm run build
 
 ## 2. Register the user server
 
-Add the name `synthet-agent-swarm` only when it is missing. If that name already points at the current `dist/index.js`, leave it. Re-read each file immediately before writing, and leave every other server unchanged. Do not print env values.
+Add the name `synth-agent-swarm` only when it is missing. If an entry has the older name `synthet-agent-swarm`, rename it instead of adding a second one, and change permission rules and hook matchers that name its tools (`mcp__synthet-agent-swarm__…`) in the same step. If both exist, keep the new one. If the new name already points at the current `dist/index.js`, leave it. Re-read each file immediately before writing, and leave every other server unchanged. Do not print env values.
 
 | Harness | User file | `WORKSPACE_ROOT` |
 |---|---|---|
@@ -72,6 +72,6 @@ Agreement is evidence. It is not a human label.
 node <checkout>\agent-orchestrator\dist\index.js
 ```
 
-Send `initialize`, then `tools/list`. Expect server name `synthet-agent-swarm`, version `0.1.0`, and `swarm_search`, `swarm_run`, `run_judge_panel`. Then reload each client. An open session keeps the MCP list it loaded at start.
+Send `initialize`, then `tools/list`. Expect server name `synthet-agent-swarm` (its own name, whatever the entry is called), version `0.1.0`, and `swarm_search`, `swarm_run`, `run_judge_panel`. Then reload each client. An open session keeps the MCP list it loaded at start.
 
 Before passing a file list from this framework repo to a review, run `python scripts/agent_policy/validate_export.py --external-export --approval-marker APPROVED_EXTERNAL_EXPORT <files...>`.

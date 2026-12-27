@@ -74,6 +74,8 @@ Invariants that hold for every owner:
 The table keeps the repository names used in the spec. Four of them have a different name on GitHub:
 `synthet-agent-flow` is `synth-agent-flow`, `synthet-agent-mailbox` is `synth-agent-mail`,
 `synthet-agent-swarm` is `synth-agent-swarm`, and `synthet-llm-wiki` is `synth-agent-wiki`.
+Their MCP servers are registered under the GitHub name. Older entries are called `agent-flow`, `agent-mail`,
+`synthet-agent-swarm` and `llmwiki-ro-core`; they are the same servers.
 
 ## flow and task
 

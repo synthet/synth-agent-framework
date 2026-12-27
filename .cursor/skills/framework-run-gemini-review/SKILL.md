@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Run Gemini review (MCP)
 
-Delegate a **review-only** task to **Gemini** (run by Antigravity, `agy`) through the **synthet-agent-swarm** MCP server. Do **not** run `agy -p` or the retired `gemini -p` directly in the terminal unless the user explicitly asks to bypass the orchestrator.
+Delegate a **review-only** task to **Gemini** (run by Antigravity, `agy`) through the **synth-agent-swarm** MCP server (older entries: `synthet-agent-swarm`). Do **not** run `agy -p` or the retired `gemini -p` directly in the terminal unless the user explicitly asks to bypass the orchestrator.
 
 ## Inputs
 

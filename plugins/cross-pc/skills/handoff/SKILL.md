@@ -4,7 +4,7 @@ description: "Use when the user hands work from this session to an agent session
 capability: "Locates a named Claude Code session on a peer (session registry over SSH, agent-mail fallback), hands it a standalone work brief through the shared folder, pings that session by id, transfers or releases tracker ownership, and reports pickup only from the peer's reply."
 side_effect_level: remote_write
 approval_required: false
-requires_tools: "cross-pc:sync helper (shared folder), agent-mail MCP (send_message with to_session), ssh to the peer for the read-only session lookup (scripts/find_peer_session.py), agent-flow CLI when the project has .agent-flow/."
+requires_tools: "cross-pc:sync helper (shared folder), MCP server synth-agent-mail, older name agent-mail (send_message with to_session), ssh to the peer for the read-only session lookup (scripts/find_peer_session.py), agent-flow CLI when the project has .agent-flow/."
 output_schema: "The target session (host, id, name, cwd, status), the handoff note path, the ping's delivery status, what stays with this PC, the tracker change, and the pickup evidence or 'not yet picked up'."
 risk_class: medium
 ---

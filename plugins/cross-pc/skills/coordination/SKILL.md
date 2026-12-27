@@ -4,7 +4,7 @@ description: "Use when the current work spans, or may collide with, agents on ot
 capability: "Snapshots every reachable peer over all channels at once (agent-mail inbox and queue, shared-folder threads with whose turn it is, the peer checkout's branch, status and uncommitted tracker claims over SSH), decides ownership from the tracker and open threads, announces work with a durable shared-folder note plus an agent-mail ping carrying only its path, falls back when a channel is down, routes deliveries through each PC's own reviewed install, and confirms the result read-only before calling it delivered."
 side_effect_level: remote_write
 approval_required: false
-requires_tools: "The cross-pc-message, cross-pc:sync and cross-pc:ssh skills with their prerequisites (agent-mail MCP or CLI, the synced share and python 3.9+, key-based ssh by alias); agent-flow or the project's backlog provider for ownership; repo-inventory only for multi-repo drift."
+requires_tools: "The cross-pc-message, cross-pc:sync and cross-pc:ssh skills with their prerequisites (MCP server synth-agent-mail, older name agent-mail, or the agent-mail CLI, the synced share and python 3.9+, key-based ssh by alias); agent-flow or the project's backlog provider for ownership; repo-inventory only for multi-repo drift."
 output_schema: "A per-PC table (channels up or down, branch and ticket, open threads and whose turn, claims), the ownership decision with its evidence, what was sent where (thread path, message id), what is pending on whom, and for a delivery the read-only check that proves it landed or the step still owed."
 risk_class: medium
 ---

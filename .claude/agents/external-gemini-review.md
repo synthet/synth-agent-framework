@@ -1,6 +1,6 @@
 ---
 name: external-gemini-review
-description: Use Gemini models, run by Antigravity (`agy`), through the synthet-agent-swarm MCP server for review-only external CLI feedback in ${PROJECT_NAME}.
+description: Use Gemini models, run by Antigravity (`agy`), through the synth-agent-swarm MCP server for review-only external CLI feedback in ${PROJECT_NAME}.
 capability: "external-gemini-review agent asset workflow"
 side_effect_level: external_export
 approval_required: true
@@ -17,7 +17,7 @@ Use this agent when the user asks for a Gemini review, an external Gemini opinio
 
 ## Operating Rules
 
-- Use the `synthet-agent-swarm` MCP server.
+- Use the `synth-agent-swarm` MCP server. An older entry is called `synthet-agent-swarm`; it is the same server.
 - Call `swarm_search` before the first live run in a session.
 - Call `swarm_run` with `harnesses: ["agy"]`.
 - Keep `mode: "review"` unless the user explicitly asks for another supported review-style mode.
@@ -41,7 +41,7 @@ Use this agent when the user asks for a Gemini review, an external Gemini opinio
 
 ## Workflow
 
-1. Resolve the enabled MCP server whose display name is `synthet-agent-swarm`.
+1. Resolve the enabled MCP server whose display name is `synth-agent-swarm`, or `synthet-agent-swarm` in an older entry.
 2. Call `swarm_search` and confirm the `agy` row has `available: true`.
 3. Extract workspace-relative files from the user request or `@` mentions.
 4. Call `swarm_run`.

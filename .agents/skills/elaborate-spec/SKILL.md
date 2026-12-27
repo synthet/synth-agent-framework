@@ -4,7 +4,7 @@ description: "Use when the user asks to elaborate, expand, ground, deepen or 'ma
 capability: "Grounds an external spec in a repo with parallel area explorers and writers, first-hand verification of load-bearing claims, a deterministic path/coverage/graph checker and a T-n import-table generator for agent-flow."
 side_effect_level: local_write
 approval_required: true
-requires_tools: "git; python 3.9+ (stdlib) for scripts/spec_checks.py; Agent/subagents for fan-out; optional agent-flow MCP (flow_list, flow_import_tasks) and llm-wiki."
+requires_tools: "git; python 3.9+ (stdlib) for scripts/spec_checks.py; Agent/subagents for fan-out; optional MCP server synth-agent-flow, older name agent-flow (flow_list, flow_import_tasks) and llm-wiki."
 output_schema: "specs/<NAME>/{spec.md, items/<ID>.md, tasks.md, README.md, tasks-import.md}, a single-file copy next to the source, checker JSON reports, and a list of corrections and owner decisions."
 risk_class: medium
 ---

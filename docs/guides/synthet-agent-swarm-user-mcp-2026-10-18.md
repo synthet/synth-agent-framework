@@ -49,7 +49,10 @@ Grok also imports Claude and Cursor MCP servers when `[compat.claude] mcps` and
 
 ## Recipe 1 — Add the server
 
-Add the name `synthet-agent-swarm` only when it is missing. If that name already exists and its
+Add the name `synth-agent-swarm` only when it is missing. If an entry has the older name
+`synthet-agent-swarm`, rename it instead of adding a second one, and change permission rules and
+hook matchers that name its tools (`mcp__synthet-agent-swarm__…`) in the same step. If both exist, keep
+the new one. If the new name already exists and its
 first argument is the current `dist/index.js`, leave it. If the name exists with a different
 command or args, leave it and report the conflict.
 
@@ -61,7 +64,7 @@ the process working directory. It does not read `CLAUDE_PROJECT_DIR`.
 Claude Code, inside the top-level `mcpServers` object:
 
 ```json
-"synthet-agent-swarm": {
+"synth-agent-swarm": {
   "type": "stdio",
   "command": "node",
   "args": ["<checkout>/agent-orchestrator/dist/index.js"]
@@ -71,7 +74,7 @@ Claude Code, inside the top-level `mcpServers` object:
 Cursor, when the entry is missing:
 
 ```json
-"synthet-agent-swarm": {
+"synth-agent-swarm": {
   "type": "stdio",
   "command": "node",
   "args": ["<checkout>/agent-orchestrator/dist/index.js"],
@@ -82,7 +85,7 @@ Cursor, when the entry is missing:
 Codex. Judge runs can take up to 15 minutes, so the tool timeout is 900 seconds:
 
 ```toml
-[mcp_servers."synthet-agent-swarm"]
+[mcp_servers."synth-agent-swarm"]
 command = "node"
 args = ["<checkout>/agent-orchestrator/dist/index.js"]
 enabled = true
@@ -93,7 +96,7 @@ tool_timeout_sec = 900
 Grok:
 
 ```toml
-[mcp_servers.synthet-agent-swarm]
+[mcp_servers.synth-agent-swarm]
 command = "node"
 args = ["<checkout>/agent-orchestrator/dist/index.js"]
 enabled = true
@@ -102,7 +105,7 @@ enabled = true
 Antigravity, in both live JSON files from the table:
 
 ```json
-"synthet-agent-swarm": {
+"synth-agent-swarm": {
   "command": "node",
   "args": ["<checkout>/agent-orchestrator/dist/index.js"],
   "env": { "WORKSPACE_ROOT": "${workspaceFolder}" }
@@ -129,7 +132,7 @@ node <checkout>/agent-orchestrator/dist/index.js
 ```
 
 Send one `initialize` request and then `tools/list`. A good process reports server name
-`synthet-agent-swarm`, version `0.1.0`, and these tools:
+`synthet-agent-swarm` (its own name, whatever the entry is called), version `0.1.0`, and these tools:
 
 - `swarm_search`
 - `swarm_run`
@@ -147,6 +150,6 @@ reload, `r` in Grok's `/mcps` modal or a new Grok session, and Antigravity's MCP
 
 - `allowWrites: true` is rejected. The server does not render images and does not call Jev.
 - A missing `dist/index.js` fails the handshake. Build first.
-- An old `subagent-orchestrator` entry that still points at `subagent-orchestrator/agent-orchestrator/dist/index.js` will fail. Add `synthet-agent-swarm` beside it. Repoint the old name only when you mean to replace that entry.
+- An old `subagent-orchestrator` entry that still points at `subagent-orchestrator/agent-orchestrator/dist/index.js` will fail. Add `synth-agent-swarm` beside it. Repoint the old name only when you mean to replace that entry.
 - A project file that defines the same server name shadows the user entry. One definition is enough.
 - Open sessions keep the MCP list they loaded at start.

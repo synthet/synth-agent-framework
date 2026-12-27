@@ -20,11 +20,16 @@ DEFAULT_CONFIGS = (".mcp.json", ".cursor/mcp.example.json")
 
 SERVER_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*-(ro|rw|read|write)-[a-z0-9][a-z0-9-]*$")
 # Servers that carry the name of their repository, which says nothing about access, with the class that
-# their older names had (llmwiki-ro-core, jev-rw-systemone, everypixel-rw-labs; those still match above).
+# their older names had (llmwiki-ro-core, jev-rw-systemone, everypixel-rw-labs; those still match above),
+# or, for the synth-agent servers whose older names had none, the class that fits what they do.
 REPOSITORY_NAMED_SERVERS = {
     "synth-agent-wiki": "read-only",
     "jev-mcp": "write-capable",
     "everypixel-mcp": "write-capable",
+    "synth-agent-mail": "write-capable",
+    "synth-agent-flow": "write-capable",
+    # Its runs are read-only, but they send the prompt and files to other providers.
+    "synth-agent-swarm": "write-capable",
 }
 ENV_REF_RE = re.compile(r"^(?:\$\{[A-Z_][A-Z0-9_]*\}|\$[A-Z_][A-Z0-9_]*)$")
 ENV_REF_ANYWHERE_RE = re.compile(r"(?:\$\{[A-Z_][A-Z0-9_]*\}|\$[A-Z_][A-Z0-9_]*)")
