@@ -8,6 +8,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-remote-session`: the send step is one command that reads the state and sends at most once, the message comes from a file, and the
+  skill covers empty ids, tool time limits, the state fields and a first message that didn't arrive (scf-gcq98). cross-pc 0.9.17.
 - Skill lessons: `verification-before-completion` keeps a command's own exit code instead of the one of a pipe, `validate-implementation` marks a
   criterion Verified only when every part was shown, `cross-pc-update-checkouts` shows a peer's real error behind ssh's post-quantum warning, and
   `remote-ops.md` covers programs that must keep running and when Herdr may stand in for ssh (scf-r5n81). cross-pc 0.9.16, sdlc 0.5.17.
