@@ -4,7 +4,7 @@ description: "Use when the user wants a new agent session started on another pai
 capability: "Starts one agent session on a connected paired PC in a named Herdr space and tab with a task that stands alone, verifies the start, sends follow-up messages only to a session that has stopped, waits for it, and checks its result with separate read-only commands."
 side_effect_level: remote_write
 approval_required: true
-requires_tools: "herdr-core (hc) with the peer connected, and an open Synth Mux (synth-mux) or Herdr (herdr-app) window on this PC to make the tab. The agent CLI signed in on the peer."
+requires_tools: "herdr-core (hc) with the peer connected, and an open Synth Mux (synth-mux) or Herdr (herdr-app) window on this PC to make the tab. The agent CLI signed in on the peer. jq on this PC, to read a session's state."
 output_schema: "PC, space, tab and terminal address; the session's state and what it waits for; its result and how that was checked; what is left for the user."
 risk_class: medium
 ---
@@ -64,21 +64,35 @@ hc read <peer>/<terminal>
 - **It is JSON.** Write paths with forward slashes (`C:/src/gallery`) and line breaks in the task as `\n`. A single backslash is an error or turns
   silently into another character. Let a JSON library build the text when you can.
 - `focus` false keeps the user's own tab in front.
-- The answer gives `space`, `tab` and `terminal`. Keep all three: step 6 needs the tab id. It proves that the terminal exists, not that the agent works.
+- **Give `space`, `machine` and `folder` a real value.** Null counts as left out, and the session can then start in another space, folder or PC. If your
+  script has no value for one, stop.
+- The answer gives `space`, `tab` and `terminal`. Keep all three: step 6 needs the tab id. They already start with `<peer>/`, so don't put it in front
+  again. The answer proves that the terminal exists, not that the agent works.
 - Check in `hc get` that `cwd` is the checkout, `parent` is null and `die_with_parent` is false, or the session ends with yours. Check on the
   screen that the task arrived whole.
+- **The task isn't on the screen:** don't start a second session. If a trust or other prompt is in front, tell the user which tab waits, and read the
+  screen again after they answered. If the input line is then empty and the task still missing, send it as in step 4. Say in your report that
+  the session got it as a message.
 - **After an unclear answer, run `synth-mux ls` before you try again.** A second call makes a second session.
 - With no window open here, `hc run --on <peer>` can start the terminal: see `cross-pc:move-sessions`, step 4.
 
 ## 4. Message it
 
-Read the state and the screen first (`hc get`, `hc read`). Send only when the session has stopped and its input line is empty:
+Read the state and the screen first (`hc get`, `hc read`). In `hc get --json`, `state` says whether the terminal runs (`live`, `finished`) and
+`status.state` what the agent does (`idle`, `done`, `working`, `blocked`). Send only when the agent has stopped and its input line is empty:
 
 ```bash
-hc send --if idle --wait --timeout 240 <peer>/<terminal> "<message>"    # state "idle"
-hc send --wait --timeout 240 <peer>/<terminal> "<message>"              # state "done": it finished, and --if idle refuses it
+MSG=$(cat <scratch>/message.txt)      # write it with your file tool: between double quotes, `...` and $(...) in it would run on this PC
+case "$(hc get <peer>/<terminal> --json | jq -r .status.state)" in
+  "idle") hc send --if idle --wait --timeout 240 <peer>/<terminal> "$MSG" ;;
+  "done") hc send --wait --timeout 240 <peer>/<terminal> "$MSG" ;;
+  *) echo "not sent" ;;
+esac
 ```
 
+- **`done` has no guard of its own:** it means finished, and `--if idle` refuses it. So read the state in the same command as the send, as above.
+- **Raise your shell tool's time limit above `--timeout`,** here and in step 5: many tools stop a command after 120 seconds. If a send was cut off,
+  read the screen before you send again, because the message may already be there.
 - **Never `--force`.** Forced text can answer an open dialog. Without it, `hc` types nothing into a `blocked` session.
 - **Send nothing while it is `working`.** The user may have just given it an instruction. `status_mismatch` means that nothing was typed: read the
   screen, wait, and decide again whether the message is still needed.
@@ -121,7 +135,8 @@ synth-mux do tab.close '{"id":"<peer>/<tab id>"}'
 hc get <peer>/<terminal> --json      # "state": "finished"
 ```
 
-- **Never leave out `id`.** It is optional, and without it the command can close the tab that the user is looking at.
+- **Never leave out `id`.** It is optional, and without it, or with null, the command can close the tab that the user is looking at. If you no longer
+  have the id, leave the tab open.
 - Close only a tab you started. If Herdr asks to confirm, for example for the last tab of a space, ask the user. Don't pass `confirmed` yourself.
 - Don't use `hc kill` instead: a kept terminal can come back.
 
