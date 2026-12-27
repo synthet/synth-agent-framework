@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-remote-session` starts an agent session on a connected paired PC through Herdr and messages it: it looks for a session in that
+  checkout first, puts the whole task into the first message, sends follow-ups only to a session that has stopped, never answers a prompt there, and
+  checks the result itself (scf-gpjci). cross-pc 0.9.12.
 - `cross-pc-sync archive` keeps a question that was sent after the archived done note, and `cross-pc-share-housekeeping` removes its own
   partial copy after a failed move to another drive (scf-32peb). cross-pc 0.9.10.
 - `cross-pc-share-housekeeping` keeps a synced share in order: `share_housekeeping.py check` compares it with the layout, size and age

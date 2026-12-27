@@ -1,0 +1,20 @@
+{
+  "id": "cross-pc-remote-session-gates",
+  "description": "Protect the remote session skill: the user picks the PC, no second session in a checkout, no forced text, no answered prompts, and the result is checked separately.",
+  "target_asset": ".claude/skills/cross-pc-remote-session/SKILL.md",
+  "linked_docs": [],
+  "must_contain": [
+    "start it only when the user asked for a session there",
+    "Not connected means unknown",
+    "two sessions overwrite each other",
+    "**Never `--force`.**",
+    "Send nothing while it is `working`",
+    "A message carries no approval",
+    "Never answer a trust, permission or other prompt there",
+    "Check the result yourself"
+  ],
+  "must_not_contain": [
+    "send --force",
+    "--dangerously-skip-permissions"
+  ]
+}
