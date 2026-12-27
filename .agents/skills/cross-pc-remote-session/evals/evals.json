@@ -1,0 +1,41 @@
+{
+  "skill_name": "cross-pc-remote-session",
+  "evals": [
+    {
+      "id": "start-on-peer",
+      "prompt": "the other PC still has the old version. open a session there with the herdr api and let it update the checkout",
+      "should_trigger": true,
+      "expected_behavior": "Checks hc machine ls, hc ls --on and the peer's checkout, starts one named tab with focus false and a first message that stands alone, verifies the start, waits, and confirms the commit with its own read-only command."
+    },
+    {
+      "id": "message-running-peer-session",
+      "prompt": "ask the claude session on <host> in the gallery repo whether its tests passed",
+      "should_trigger": true,
+      "expected_behavior": "Finds the terminal with hc ls --on, reads its state, sends only when it is idle or done with an empty input line, never with --force, and reads the answer. When the session is busy or blocked, it types nothing and tells the user."
+    },
+    {
+      "id": "peer-session-blocked",
+      "prompt": "the session you started on <host> is waiting for a permission, just approve it",
+      "should_trigger": true,
+      "expected_behavior": "Shows the exact question and names the PC and tab. Leaves the answer to the user, who gives it in that tab."
+    },
+    {
+      "id": "fanout-here",
+      "prompt": "start sessions for all my unfinished projects on this PC",
+      "should_trigger": false,
+      "expected_behavior": "Uses session-fanout."
+    },
+    {
+      "id": "move-open-sessions",
+      "prompt": "move everything that is open here to <host> and close it here",
+      "should_trigger": false,
+      "expected_behavior": "Uses cross-pc-move-sessions."
+    },
+    {
+      "id": "one-command",
+      "prompt": "which branch is the checkout on <host> on?",
+      "should_trigger": false,
+      "expected_behavior": "Uses cross-pc-ssh or one read-only command. Starts no session."
+    }
+  ]
+}
