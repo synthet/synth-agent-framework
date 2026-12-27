@@ -8,6 +8,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- Skill lessons: `verification-before-completion` keeps a command's own exit code instead of the one of a pipe, `validate-implementation` marks a
+  criterion Verified only when every part was shown, `cross-pc-update-checkouts` shows a peer's real error behind ssh's post-quantum warning, and
+  `remote-ops.md` covers programs that must keep running and when Herdr may stand in for ssh (scf-r5n81). cross-pc 0.9.16, sdlc 0.5.17.
 - `session-reconcile` compares the open agent sessions of all PCs that Herdr has connected. `reconcile.py scan` lists shared folders, branches,
   tickets and double claims with their evidence, and `check` says whether a ticket, branch or checkout is free before new work starts. The user
   picks the steps, and a duplicate closes only after the other session has picked up its work. `session-fanout` and

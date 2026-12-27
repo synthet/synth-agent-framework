@@ -715,6 +715,12 @@ def parse_report(out: bytes) -> dict:
     return data
 
 
+def without_ssh_warning(err: str) -> str:
+    """The peer's own words. ssh prints its post-quantum warning first, and it alone is longer than a reason may be."""
+    known = ("post-quantum key exchange", "store now, decrypt later", "openssh.com/pq")
+    return "\n".join(line for line in err.splitlines() if not (line.startswith("** ") and any(k in line for k in known)))
+
+
 def ask(target: dict, code: dict[str, str], options: dict, pc_timeout: float, kill, schema: str) -> dict:
     """Run the program on one PC and return its report, or raise NoAnswer with the reason."""
     stdin = program(code, options)
@@ -726,7 +732,7 @@ def ask(target: dict, code: dict[str, str], options: dict, pc_timeout: float, ki
         raise NoAnswer(f"no answer within {pc_timeout:.0f} s")
     except OSError as exc:
         raise NoAnswer(f"can't start {argv[0]}: {exc.strerror or exc}")
-    said = clean(err.decode("utf-8", "replace"), 200)
+    said = clean(without_ssh_warning(err.decode("utf-8", "replace")), 200)
     if status != 0:
         what = "unreachable" if target["ssh"] and status == 255 else f"the program didn't run there (exit {status})"
         raise NoAnswer(f"{what}: {said or 'no message'}")
