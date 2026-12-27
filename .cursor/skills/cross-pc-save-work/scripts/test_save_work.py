@@ -7,6 +7,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -206,6 +207,61 @@ class PushCheckAndSnapshot(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("t.rs:1: private key header, no key text after it", out)
         self.assertEqual(self.cli("snapshot", "--reviewed", "t.rs")[0], 0)
+
+    def test_files_that_git_status_hides_stay_out_and_are_named(self):
+        for flag, name in (("--skip-worktree", "server.key"), ("--assume-unchanged", "local.txt")):
+            self.commit(name, "public\n")
+            run(self.work, "update-index", flag, name)
+            (self.work / name).write_text("only here\n", encoding="utf-8")
+        r = sw.snapshot(self.work, [], [], "wip")
+        self.assertEqual({"a.txt", "new.txt"}, set(r["files"]))
+        self.assertLessEqual({"server.key", "local.txt"}, {s["path"] for s in r["left_out"]})
+        self.assertEqual("public", run(self.work, "show", f"{r['commit']}:server.key").strip())
+
+    def test_a_secret_name_that_slips_through_stops_the_copy(self):
+        self.commit("server.key", "public\n")
+        run(self.work, "update-index", "--skip-worktree", "server.key")
+        (self.work / "server.key").write_text("only here\n", encoding="utf-8")
+        with mock.patch.object(sw, "keep_hidden", return_value=[]):
+            self.assertEqual(self.cli("snapshot")[0], 2)
+
+    def test_replaced_and_grafted_history_is_still_checked(self):
+        self.commit("k.txt", f"{self.TOKEN}\n")
+        self.commit("k.txt", "clean\n")
+        run(self.work, "replace", "--graft", "HEAD")
+        self.assertIn(("history", "k.txt"), self.hits())
+        info = self.work / ".git" / "info"
+        info.mkdir(exist_ok=True)
+        (info / "grafts").write_text(run(self.work, "rev-parse", "HEAD"), encoding="utf-8")
+        self.assertEqual(self.cli("push-check")[0], 2)
+
+    def test_finds_a_token_in_utf_16(self):
+        for encoding in ("utf-16", "utf-16-be"):
+            (self.work / "new.txt").write_bytes(f"x\r\n{self.TOKEN}\r\n".encode(encoding))
+            self.assertEqual(self.hits()["files", "new.txt"]["lines"], [2])
+            self.assertEqual(self.cli("snapshot")[0], 1)
+
+    def test_a_shortened_object_is_not_a_read_one(self):
+        sha = run(self.work, "rev-parse", "HEAD:a.txt").strip()
+        real = subprocess.Popen
+        cut = f"import sys; sys.stdout.write('{sha} blob 4\\none')"
+        with mock.patch.object(sw.subprocess, "Popen", lambda args, **kw: real([sys.executable, "-c", cut], **kw)):
+            with self.assertRaises(sw.GitError):
+                list(sw.objects(self.work, [sha]))
+
+    def test_every_line_of_every_version_is_named(self):
+        self.commit("v.txt", f"{self.TOKEN}\n" * 7)
+        self.commit("v.txt", f"{self.TOKEN[:-1]}X\n")
+        out = self.cli("push-check")[1]
+        self.assertIn("v.txt line 1, 2, 3, 4, 5, 6, 7 (object", out)
+        self.assertEqual(len([line for line in out.splitlines() if "v.txt" in line]), 2)
+
+    def test_a_file_that_cannot_be_found_is_an_error(self):
+        real = sw.dirty_paths
+        with mock.patch.object(sw, "dirty_paths", lambda wt: (real(wt)[0], [*real(wt)[1], "not-there.txt"], [])):
+            self.assertEqual(self.cli("push-check")[0], 2)
+        (self.work / "d.txt").unlink()
+        self.assertEqual(self.cli("push-check")[0], 1)  # a deleted file is fine; deploy.pem is the finding
 
     def test_refuses_a_nested_repository(self):
         inner = self.work / "inner"

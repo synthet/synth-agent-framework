@@ -57,6 +57,8 @@ from pathlib import Path, PurePosixPath
 SCHEMA = "cross-pc-save-work"
 TRACKER = ".agent-flow/tickets.jsonl"
 TIMEOUT = 120
+# Without replace refs, git shows the history that a push or a bundle really carries.
+GIT_ENV = {"GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0", "GIT_NO_REPLACE_OBJECTS": "1", "LC_ALL": "C"}
 # File names that usually hold credentials or machine-local state. Matched on the last path segment, case-insensitive.
 SECRET_NAMES = [
     ".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.kdbx", "*.ppk",
@@ -85,7 +87,7 @@ class GitError(RuntimeError):
 
 
 def _run(cwd, args, env=None, data=None, timeout=TIMEOUT) -> subprocess.CompletedProcess:
-    base = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+    base = dict(os.environ, **GIT_ENV)
     base.update(env or {})
     return subprocess.run(["git", "-C", str(cwd), *args], input=data, capture_output=True, env=base,
                           timeout=timeout, check=False)
@@ -373,6 +375,27 @@ def branch_problem(top: Path, tip: str, has_remote: bool, globs: list[str]) -> s
     return hit.replace("patch line", "line of the branch's diffs") if hit else ""
 
 
+def keep_hidden(wt: Path, env: dict) -> list[dict]:
+    """Carry skip-worktree and assume-unchanged over to the temporary index: git status hides local changes in such files, so
+    they must not slip into a copy. Returns the ones that do have local changes."""
+    flags = [(e[0], e[2:]) for e in git(wt, "ls-files", "-v", "-z").split("\0") if e]
+    known = set(git(wt, "ls-files", "-z", env=env).split("\0"))
+    hidden = {"--skip-worktree": [p for f, p in flags if f in "Ss" and p in known],
+              "--assume-unchanged": [p for f, p in flags if f.islower() and p in known]}
+    for option, paths in hidden.items():
+        if paths:
+            git(wt, "update-index", "-z", option, "--stdin", env=env, data="".join(f"{p}\0" for p in paths).encode())
+    here = sorted({p for paths in hidden.values() for p in paths if (wt / p).is_file()})
+    if not here:
+        return []
+    stored = {}
+    for entry in git(wt, "ls-files", "-s", "-z", env=env).split("\0"):
+        meta, _, path = entry.partition("\t")
+        stored[path] = meta.split()[1] if meta else ""
+    now = git(wt, "hash-object", "--stdin-paths", data="".join(f"{p}\n" for p in here).encode()).split()
+    return [{"path": p, "reason": "local changes that git status hides"} for p, sha in zip(here, now) if stored.get(p) != sha]
+
+
 def worktree_patch(wt: Path, globs: list[str], max_bytes: int, tmp: Path) -> tuple[bytes, list[str], list[dict]]:
     changed, untracked, _ = dirty_paths(wt)
     skipped = []
@@ -393,9 +416,13 @@ def worktree_patch(wt: Path, globs: list[str], max_bytes: int, tmp: Path) -> tup
     index = tmp / f"index-{slug(wt.name)}"
     env = {"GIT_INDEX_FILE": str(index)}
     git(wt, "read-tree", "HEAD", env=env)
+    skipped += keep_hidden(wt, env)
     specs = ["."] + [f":(exclude,literal){p}" for p in keep_out]
     git(wt, "add", "-A", "--", *specs, env=env)
     names = [n for n in git(wt, "diff", "--cached", "--name-only", "-z", "HEAD", env=env).split("\0") if n]
+    wrong = [n for n in names if secret_name(n) or excluded(n, globs)]
+    if wrong:  # git took a file that its status doesn't show
+        raise GitError("these files should have stayed out: " + ", ".join(wrong[:5]))
     patch = git_bytes(wt, "diff", "--cached", "--binary", "--full-index", "HEAD", env=env)
     return patch, names, skipped
 
@@ -524,7 +551,7 @@ def objects(top: Path, shas: list[str]):
     with tempfile.TemporaryFile() as ids:
         ids.write("".join(f"{sha}\n" for sha in shas).encode())
         ids.seek(0)
-        env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+        env = dict(os.environ, **GIT_ENV)
         with subprocess.Popen(["git", "-C", str(top), "cat-file", "--batch", "--buffer"], stdin=ids,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env) as proc:
             for sha in shas:
@@ -533,12 +560,24 @@ def objects(top: Path, shas: list[str]):
                     proc.kill()
                     raise GitError(f"object {sha[:12]} can't be read, so the check isn't complete")
                 data = proc.stdout.read(int(head[2]))
-                proc.stdout.read(1)
+                if len(data) != int(head[2]) or proc.stdout.read(1) != b"\n":
+                    proc.kill()
+                    raise GitError(f"object {sha[:12]} is damaged, so the check isn't complete")
                 yield sha, head[1], data
+            if proc.stdout.read(1) or proc.wait():
+                raise GitError("git cat-file failed, so the check isn't complete")
 
 
-def credentials(data: bytes):
-    """(line, what) for each credential-like text. The value itself is never part of the answer."""
+def credentials(data: bytes) -> list[tuple[int, str]]:
+    """(line, what) for each credential-like text. The value itself is never part of the answer. Text with zero bytes, such as
+    UTF-16 from Windows PowerShell, is searched without them as well."""
+    found = list(_credentials(data))
+    if b"\0" in data:
+        found += [hit for hit in _credentials(data.replace(b"\0", b"")) if hit not in found]
+    return found
+
+
+def _credentials(data: bytes):
     if not any(start in data for start in SECRET_STARTS):
         return
     text = data.decode("utf-8", "replace")
@@ -547,7 +586,8 @@ def credentials(data: bytes):
             follows = re.search(r"[A-Za-z0-9+/=]{40,}", text[m.end(): m.end() + 600])
             what = "private key header, " + ("key text follows" if follows else "no key text after it")
         else:
-            what = f"token {m[0][:4]}..., {len(m[0])} characters"
+            start = re.match(r"gh[pousr]_|github_pat_|sk-(?:ant-)?|AKIA|xox[abprs]-|AIza", m[0])
+            what = f"token {start[0]}..., {len(m[0])} characters"
         yield text.count("\n", 0, m.start()) + 1, what
 
 
@@ -555,6 +595,9 @@ def push_check(repo: Path) -> dict:
     top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
     if git(top, "rev-parse", "--is-shallow-repository").strip() == "true":
         raise GitError("this is a shallow clone, so its history can't be checked")
+    grafts = Path(git(top, "rev-parse", "--path-format=absolute", "--git-path", "info/grafts").strip())
+    if grafts.exists():
+        raise GitError("info/grafts changes what git shows of the history, so it can't be checked")
     trees = worktrees(top)
     heads = sorted({w["head"] for w in trees if w["head"].strip("0")})
     if not heads:
@@ -563,9 +606,7 @@ def push_check(repo: Path) -> dict:
     found: dict = {}
 
     def add(where: str, path: str, what: str, line: int = 0, sha: str = "") -> None:
-        hit = found.setdefault((where, path, what), {"where": where, "path": path, "what": what, "lines": [], "versions": 0,
-                                                     "object": sha})
-        hit["versions"] += 1
+        hit = found.setdefault((where, path, what, sha), {"where": where, "path": path, "what": what, "lines": [], "object": sha})
         if line and line not in hit["lines"]:
             hit["lines"].append(line)
 
@@ -581,22 +622,34 @@ def push_check(repo: Path) -> dict:
         raise GitError("some objects are missing here, so the check isn't complete")
     wanted = [k[0] for k in kinds if k[1] != "tree"]
     for sha, kind, data in objects(top, wanted):
+        if data.startswith(b"version https://git-lfs"):
+            add("history", paths[sha], "Git LFS pointer: the file behind it isn't checked", 0, sha[:12])
         for line, what in credentials(data):
             add("history", paths[sha] or f"{kind} message", what, line, sha[:12])
     files = 0
     for w in trees:
         label = "files" if w["main"] else f"files of {w['path'].name}"
         changed, untracked, unmerged = dirty_paths(w["path"])
+        gone = set(git(w["path"], "diff", "--name-only", "--diff-filter=D", "-z", "HEAD").split("\0"))
+        gone.update(git(w["path"], "ls-files", "--deleted", "-z").split("\0"))
         for path in sorted({*changed, *untracked, *unmerged}):
             full = w["path"] / path
             if secret_name(path):
                 add(label, path, "secret-looking name")
-            if full.is_dir():
+            if full.is_symlink():
+                data = os.readlink(full).encode("utf-8", "replace")
+            elif full.is_dir():
                 add(label, path, "a repository inside this one: its content doesn't travel")
+                continue
             elif full.is_file():
-                files += 1
-                for line, what in credentials(full.read_bytes()):
-                    add(label, path, what, line)
+                data = full.read_bytes()
+            elif path in gone:
+                continue
+            else:
+                raise GitError(f"{label}: {plain(path)} can't be read, so the check isn't complete")
+            files += 1
+            for line, what in credentials(data):
+                add(label, path, what, line)
     return {"repo": top.name, "objects": len(wanted), "files": files, "hits": list(found.values())}
 
 
@@ -614,6 +667,8 @@ def snapshot(repo: Path, globs: list[str], reviewed: list[str], message: str) ->
         _, names, result["left_out"] = worktree_patch(wt, globs, sys.maxsize, Path(tmp))
         if TRACKER in changed + untracked:
             result["left_out"].append({"path": TRACKER, "reason": "tracker lines: publish them the project's own way"})
+        result["left_out"] += [{"path": p, "reason": "changes inside a submodule"} for p in changed
+                               if p not in names and (wt / p).is_dir()]
         if not names:
             return result
         env = {"GIT_INDEX_FILE": str(Path(tmp) / f"index-{slug(wt.name)}")}
@@ -1091,9 +1146,9 @@ def main(argv=None) -> int:
                 print(json.dumps(r, indent=1))
             else:
                 for h in r["hits"]:
-                    lines = f" line {', '.join(map(str, h['lines'][:5]))}" if h["lines"] else ""
-                    more = f" ({h['versions']} versions)" if h["versions"] > 1 else ""
-                    print(f"{h['where']}: {plain(h['path'])}{lines}: {h['what']}{more}")
+                    lines = f" line {', '.join(map(str, h['lines']))}" if h["lines"] else ""
+                    which = f" (object {h['object']})" if h["object"] else ""
+                    print(f"{h['where']}: {plain(h['path'])}{lines}{which}: {h['what']}")
                 print(f"checked {r['objects']} objects of the history and {r['files']} open files: {len(r['hits'])} to look at")
             return 1 if r["hits"] else 0
         if args.cmd == "snapshot":
@@ -1105,6 +1160,8 @@ def main(argv=None) -> int:
                     print(f"left out {plain(s['path'])}: {s['reason']}")
                 for s in r["refused"]:
                     print(f"refused  {plain(s)}")
+                for s in r["files"]:
+                    print(f"copied   {plain(s)}")
                 print(f"{len(r['files'])} files in commit {r['commit']}" if r["commit"] else "no snapshot was made")
             return 0 if r["commit"] else 1
         if args.cmd == "scan":

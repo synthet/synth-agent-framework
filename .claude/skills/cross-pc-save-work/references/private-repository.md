@@ -11,7 +11,9 @@ own rules keep some content out of remote repositories, they win: ask before you
 python $S push-check --repo <checkout>       # every commit of every branch and tag, and the open files of each worktree
 ```
 
-It lists secret-looking file names and credential text by file and line, and never prints a found value.
+It lists secret-looking file names and credential text by file, line and stored object, and never prints a found value. Each old version of a
+file has its own entry, because a real key can sit in an old version of a file that holds a dummy today. `git show <object>` opens a version. A
+version that exists under several names is listed under one of them.
 
 - **Exit 2 means that the check isn't complete.** Treat it as "not checked" and don't push. A repository without a commit has nothing to
   push: the user makes the first commit.
@@ -44,7 +46,8 @@ git push <url> <that id>:refs/heads/wip/<topic>
 
 - Copy the printed id into the push. Don't pass it through a shell variable: with an empty one, `git push <url> :refs/heads/...` **deletes** the
   branch on the other side.
-- `snapshot` leaves out secret-looking names and lists them. It refuses credential text, and `--reviewed <file>` accepts a file that you looked at
+- `snapshot` prints what it copied and what it left out: secret-looking names, local changes that `git status` hides (skip-worktree,
+  assume-unchanged), changes inside a submodule and tracker lines. It refuses credential text, and `--reviewed <file>` accepts a file that you looked at
   in step 1. It also refuses a repository inside the worktree, because only a link to it would travel: `--exclude` it and move it separately.
 - No id, no push: read what it says.
 
