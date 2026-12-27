@@ -105,6 +105,10 @@ git rev-list --left-right --count HEAD...origin/<default>   # "<ahead> <behind>"
   Check what the repository deploys (a `dist/` the harness flags, binaries copied out of a build folder,
   skills installed at user level, an npm-linked CLI) and report "source at X, installed at Y". Rebuild or
   reinstall only within the request; for skills, hand the user the installer's plan.
+- If the checkout has a `.venv`, compare its Python (`.venv/Scripts/python.exe --version`, or `.venv/bin/python`)
+  with the minimum in `pyproject.toml` or the README, and run the project's smallest check with it. Git shows
+  nothing wrong when the new commits need a newer Python, and launchers often reuse the old `.venv`. Report a
+  mismatch; rebuild only within the request.
 - Replacing a binary that live sessions hold open fails until they exit: make it a "close sessions" item.
 - Branches whose remote is `[gone]` and squash-merged branches (`gh pr list --state merged --head <b>`)
   go in the report as a list. Deleting them is cleanup, the user's call.
