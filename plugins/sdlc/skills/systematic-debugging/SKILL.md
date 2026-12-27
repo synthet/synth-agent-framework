@@ -61,6 +61,10 @@ For straightforward compile errors with an obvious one-line fix, use the normal 
 - Two fix attempts failed; re-open root-cause analysis before a third.
 - Three fix attempts failed; pause and question architecture or assumptions with the user.
 - Tempted to weaken assertions, delete tests, or hide errors with broad catch-alls.
+- About to ask the user to sign in, reinstall or file a bug because a *different* command reported a
+  problem. First look up the failing command's own error text in its help or docs, and compare its version
+  with an install that works. A fault can be real and still not be the cause: fixing it costs the user a
+  step and the failure stays. The cause is right when the failing command's own message changes as predicted.
 
 ## Security-sensitive failures
 

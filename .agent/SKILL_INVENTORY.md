@@ -43,7 +43,7 @@ commands or edit code/config as part of its procedure.
 | cross-pc-update-checkouts | Check which checkouts on every configured PC are safe to update: `update_checkouts.py check` sends `repo_inventory.py` and `fast_forward.py` over ssh stdin, leaves out checkouts with a live agent session, fetches the rest and prints one table with a state and reason. An unreachable PC or failed fetch is "not checked". `apply` fast-forwards only the rows of a plan the owner approved, refuses rows that changed, and checks them again | L2 | 2026-12-22 |
 | repo-inventory | Compare checkouts of the same repos across PCs: snapshot a projects folder (remote key, default branch and origin SHA, HEAD, branches with ahead/behind/gone/unpushed, worktrees, dirty counts, stashes, in-progress ops) with read-only git, exchange it through the share (`private/host-profile/repos-<host>.json`, atomic), over ssh or as a 16 KB digest, then compare hosts (exit 1 on drift) and print a SAFE / NEEDS HUMAN sync plan it never runs. Repos match by normalized remote plus an alias map for renames | L2 | 2026-11-27 |
 | commit-and-push | Stage, commit and push a branch with git safety rules, then stop: no PR, no merge. Pairs with release-bump (**compiled harness**) | L2 | 2026-12-16 |
-| fast-forward | Level the local default branch with origin, fast-forward only: inventory, plan and apply with a git-config digest (`scripts/fast_forward.py`), identical untracked files backed up first, overlaps and diverged branches left for the user. Never commits, pushes or merges; that is ship-pr. User-typed only | L2 | 2026-12-18 |
+| fast-forward | Level the local default branch with origin, fast-forward only: inventory, plan and apply with a git-config digest (`scripts/fast_forward.py`), identical untracked files backed up first, overlaps and diverged branches left for the user. Never commits, pushes or merges; that is ship-pr. User-typed only | L2 | 2026-12-27 |
 | critical-commit-audit | Deep post-commit hunt for high-severity bugs | L2 | 2026-07-01 |
 | eval | Capture task quality signals to agent memory (**compiled harness**) | L2 | 2026-07-21 |
 | export-chat | Export the Cursor agent transcript to Markdown or the clipboard, like Claude Code `/export` | L2 | 2026-10-01 |
@@ -56,7 +56,7 @@ commands or edit code/config as part of its procedure.
 | security-review | Lightweight pre-merge security sanity check | L1 | 2026-07-01 |
 | skill-authoring | Create and improve first-party skills with progressive disclosure and eval guidance | L2 | 2026-12-18 |
 | subagent-review | Review-only external CLI orchestration and structured lightweight decisions (`swarm_decide`) via MCP | L1 | 2026-10-25 |
-| systematic-debugging | Evidence-first root-cause debugging with reproduce/minimise/hypothesis/regression loop | L2 | 2026-07-14 |
+| systematic-debugging | Evidence-first root-cause debugging with reproduce/minimise/hypothesis/regression loop | L2 | 2026-12-27 |
 | test-driven-development | Red-green-refactor workflow for behavior changes with practical test seams, differential and property tests | L2 | 2026-12-16 |
 | rust-testing | Cargo/nextest unit tests beside modules | L2 | 2026-08-14 |
 | threat-modeling-agentic-tools | Threat-model MCP/tool abuse, injection, headless runs on untrusted code, headless approval and inherited MCP servers | L1 | 2026-12-24 |

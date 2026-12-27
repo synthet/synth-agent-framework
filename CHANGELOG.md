@@ -106,6 +106,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `systematic-debugging` ties a sign-in, a reinstall or a bug report to the failing command's own error text and version, not to what
+  another command said. `fast-forward` compares an existing `.venv`'s Python with the project's minimum after an update (scf-xkqgi).
+  sdlc 0.5.16, git 0.5.14.
 - `flow-tracks` looks for a newer handoff note before it lists another PC's work as open or waiting, and `session-fanout` checks
   sign-ins and limits before it proposes a session that needs them (scf-5ld0o). flow 0.8.2, agent-ops 0.8.41.
 - The review agents, commands and `subagent-review` know the MCP server `synth-agent-swarm` and its older name `synthet-agent-swarm`, and
