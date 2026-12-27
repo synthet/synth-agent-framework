@@ -31,6 +31,7 @@ class Pc:
     """A pretend PC: tests change what runs on it, and how long the user has been away."""
     def __init__(self):
         self.rows, self.away, self.off, self.hidden, self.terminals = [], 9999.0, 0, [], []
+        self.locked, self.answers, self.forced = False, [], []  # what Windows answers to each attempt (then 0), and which were forced
         self.watcher_runs, self.quiet, self.worked, self.dir = True, 0.0, 0.0, Path()
 
 
@@ -38,9 +39,11 @@ class Pc:
 def pc(tmp_path, monkeypatch):
     fake = Pc()
 
-    def power_off():
-        fake.off += 1
-        return 0
+    def power_off(force=False):
+        fake.forced.append(force)
+        code = fake.answers.pop(0) if fake.answers else 0
+        fake.off += code == 0
+        return code
 
     monkeypatch.setenv("SESSION_ORCHESTRATOR_DIR", str(tmp_path / "record"))
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", OWN)
@@ -49,6 +52,7 @@ def pc(tmp_path, monkeypatch):
     monkeypatch.setattr(down, "hidden_sessions", lambda *a: fake.hidden)
     monkeypatch.setattr(down, "terminals", lambda state: [t for t in fake.terminals if t not in state["ignore"]])
     monkeypatch.setattr(down, "power_off", power_off)
+    monkeypatch.setattr(down, "screen_locked", lambda: fake.locked)
     monkeypatch.setattr(down, "quiet_since", lambda *a: fake.quiet)
     monkeypatch.setattr(down, "worked_until", lambda *a: fake.worked)
     monkeypatch.setattr(down.watch, "running", lambda *a: [{"sessionId": OWN, "pid": 1, "procStart": "77"}])
@@ -239,8 +243,8 @@ def test_a_wrapped_session_that_works_again_holds(pc, capsys):
     assert run("finish") == 4
 
 
-def ready(pc):
-    assert arm(pc) == 0
+def ready(pc, *options):
+    assert arm(pc, *options) == 0
     summary(pc)
 
 
@@ -493,11 +497,98 @@ def test_bad_times(pc, bad):
         arm(pc, *bad)
 
 
-def test_windows_is_never_asked_to_force(monkeypatch):
+def test_windows_is_asked_to_force_only_on_request(monkeypatch):
     seen = []
     monkeypatch.setenv("SystemRoot", "C:/Windows")
     monkeypatch.setattr(down.subprocess, "run", lambda argv: seen.append(argv) or type("Done", (), {"returncode": 0}))
     assert down.power_off() == 0 and seen[0][1:] == ["/s", "/t", "0"]
+    assert down.power_off(force=True) == 0 and seen[1][1:] == ["/s", "/f", "/t", "0"]
+
+
+def test_a_locked_screen_stops_it_before_the_countdown_and_it_stays_armed(pc, capsys):
+    ready(pc)
+    pc.locked = True
+    assert run("finish") == 6
+    capsys.readouterr()
+    assert run("finish", "--apply") == 6 and pc.forced == []
+    out = capsys.readouterr().out
+    assert "the screen is locked" in out and "Still armed" in out and "shutting down in" not in out
+    pc.locked = False
+    assert run("finish", "--apply") == 0 and pc.forced == [False]
+
+
+def test_a_screen_that_locks_during_the_countdown_keeps_the_arming(pc, monkeypatch):
+    ready(pc)
+    monkeypatch.setattr(down.time, "sleep", lambda s: setattr(pc, "locked", True))
+    assert run("finish", "--apply") == 6 and pc.forced == []
+    pc.locked = False
+    monkeypatch.setattr(down.time, "sleep", lambda s: None)
+    assert run("finish", "--apply") == 0 and pc.forced == [False]
+
+
+@pytest.mark.parametrize("locked", [True, False, None])  # Windows' answer decides, not what the script reads itself
+def test_with_the_option_only_the_refusal_for_a_locked_screen_is_answered_with_force(pc, locked):
+    ready(pc, "--force-if-locked")
+    pc.locked, pc.answers = locked, [down.LOCKED]
+    assert run("finish", "--apply") == 0 and pc.forced == [False, True] and pc.off == 1
+
+
+@pytest.mark.parametrize("options, answers, forced", [
+    ([], [1271], [False]),  # the lock can't be read, and Windows refuses: no force without the option
+    (["--force-if-locked"], [5], [False]),  # access denied
+    (["--force-if-locked"], [1191], [False]),  # other users are signed in
+    (["--force-if-locked"], [1271, 5], [False, True]),  # forced once, not again
+])
+def test_no_force_without_the_option_or_after_another_refusal(pc, capsys, options, answers, forced):
+    ready(pc, *options)
+    pc.locked, pc.answers = None, answers
+    assert run("finish", "--apply") == 4 and pc.forced == forced and pc.off == 0
+    assert "Windows refused" in capsys.readouterr().out
+    assert run("finish", "--apply") == 2 and pc.forced == forced  # the arming is used
+
+
+def test_a_user_who_comes_back_at_the_refusal_is_not_shut_down(pc, monkeypatch):
+    ready(pc, "--force-if-locked")
+
+    def refused(force=False):
+        pc.forced.append(force)
+        pc.away = 0.0
+        return down.LOCKED
+
+    monkeypatch.setattr(down, "power_off", refused)
+    assert run("finish", "--apply") == 5 and pc.forced == [False]
+
+
+def test_a_locked_screen_does_not_hide_what_holds_the_shutdown(pc):
+    ready(pc, "--force-if-locked")
+    pc.locked, pc.answers = True, [down.LOCKED]
+    pc.rows.append(row(status="busy", minutes=0))
+    assert run("finish", "--apply") == 4 and pc.forced == []
+
+
+def test_an_arming_of_an_older_version_never_forces(pc):
+    ready(pc, "--force-if-locked")
+    state = down.read_state()
+    del state["force_if_locked"]
+    down.save(down.state_file(), state)
+    pc.locked = True
+    assert run("finish", "--apply") == 6 and pc.forced == []
+
+
+def test_the_user_is_told_about_the_lock_when_arming_and_in_the_dry_run(pc, capsys):
+    ready(pc)
+    assert "leave the screen unlocked" in capsys.readouterr().out
+    assert run("finish") == 0 and "leave the screen unlocked" in capsys.readouterr().out
+    assert run("cancel") == 0 and arm(pc, "--force-if-locked") == 0
+    assert "unsaved work in them is lost" in capsys.readouterr().out
+    assert run("finish") == 0 and "unsaved work in them is lost" in capsys.readouterr().out
+    assert run("cancel") == 0 and arm(pc, "--no-shutdown") == 0
+    assert "screen" not in capsys.readouterr().out
+
+
+@pytest.mark.skipif(os.name != "nt", reason="reads the state of a Windows session")
+def test_the_lock_of_a_real_session_is_read():
+    assert down.screen_locked() in (True, False, None)
 
 
 def test_scripted_sessions_and_unreadable_files_are_seen(tmp_path):

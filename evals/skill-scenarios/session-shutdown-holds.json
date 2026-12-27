@@ -16,6 +16,8 @@
     "any key or mouse\nmovement during the last two minutes",
     "Any other program there holds it while it makes progress",
     "A program that can't be measured holds the shutdown.",
+    "Add the option only when the user has agreed to it\n  for this PC",
+    "Don't run `next` or `finish` again in a loop",
     "approval_required: true",
     "risk_class: high"
   ],

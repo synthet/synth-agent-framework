@@ -518,6 +518,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Fixed
 
+- `session-shutdown` copes with a locked screen, on which Windows refuses to shut down. `arm` says so in advance, and `finish` stops before the
+  countdown and stays armed (exit 6). With the new option `arm --force-if-locked`, which is off by default and needs the user's yes, it
+  forces the shutdown when Windows refuses for that reason, and in no other case (scf-comt2). agent-ops 0.8.40.
 - `session-restart` finds the shell of a tab again. It relied on the program that Herdr reports as in front, which is Claude itself in a tab
   where someone typed `claude`, and the first shell in a tab with a longer start command, so it refused every such session. It now
   takes the shell from the process tree, and also checks the options in the command line of Claude itself. `session-shutdown` shares the function
