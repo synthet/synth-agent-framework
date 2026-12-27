@@ -106,6 +106,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `cross-pc-handoff` says what to do when no session on the other PC can pick the work up: tell the user, offer to start one with
+  `cross-pc-remote-session`, and don't wait. An automatic reply is never a pickup. `subagent-review` proves the Cursor sign-in with a command that
+  makes no model call before a live run, for the older and the merged CLI. cross-pc 0.9.14.
 - `flow-tracks` looks for a newer handoff note before it lists another PC's work as open or waiting, and `session-fanout` checks
   sign-ins and limits before it proposes a session that needs them (scf-5ld0o). flow 0.8.2, agent-ops 0.8.41.
 - The review agents, commands and `subagent-review` know the MCP server `synth-agent-swarm` and its older name `synthet-agent-swarm`, and
