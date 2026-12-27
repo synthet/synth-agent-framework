@@ -1,7 +1,7 @@
 ---
 name: cross-pc-save-work
 description: "Use when the user wants unfinished work in a checkout saved to the shared synced folder (Synth Sync, Resilio, Syncthing): 'save my unfinished work to the share', 'back up the local branches and uncommitted changes before I wipe this PC', 'package what's left here for <host>', 'put the WIP in Synth Sync', 'save the stash and the unpushed commits', 'restore what <host> saved'. Finds what exists only in this checkout (unpushed branches, uncommitted and untracked files, stashes, unpublished tracker lines), packs copies as git bundles and patches with SHA256SUMS and a manifest, verifies them in a temporary clone, and writes them to the share: a backup under private/backups/git/, or with a peer named, a package in this PC's outgoing folder. Saving never changes the checkout; restore adds only new branches and worktrees. Not for handing a task to a live session (cross-pc-handoff), comparing checkouts across PCs (repo-inventory), a plain message (cross-pc-sync), or pushing, committing or stashing."
-capability: "Lists a checkout's unsaved work with read-only git, packs the chosen items as bundles and binary patches (untracked files included, secret-looking and ignored files left out), proves each one restores in a temporary clone, and writes the verified set to the shared folder as a private backup or a peer package. Its restore command rebuilds a verified set in new branches and worktrees of another checkout."
+capability: "Lists a checkout's unsaved work with read-only git, packs the chosen items as bundles and binary patches (untracked files included, secret-looking and ignored files left out), proves each one restores in a temporary clone, and writes the verified set to the shared folder as a private backup or a peer package. Its restore command rebuilds a verified set in new branches and worktrees of another checkout. For a move through a private repository, push-check searches all history for credentials and snapshot copies open files into a commit without a branch; it never pushes."
 side_effect_level: remote_write
 approval_required: false
 requires_tools: "git 2.32+, python 3.9+ (scripts/save_work.py, stdlib only), the cross-pc-sync helper for the share root, the peer package and its check; repo-inventory when the user names many repositories."
@@ -23,6 +23,7 @@ python $S scan --repo <checkout> --fetch          # what exists only here (exit 
 python $S pack --repo <checkout> --out <scratch>/save [--item ID]... [--exclude PATH]...
 python $S verify <scratch>/save --repo <checkout>  # SHA256SUMS, then each item in a temporary clone
 python $S restore <set> --repo <checkout>          # on the receiving PC: print the steps (--apply runs them)
+# only for a private repository, see references/private-repository.md: push-check, snapshot
 ```
 
 ## 1. Pick the mode and the repositories
@@ -73,7 +74,8 @@ gets its own subfolder and `SHA256SUMS` covers them all. `pack`:
   credential;
 - scans every commit a bundle would carry, not just its tip, with the same rules. A file can't be left out of a
   commit, so a branch with a secret-looking file or credential text anywhere in it is refused; rewriting that
-  history is the user's call;
+  history is the user's call. **A refusal isn't the end:** the work still has only one copy, so say so and offer
+  [a private repository](references/private-repository.md). That is a separate step outside this skill's copies, with its own yes from the user;
 - refuses a patch whose base is on no remote and in no bundle of the same save, because a fresh clone could not
   apply it. Pack the branch that holds the base in the same run (branches are packed first);
 - compares the refs, the stash list, the index and each worktree's status before and after, and fails if

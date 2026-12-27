@@ -79,6 +79,10 @@ Use `references/` for long decision tables, provider-specific docs, schemas, exa
 Use `scripts/` when future agents would otherwise rewrite the same parsing, packaging, grading, or
 validation code repeatedly.
 
+A helper that answers "free", "safe", "none" or "done" needs a separate "unknown" answer with its own exit code. A source that
+couldn't be read (a timeout, a refused login, a damaged file, one item of a list) must end there and be named, never as an empty
+result: agents act on the good answer without looking further. Test each source's failure through the command itself.
+
 ### Compiling a skill into a harness
 
 After a procedural skill has crystallized (same sources, filters, and state every run),
