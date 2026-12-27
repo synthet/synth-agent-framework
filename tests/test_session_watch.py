@@ -399,9 +399,10 @@ def test_herdr_errors_are_reported(tmp_path, live, monkeypatch, capsys):
 
 
 def test_arguments_reads_the_words_of_a_real_process():
-    script = "import sys; sys.stdin.read()"
-    child = subprocess.Popen([sys.executable, "-c", script, "two words", "--x=1"], stdin=subprocess.PIPE)
+    script = "import sys; print(flush=True); sys.stdin.read()"
+    child = subprocess.Popen([sys.executable, "-c", script, "two words", "--x=1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
+        child.stdout.readline()  # it runs now: right after the start, Linux can show an empty command line
         words = watch.arguments(child.pid)
         if sys.platform == "darwin":  # ps doesn't show where a word with spaces ends
             assert words[-3:] == ["two", "words", "--x=1"]

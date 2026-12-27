@@ -46,6 +46,9 @@ Leave out, and say why:
   Then search the shared notes, both directions and any age, for each candidate's ticket id: an older note can promise
   a ticket to a PC that hasn't claimed it, and the tracker still shows it as free.
 - **The user's own steps:** a merge, a login or a decision needs a question, not a session.
+- **Sign-ins and limits:** when the work needs an external account or program, check on this PC, with a read-only command, that
+  it is signed in, and look for a used-up limit. Never open credential files. When it's signed out, put the sign-in in the table
+  as the user's step before the start. When you can't check it, say so there. Why: such a session stops at its first real step.
 
 To check a peer, list its running sessions with the `cross-pc-handoff` skill's `find_peer_session.py --peer <alias>`.
 Don't write your own PowerShell for `ssh`: its quoting works on one PC and breaks on another. For today's mail, read
