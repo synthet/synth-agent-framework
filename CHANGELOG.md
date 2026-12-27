@@ -116,6 +116,9 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `cross-pc-handoff` says what to do when no session on the other PC can pick the work up: tell the user, offer to start one with
+  `cross-pc-remote-session`, and don't wait. An automatic reply is never a pickup. `subagent-review` proves the Cursor sign-in with a command that
+  makes no model call before a live run, for the older and the merged CLI. cross-pc 0.9.19.
 - `cross-pc-remote-session` sends nothing when the message file is missing, unreadable or blank. It also keeps Git Bash from rewriting paths in the
   message, uses a new file per message, and says what a time limit after a send, a task left unsent in the input line, and `done` versus `finished`
   mean. A test runs the send block with a stand-in for `hc` (scf-1a6sj). cross-pc 0.9.18.

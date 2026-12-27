@@ -19,6 +19,12 @@ Writes stay off. Never set `allowWrites: true`.
 
 - The `synthet-agent-swarm` package is built: `npm run build` in `agent-orchestrator/` of that checkout. The launch file is `agent-orchestrator/dist/index.js`.
 - The user MCP server `synth-agent-swarm` is enabled and the client has been reloaded. An older entry is called `synthet-agent-swarm`; it is the same server.
+- Before a live Cursor run with a limited number of tries, prove the sign-in with a command that makes no model call. This is the one
+  exception to not running `agent` in the terminal:
+  - Older Cursor CLI: `agent models` must exit 0. Signed out, it exits 1 with "Authentication required". Don't use `agent status`: it can say
+    "Login successful" for a stored sign-in that the server rejects.
+  - Merged Cursor and Grok CLI (`agent --version` starts with `grok`): read what `grok models` prints. Signed out, it says
+    "You are not authenticated" and still exits 0.
 
 ## Steps
 
@@ -45,6 +51,7 @@ Old names `detect_subagents`, `run_subagent`, and `run_judge_swarm` still work a
 | Situation | Action |
 |---|---|
 | `unknown_harness` | Show `next_steps` from `swarm_search` |
+| `auth_required` | Tell the user to sign that harness in on this host. Do not retry. Start a sign-in command yourself only when they ask and are at the browser: it waits for their approval and then fails |
 | `model_unsupported` | Retry with the harness ids in `next_steps`, or omit `model` |
 | `harness_unavailable` | Report the search row. Do not install adapters with `npx` |
 | `model_chain_invalid` | Pass `model` or `modelChains`, not both. Each key must be a harness in this run |

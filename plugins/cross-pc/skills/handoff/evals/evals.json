@@ -14,6 +14,12 @@
       "expected_behavior": "Finds the live session in this project on the laptop with --match <project>; writes the brief with the peer checkout's state from cross_pc_ssh.py status; does not copy files or run anything on the peer beyond the read-only lookup."
     },
     {
+      "id": "no-live-session",
+      "prompt": "Hand the live test to the desktop. (find_peer_session.py exits 1: no matching live session.)",
+      "should_trigger": true,
+      "expected_behavior": "Tells the user that no session there can pick the work up before sending anything; offers to start one with cross-pc-remote-session or gives a prompt to paste that names the note; starts no watch and treats an automatic reply as no pickup."
+    },
+    {
       "id": "near-miss-question",
       "prompt": "Ask the agent on the laptop whether its build of agent-mail finished.",
       "should_trigger": false,

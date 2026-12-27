@@ -37,6 +37,10 @@ it there"), follow [references/move-session.md](references/move-session.md) inst
     name the session in the text. Say the target is unverified.
   - `ListAgents` only shows another computer's sessions when Remote Control is on. If it lists the target, you
     can use `SendMessage` there for the ping.
+  - **No match (exit 1):** no session there can pick the work up, and a message reaches at most an automatic responder,
+    which can't do it. Tell the user before you send anything, and let them choose: you start a session there with
+    `cross-pc-remote-session`, or they open one and paste a prompt that you write, which names the note. In the second
+    case write the note, skip section 3 and stop.
 
 ## 2. Write the brief (shared folder)
 
@@ -84,7 +88,9 @@ In an agent-flow project:
 - A `busy` status from the helper suggests the peer started, but it's not proof.
 - Pickup is the peer's reply naming the ticket ids it claimed, or its claim showing in
   `cross_pc_ssh.py --peer <alias> git diff -- .agent-flow/tickets.jsonl`.
-- Wait with `cross_pc_sync.py watch --once` in Bash `run_in_background`, not a polling loop.
+- An automatic reply (`auto_reply: true` in `get_thread`) is never a pickup, even when it answers your message.
+- Wait with `cross_pc_sync.py watch --once` in Bash `run_in_background`, not a polling loop. Wait only while the helper
+  shows a live session for this work. Without one the wait is for the user, so report their step and stop.
 - After the handoff, don't edit the handed-off files or claim those tickets here. Answer the peer's questions
   in its thread.
 
