@@ -123,6 +123,10 @@ Then correct for what trackers get wrong:
   the remote. Before you list a ticket under "Waiting on you", compare its `status` and `updated_at` with each peer's
   copy, read-only (`cross_pc_ssh.py --peer <alias> git grep -h <id> -- .agent-flow/tickets.jsonl`), and use the newer
   one. If a peer can't be reached, keep the item and say it is unconfirmed there.
+- **Handed to another PC:** a work log can be older than a handoff. Before you list an item of another PC's session as open or
+  waiting on the user, search the message folders of the shared folder, in both directions, for its pull request or ticket id, and
+  read the notes that are newer than the log. Then check the pull request's state again. Why: work that has moved or landed
+  sends the user to the wrong PC.
 - An epic's `done/total` counts tickets, not effort. Quote it as "12 of 30 tickets", not as a percentage.
 - A session shows what was attempted, not what was finished. Never report something as landed from a session alone;
   say "worked on in a session" and give its date.
