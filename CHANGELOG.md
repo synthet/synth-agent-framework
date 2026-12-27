@@ -8,6 +8,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- Four lessons in existing skills (scf-30wn4). `flow-resume` looks for the work on the user's other PCs when nothing is found here, names the PC,
+  and offers to open the session. `cross-pc-save-work` has a way on after a refused item: a private repository. `save_work.py push-check` looks
+  through all history and open files without printing a found value, and `snapshot` copies uncommitted files into a commit without a branch.
+  `test-driven-development` asks for fakes that copy the real program's text, stream and exit code. `skill-authoring` asks for a
+  separate "unknown" answer in helpers that say "free" or "safe". flow 0.8.3, cross-pc 0.9.15, sdlc 0.5.16.
 - `session-reconcile` compares the open agent sessions of all PCs that Herdr has connected. `reconcile.py scan` lists shared folders, branches,
   tickets and double claims with their evidence, and `check` says whether a ticket, branch or checkout is free before new work starts. The user
   picks the steps, and a duplicate closes only after the other session has picked up its work. `session-fanout` and
@@ -108,7 +113,7 @@ All notable changes to this framework are documented here. The format follows
 
 - `cross-pc-handoff` says what to do when no session on the other PC can pick the work up: tell the user, offer to start one with
   `cross-pc-remote-session`, and don't wait. An automatic reply is never a pickup. `subagent-review` proves the Cursor sign-in with a command that
-  makes no model call before a live run, for the older and the merged CLI. cross-pc 0.9.14.
+  makes no model call before a live run, for the older and the merged CLI. cross-pc 0.9.17.
 - `flow-tracks` looks for a newer handoff note before it lists another PC's work as open or waiting, and `session-fanout` checks
   sign-ins and limits before it proposes a session that needs them (scf-5ld0o). flow 0.8.2, agent-ops 0.8.41.
 - The review agents, commands and `subagent-review` know the MCP server `synth-agent-swarm` and its older name `synthet-agent-swarm`, and
