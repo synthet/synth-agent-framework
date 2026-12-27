@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Wrap up each Claude Code session on this PC when it goes idle, and shut the PC down when all are wrapped up.
 
-  arm DIR [--idle MIN] [--stale MIN] [--hours H] [--no-shutdown] [--ignore-terminal T ...]
+  arm DIR [--idle MIN] [--stale MIN] [--hours H] [--no-shutdown] [--ignore-terminal T ...] [--force-if-locked]
                       this session becomes the watcher; DIR is the folder in which session-wrapup began ("wrapup.py start DIR --idle")
   next [--timeout S]  block until something has to be done, then print it as a JSON list of events
   stand-in WHO        accept the log that the watcher wrote for a session that waits for the user
@@ -20,9 +20,13 @@ editors, clients of another system (WSL, SSH, Docker) and anything that can't be
 One watcher per PC. An armed shutdown works once, only until its expiry, and only in the Claude Code process that armed it, so not
 after a restart of the PC or of the watcher. finish refuses while
 any session, agent or program still works, or while the unfinished work isn't saved ("wrapup.py saved"). Any key or mouse movement during
-the countdown stops it. No program is forced to close. The script sends nothing, answers nothing and closes no session. Shutting down
-needs Windows.
+the countdown stops it. The script sends nothing, answers nothing and closes no session. Shutting down needs Windows.
+
+Windows refuses a shutdown while the screen is locked, so finish stops before the countdown then and stays armed. With
+--force-if-locked it goes on, and when Windows refuses for that reason, it forces the shutdown: programs close without asking, and
+unsaved work in them is lost. No program is forced to close in any other case.
 Exit 0: done. Exit 2: wrong usage, or not armed. Exit 3: timeout. Exit 4: something holds the shutdown. Exit 5: the user is back.
+Exit 6: the screen is locked, and it is still armed.
 Standard library only.
 """
 from __future__ import annotations
@@ -47,6 +51,7 @@ WINDOWS = os.name == "nt"
 ASKS = 3  # requests for a log before the session counts as stuck
 AWAY = 600.0  # seconds without keyboard or mouse before the countdown starts
 COUNTDOWN = 120.0
+LOCKED = 1271  # ERROR_MACHINE_LOCKED: Windows refuses a shutdown without force, because the screen is locked
 CPU_SHARE = 0.01  # of one core, and TRAFFIC in bytes per second: most idle servers stay below both
 TRAFFIC = 1024.0
 WRITTEN = 1024  # bytes written since the last progress: also a slow job that saves its results makes progress
@@ -183,7 +188,7 @@ def arm(args: argparse.Namespace) -> dict:
     plan = begun(folder, own)
     state = {"id": uuid.uuid4().hex, "dir": str(folder), "session": own, "pid": mine[0]["pid"], "started": process.get("procStart"),
              "expires": time.time() + args.hours * 3600, "idle": args.idle * 60, "stale": args.stale * 60,
-             "shutdown": not args.no_shutdown, "ignore": args.ignore_terminal}
+             "shutdown": not args.no_shutdown, "ignore": args.ignore_terminal, "force_if_locked": args.force_if_locked}
     save_plan(state, plan)
     save(state_file(), state)
     return state
@@ -574,10 +579,40 @@ def unfinished(state: dict, plan: dict) -> list:
 # --- The end --------------------------------------------------------------------------------------------------------
 
 
-def power_off() -> int:
-    """A full shutdown. No /f, and no /t above 0, which would imply it: a program with unsaved work can still object."""
+def power_off(force: bool = False) -> int:
+    """A full shutdown. Without force no /f, and no /t above 0, which would imply it: a program with unsaved work can still object."""
     program = Path(os.environ["SystemRoot"], "System32", "shutdown.exe")
-    return subprocess.run([str(program), "/s", "/t", "0"]).returncode
+    return subprocess.run([str(program), "/s", *(["/f"] if force else []), "/t", "0"]).returncode
+
+
+def screen_locked() -> Optional[bool]:
+    """Whether the screen is locked. None where that can't be read. This never leads to force: only Windows' own refusal does."""
+    if not WINDOWS:
+        return None
+
+    class Info(ctypes.Structure):  # the start of WTSINFOEXW; the part after the level is aligned to 8 bytes
+        _fields_ = [("level", ctypes.c_uint32), ("unused", ctypes.c_uint32), ("session", ctypes.c_uint32), ("state", ctypes.c_int32),
+                    ("flags", ctypes.c_int32)]
+
+    api, buffer, size = ctypes.WinDLL("wtsapi32"), ctypes.c_void_p(), ctypes.c_uint32()
+    api.WTSQuerySessionInformationW.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p),
+                                                ctypes.POINTER(ctypes.c_uint32)]
+    api.WTSFreeMemory.argtypes = [ctypes.c_void_p]
+    if not api.WTSQuerySessionInformationW(None, 0xFFFFFFFF, 25, ctypes.byref(buffer), ctypes.byref(size)):  # this session, WTSSessionInfoEx
+        return None
+    try:
+        if not buffer.value or size.value < ctypes.sizeof(Info):
+            return None
+        info = Info.from_address(buffer.value)
+        return {0: True, 1: False}.get(info.flags) if info.level == 1 else None  # WTS_SESSIONSTATE_LOCK is 0
+    finally:
+        api.WTSFreeMemory(buffer)
+
+
+def lock_note(state: dict) -> str:
+    if state.get("force_if_locked"):
+        return "if the screen is locked at the end, the shutdown is forced: programs close without asking, and unsaved work in them is lost"
+    return "leave the screen unlocked: Windows refuses to shut down while it is locked"
 
 
 def user_away(state: dict, seconds: float, timeout: float, interval: float = 5.0) -> bool:
@@ -600,6 +635,12 @@ def finish(state: dict, apply: bool, timeout: float) -> int:
         plan = read_plan(now)
         return holds(now, plan) or unfinished(now, plan)
 
+    def locked_out() -> bool:
+        if state.get("force_if_locked") or not screen_locked():
+            return False
+        print("not shut down: the screen is locked, and Windows refuses a shutdown then. Still armed: run finish again when it is unlocked")
+        return True
+
     found = problems()
     if found:
         print("\n".join(["not now:", *found]))
@@ -615,12 +656,16 @@ def finish(state: dict, apply: bool, timeout: float) -> int:
         print("not now: this script can't tell here whether the user is away, so it doesn't shut down")
         return 4
     if not apply:
-        print("dry run: nothing holds the shutdown. Add --apply to do it.")
+        if locked_out():
+            return 6
+        print(f"dry run: nothing holds the shutdown. Add --apply to do it.\n{lock_note(state)}")
         return 0
     print(f"waiting until nobody has used the keyboard or mouse for {AWAY / 60:.0f} minutes", flush=True)
     if not user_away(state, AWAY, timeout):
         print("the user is active: not shut down")
         return 5
+    if locked_out():
+        return 6
     print(f"shutting down in {COUNTDOWN:.0f} seconds; any key or mouse movement stops it", flush=True)
     begin = time.monotonic()
     while (passed := time.monotonic() - begin) < COUNTDOWN:
@@ -635,10 +680,18 @@ def finish(state: dict, apply: bool, timeout: float) -> int:
     if (watch.idle_seconds() or 0) < COUNTDOWN:
         print("the user is back: not shut down")
         return 5
+    if locked_out():  # it can lock itself during the countdown
+        return 6
     if take(state["id"]) is None:  # the last step before the end: a cancel that came first wins, and it can't run twice
         print("not now: it was cancelled or armed again")
         return 4
     code = power_off()
+    if code == LOCKED and state.get("force_if_locked"):
+        if (watch.idle_seconds() or 0) < COUNTDOWN:
+            print("the user is back: not shut down; arm it again to retry")
+            return 5
+        print("the screen is locked: forcing the shutdown, as chosen when it was armed", flush=True)
+        code = power_off(force=True)
     print("shutting down" if code == 0 else f"Windows refused the shutdown (exit {code}); arm it again to retry")
     return 0 if code == 0 else 4
 
@@ -653,6 +706,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     first.add_argument("--hours", type=float, default=14, help="hours until it expires (default 14, at most 48)")
     first.add_argument("--no-shutdown", action="store_true", help="wrap up only, leave the PC on")
     first.add_argument("--ignore-terminal", action="append", default=[], metavar="T", help="a Herdr terminal whose program may be ended, such as t4")
+    first.add_argument("--force-if-locked", action="store_true", help="when Windows refuses because the screen is locked, force the shutdown; unsaved work is lost")
     waiter = actions.add_parser("next")
     waiter.add_argument("--interval", type=float, default=20)
     actions.add_parser("stand-in").add_argument("who")
@@ -672,6 +726,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 parser.error("--idle must be at least 1, --stale at least --idle, and --hours between 0 and 48")
             state = arm(args)
             print(f"armed until {time.strftime('%Y-%m-%d %H:%M', time.localtime(state['expires']))}; logs in {state['dir']}")
+            if state["shutdown"]:
+                print(lock_note(state))
             return 0
         if args.action == "cancel":  # any session, and the user in a terminal, may stop it
             if take():

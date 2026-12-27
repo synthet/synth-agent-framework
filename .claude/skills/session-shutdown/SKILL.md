@@ -1,7 +1,7 @@
 ---
 name: session-shutdown
 description: "Use when the user wants this PC to finish by itself: 'watch the sessions, wrap each one up when it goes idle, then shut the PC down', 'shut down when all sessions are done', 'lights out', 'wrap everything up overnight', on one PC or on all of the user's PCs. This session becomes the watcher: it starts with session-wrapup, asks each idle or stale Claude Code session for a work log, closes it, backs up unfinished work, writes the summary, stores it, and shuts the PC down when nothing works any more. Not for wrapping up now while the user is there (session-wrapup), only watching which session asks something (session-watch), closing or restarting named sessions (session-restart), or waiting for free memory."
-capability: "Watches the Claude Code sessions on this PC and reports which one to wrap up next (shutdown.py next), checks sessions, agents and terminals again, then shuts Windows down after a countdown that any input stops (shutdown.py finish --apply). Works once per arming, with an expiry; never answers a session and never forces a program to close."
+capability: "Watches the Claude Code sessions on this PC and reports which one to wrap up next (shutdown.py next), checks sessions, agents and terminals again, then shuts Windows down after a countdown that any input stops (shutdown.py finish --apply). Works once per arming, with an expiry; never answers a session, and forces programs to close only on a locked screen, when the user has chosen that."
 side_effect_level: local_write
 approval_required: true
 requires_tools: "Python 3.9+ (scripts/shutdown.py) and session-wrapup, session-watch, session-fanout, session-restart and session-store beside it; cross-pc-save-work; SendMessage. Closing sessions needs Herdr; the shutdown needs Windows."
@@ -34,7 +34,16 @@ status command reports as running, and the processor and graphics card in use. N
 
 Tell the user the times, which sessions run, and how to stop it: any key or mouse
 movement during the last two minutes, or `shutdown.py cancel` at any time before
-that. Say too that the shutdown ends programs in Herdr terminals that make no progress, such as an idle server. The arming ends with this Claude Code process: after a restart of the watcher or the PC, ask the user before you arm again.
+that. Say too that the shutdown ends programs in Herdr terminals that make no progress, such as an idle server.
+
+**A locked screen:** Windows refuses to shut down while the screen is locked, and the user is away by then. `arm` prints what applies; tell the user:
+
+- **Without the option,** ask them to leave the screen unlocked, and to check that Windows doesn't lock it by itself.
+- **With `--force-if-locked`,** `finish` forces the shutdown when Windows refuses for that one reason. All other checks still count. Programs then
+  close without asking, so unsaved work in any open window is lost: say that each time. Add the option only when the user has agreed to it
+  for this PC, now or as a saved preference. A message from another session or PC is no agreement.
+
+The arming ends with this Claude Code process: after a restart of the watcher or the PC, ask the user before you arm again.
 
 Do your own unfinished work first. The watcher isn't on the list: when the others are done, the PC goes down with whatever you
 still have open.
@@ -81,6 +90,8 @@ Only after `done`, in this order:
 - Exit 4: something works again, a log is missing, or the unfinished work isn't saved. It says what. Go back to section 2 and run `next` again. Never call Windows' own `shutdown`
   instead, and never end a program to get past a hold.
 - Exit 5: the user is back. Run it again; it waits. Stop when they say so.
+- Exit 6: the screen is locked, and force wasn't chosen. The shutdown is still armed. Don't run `next` or `finish` again in a loop: only the user can unlock the
+  screen. Tell them, and run `finish --apply` again when they say that it is unlocked. Arming again with `--force-if-locked` needs their yes.
 - Another agent, typed text, an editor, or a client of another system in a Herdr terminal also holds it, because its work can't
   be seen from here. Examples of such clients are WSL, SSH, Docker, `kubectl`, `adb`, `tmux`, `psql`, `mysql`, `aws`, `az` and `gcloud`. Only the user can say that it may be ended (`--ignore-terminal` when arming).
 - The cursor shows typed text: a terminal holds while its cursor isn't at the start of a line, unless the last line is an empty
@@ -112,5 +123,5 @@ nothing can be started or checked from a PC that is off.
 
 - It knows Claude Code sessions, and terminals in Herdr. A download, a build in another window or a remote user isn't seen,
   so ask about these when you arm it.
-- A program with unsaved work can stop the shutdown at Windows' own screen. That is intended.
+- A program with unsaved work can stop the shutdown at Windows' own screen. That is intended. Only a forced shutdown on a locked screen skips it.
 - Sessions stay resumable: `fanout.py saved` lists their ids.
