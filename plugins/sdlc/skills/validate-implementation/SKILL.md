@@ -36,6 +36,8 @@ For each AC, assign **Verified**, **Failed**, or **Unknown** with evidence. **Ev
 
 - Reading code alone is not enough — prefer the narrowest relevant test/command.
 - **Unknown is never an implicit pass.** Do not round Unknown up to Verified.
+- **A criterion with several parts is Verified only when every part was shown.** Go through its words one by one. When the evidence itself says
+  that a part wasn't run, the verdict is Unknown, however much did run.
 - Do not weaken criteria; propose a rewrite if untestable.
 
 ## Check the diff backwards

@@ -65,6 +65,8 @@ alone, and the guard then accepts exactly the boundary commits recorded when it 
    new address. Never accept a new key to get past that. If `tailscale` isn't on PATH on Windows, use
    `"/c/Program Files/Tailscale/tailscale.exe"`. If the test works, the user can set `HostName` to the Tailscale name and
    `HostKeyAlias` to `<known_hosts name>`.
+   If ssh can't connect or log in at all, and never after a failed host key check, Herdr can be another route:
+   "When ssh can't connect or log in" in [`remote-ops.md`](../cross-pc-sync/references/remote-ops.md).
 2. `locate`. If it finds no checkout, the repository isn't cloned there (or lives outside the roots); say so
    rather than searching the peer's disks.
 
