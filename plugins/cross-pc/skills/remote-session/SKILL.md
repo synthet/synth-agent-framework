@@ -64,8 +64,8 @@ hc read <peer>/<terminal>
 - **It is JSON.** Write paths with forward slashes (`C:/src/gallery`) and line breaks in the task as `\n`. A single backslash is an error or turns
   silently into another character. Let a JSON library build the text when you can.
 - `focus` false keeps the user's own tab in front.
-- **Give `space`, `machine` and `folder` a real value.** Null counts as left out, and the session can then start in another space, folder or PC. If your
-  script has no value for one, stop.
+- **Give `space`, `machine` and `folder` a real value.** Left out, the session can start in another space, folder or PC. Treat null and an empty
+  text as left out too: how `synth-mux` reads them wasn't tested. If your script has no value for one, stop.
 - The answer gives `space`, `tab` and `terminal`. Keep all three: step 6 needs the tab id. They already start with `<peer>/`, so don't put it in front
   again. The answer proves that the terminal exists, not that the agent works.
 - Check in `hc get` that `cwd` is the checkout, `parent` is null and `die_with_parent` is false, or the session ends with yours. Check on the
@@ -73,6 +73,7 @@ hc read <peer>/<terminal>
 - **The task isn't on the screen:** don't start a second session. If a trust or other prompt is in front, tell the user which tab waits, and read the
   screen again after they answered. If the input line is then empty and the task still missing, send it as in step 4. Say in your report that
   the session got it as a message.
+- **The task sits unsent in the input line:** don't send it again, or it can arrive twice. Tell the user which tab waits for Enter.
 - **After an unclear answer, run `synth-mux ls` before you try again.** A second call makes a second session.
 - With no window open here, `hc run --on <peer>` can start the terminal: see `cross-pc:move-sessions`, step 4.
 
@@ -82,17 +83,25 @@ Read the state and the screen first (`hc get`, `hc read`). In `hc get --json`, `
 `status.state` what the agent does (`idle`, `done`, `working`, `blocked`). Send only when the agent has stopped and its input line is empty:
 
 ```bash
-MSG=$(cat <scratch>/message.txt)      # write it with your file tool: between double quotes, `...` and $(...) in it would run on this PC
-case "$(hc get <peer>/<terminal> --json | jq -r .status.state)" in
-  "idle") hc send --if idle --wait --timeout 240 <peer>/<terminal> "$MSG" ;;
-  "done") hc send --wait --timeout 240 <peer>/<terminal> "$MSG" ;;
-  *) echo "not sent" ;;
-esac
+export MSYS2_ARG_CONV_EXCL='*'        # Git Bash would rewrite /path and name=/path in the message; no effect elsewhere
+if ! MSG=$(cat "<scratch>/message-1.txt") || [[ $MSG != *[![:space:]]* ]]; then
+  echo "not sent: no message text"
+else
+  case "$(hc get <peer>/<terminal> --json | jq -r .status.state)" in
+    "idle") hc send --if idle --wait --timeout 240 <peer>/<terminal> "$MSG" ;;
+    "done") hc send --wait --timeout 240 <peer>/<terminal> "$MSG" ;;
+    *) echo "not sent: the agent has not stopped" ;;
+  esac
+fi
 ```
 
-- **`done` has no guard of its own:** it means finished, and `--if idle` refuses it. So read the state in the same command as the send, as above.
+- **Write the message with your file tool,** not between double quotes in the command: there, `...` and $(...) in it would run on this PC. Use a
+  new file name for each message (`message-2.txt`), so an old one can't be sent again. Keep the quotes around the path, with forward slashes.
+- **`done` has no guard of its own:** `--if idle` refuses it. So read the state in the same command as the send, as above. `done` means that the
+  agent finished its turn and can take a message. `finished` is a state of the terminal: the program has ended, so there is nobody to message.
 - **Raise your shell tool's time limit above `--timeout`,** here and in step 5: many tools stop a command after 120 seconds. If a send was cut off,
   read the screen before you send again, because the message may already be there.
+- **`--timeout` ran out:** that ends the waiting, not the agent's turn. Read the screen. If the message is there, don't send it again: go on with step 5.
 - **Never `--force`.** Forced text can answer an open dialog. Without it, `hc` types nothing into a `blocked` session.
 - **Send nothing while it is `working`.** The user may have just given it an instruction. `status_mismatch` means that nothing was typed: read the
   screen, wait, and decide again whether the message is still needed.
