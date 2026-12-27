@@ -56,7 +56,11 @@ Project-local `.specstory/history/` exports are picked up automatically. Pass ot
 **If nothing is found:**
 1. Widen `--days` once.
 2. If still empty, say which stores were missing.
-3. If this session isn't running on the machine where the agents run (a cloud sandbox, say), ask the user to run `/flow-resume` from Claude Code on that machine, or to attach the exported transcript.
+3. If the user has paired PCs, the work can be on another one. Search the work logs and session ids in the synced share
+   (`private/session-logs`, see `session-store`) for the topic. Then list the project folders of each PC that `hc machine ls` shows as
+   connected, read-only, with `hc exec --on <pc>`. A project without a remote or a tracker shows up nowhere else. Name a PC you
+   couldn't read.
+4. If this session isn't running on the machine where the agents run (a cloud sandbox, say), ask the user to run `/flow-resume` from Claude Code on that machine, or to attach the exported transcript.
 
 `references/formats.md` covers where each tool stores sessions and the known gaps. One gap in particular: Antigravity IDE `.pb` conversations are encrypted, so IDE sessions without a `brain/<id>/.system_generated/logs` step log show only their plan files. Read the reference only when a source misbehaves or the user asks why a tool is missing.
 
@@ -104,13 +108,16 @@ Drop anything later evidence shows is finished, and say briefly what you dropped
 **Left to do:**
 1. <next concrete step — usually the interrupted/in-progress one>
 2. …
-**Workspace:** <branch, uncommitted files that belong to this thread, anything surprising>
+**Workspace:** <the PC when it isn't this one, branch, uncommitted files that belong to this thread, anything surprising>
 
 **Continue in the same tool:** `<resume command from the digest>`
 **Or hand off — paste into any agent:**
 > <self-contained continuation prompt: repo path, goal, what's done, the exact next step,
 >  files to look at, how to verify — written so an agent with no history can carry on>
 ```
+
+**When the work is on another PC,** say so before any path or command: a `cd` to that folder fails here. Offer to open the session instead of
+leaving the user a command to paste: `cross-pc-remote-session` opens one there, and `session-fanout` opens one in Herdr on this PC.
 
 The continuation prompt is the core deliverable. The user may resume in a different tool than the one the work started in, and the prompt has to work with no history. Name files and the verification step rather than saying "continue the previous work".
 

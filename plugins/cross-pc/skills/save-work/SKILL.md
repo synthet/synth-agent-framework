@@ -73,7 +73,8 @@ gets its own subfolder and `SHA256SUMS` covers them all. `pack`:
   credential;
 - scans every commit a bundle would carry, not just its tip, with the same rules. A file can't be left out of a
   commit, so a branch with a secret-looking file or credential text anywhere in it is refused; rewriting that
-  history is the user's call;
+  history is the user's call. **A refusal isn't the end:** the work still has only one copy, so say so and offer
+  [a private repository](references/private-repository.md). That is a separate step outside this skill's copies, with its own yes from the user;
 - refuses a patch whose base is on no remote and in no bundle of the same save, because a fresh clone could not
   apply it. Pack the branch that holds the base in the same run (branches are packed first);
 - compares the refs, the stash list, the index and each worktree's status before and after, and fails if
