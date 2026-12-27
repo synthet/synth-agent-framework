@@ -8,6 +8,11 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `cross-pc-remote-session`: the send step is one command that reads the state and sends at most once, the message comes from a file, and the
+  skill covers empty ids, tool time limits, the state fields and a first message that didn't arrive (scf-gcq98). cross-pc 0.9.17.
+- Skill lessons: `verification-before-completion` keeps a command's own exit code instead of the one of a pipe, `validate-implementation` marks a
+  criterion Verified only when every part was shown, `cross-pc-update-checkouts` shows a peer's real error behind ssh's post-quantum warning, and
+  `remote-ops.md` covers programs that must keep running and when Herdr may stand in for ssh (scf-r5n81). cross-pc 0.9.16, sdlc 0.5.17.
 - Four lessons in existing skills (scf-30wn4). `flow-resume` looks for the work on the user's other PCs when nothing is found here, names the PC,
   and offers to open the session. `cross-pc-save-work` has a way on after a refused item: a private repository. `save_work.py push-check` looks
   through all history and open files without printing a found value, and `snapshot` copies uncommitted files into a commit without a branch.
