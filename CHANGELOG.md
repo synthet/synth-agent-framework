@@ -101,7 +101,8 @@ All notable changes to this framework are documented here. The format follows
 
 - The review agents, commands and `subagent-review` know the MCP server `synth-agent-swarm` and its older name `synthet-agent-swarm`, and
   the setup guides register `synth-agent-mail` and `synth-agent-swarm` and say to rename an older entry. `check_mcp_config.py` accepts
-  `synth-agent-mail`, `synth-agent-flow` and `synth-agent-swarm` as write-capable servers (scf-6y9o5). dev-tools 0.5.15.
+  `synth-agent-mail`, `synth-agent-flow` and `synth-agent-swarm` as write-capable servers (scf-6y9o5). cross-pc 0.9.11,
+  dev-tools 0.5.15, sdlc 0.5.15.
 - The spec workflow has four stricter checks, adapted from Liatrio's Spec-Driven Development Workflow. `/clarify` always asks who may
   approve, where something runs, whether it may act, which system is the source of truth and which access it gets. `/tasks` wants a
   visible result per task group and no vague verification. `/analyze` warns when only the happy path is verified.

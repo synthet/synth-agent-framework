@@ -19,7 +19,7 @@ Settle each open item at the first layer that can answer it:
 
 1. **Deterministic check.** If a file, a count, a hash, a test or a status answers the question, use it. No model call.
 2. **Investigation.** Built-in sub-agents (the `Agent` tool) gather evidence for questions that need reading or analysis.
-3. **Votes (opt-in).** When the user asks for other models, `synthet-agent-swarm` runs the same read-only judgement on several local harnesses and reports agreement. It exports state to other providers, so it needs the export check and approval.
+3. **Votes (opt-in).** When the user asks for other models, `synth-agent-swarm` (older name `synthet-agent-swarm`) runs the same read-only judgement on several local harnesses and reports agreement. It exports state to other providers, so it needs the export check and approval.
 4. **Final call.** Jev picks from a closed set of options and returns calibrated probabilities.
 5. **The user.** Hard limits (below) stay with the user, whatever the layers above say.
 
@@ -31,8 +31,8 @@ permissions and execution in normal code.
 | Server | Tools | Cost | Never |
 |---|---|---|---|
 | `jev-mcp` (older name `jev-rw-systemone`) | `jev_system_one` (batch), `jev_choice`, `jev_score`, `jev_noul`, `jev_box` | Paid TypeSafe API. Batch questions into one call. | A chat model or a coder. `state` is text or JSON. Images and Box are experimental: they need `allow_images` and Jev 1.13+ (Box 1.14+). |
-| `synthet-agent-swarm` | `swarm_decide`, `swarm_system_one`, `swarm_choice`, `swarm_score`, `swarm_noul`, `swarm_structured` (structured judgements over fast models); `swarm_run`, `swarm_panel` / `run_judge_panel` (reviews and frozen panels); `swarm_search`, `swarm_sessions` | Local harnesses. Not the paid Jev service. | Writes (`allowWrites: true` is rejected), calling Jev, rendering images. Votes and agreement are evidence, not ground truth or human labels. |
-| agent-flow | `flow_review_jev` | Paid (calls Jev) | Approving, rejecting or verifying. It records an advisory review comment only, and needs `jev.path` set in `.agent-flow/config.json`. |
+| `synth-agent-swarm` (older name `synthet-agent-swarm`) | `swarm_decide`, `swarm_system_one`, `swarm_choice`, `swarm_score`, `swarm_noul`, `swarm_structured` (structured judgements over fast models); `swarm_run`, `swarm_panel` / `run_judge_panel` (reviews and frozen panels); `swarm_search`, `swarm_sessions` | Local harnesses. Not the paid Jev service. | Writes (`allowWrites: true` is rejected), calling Jev, rendering images. Votes and agreement are evidence, not ground truth or human labels. |
+| `synth-agent-flow` (older name `agent-flow`) | `flow_review_jev` | Paid (calls Jev) | Approving, rejecting or verifying. It records an advisory review comment only, and needs `jev.path` set in `.agent-flow/config.json`. |
 
 Choice questions, on both Jev and the swarm, need a non-empty `criteria` object
 (`{option: one-line meaning}`). Always include a "defer / none fits" option.
@@ -48,7 +48,7 @@ The `jev-mcp` default model pin is `jev-1.13.0`. Receipts record the model that 
 | A decision or research question needs evidence first | [`decide-investigate`](../../.claude/skills/decide-investigate/SKILL.md) | Briefs read-only `Agent` sub-agents (Opus at `xhigh` effort for policy, Opus for multi-file analysis, Sonnet for narrow facts) that end with a JSON recommendation, spot-checks their claims, then one Jev call through `decide`. Does not use the swarm. |
 | Approve or reject a plan, PR, ticket, spec or design | [`decide-review`](../../.claude/skills/decide-review/SKILL.md) | Deterministic gates, an independent reviewer's per-criterion JSON verdict, checked evidence, rule-based aggregation, Jev for what is left. Approval is never a merge. |
 | The user types `/flow-go` (plugin: `/flow:go`) | [`flow-go`](../../.claude/skills/flow-go/SKILL.md) | Settles every open item in this order: recommendation, deterministic check, Jev, else leave it. Never runs on the agent's own initiative. |
-| Read-only external review, a judge panel, or fast structured votes | [`subagent-review`](../../.claude/skills/subagent-review/SKILL.md), `/run-subagent-review`, `/run-codex-review`, `/run-gemini-review`, `/check-subagents` | Runs the `synthet-agent-swarm` tools. Exports code to other providers, so it needs approval and the export check in [External CLI reviews](../EXTERNAL_CLI_REVIEWS.md). |
+| Read-only external review, a judge panel, or fast structured votes | [`subagent-review`](../../.claude/skills/subagent-review/SKILL.md), `/run-subagent-review`, `/run-codex-review`, `/run-gemini-review`, `/check-subagents` | Runs the tools of `synth-agent-swarm` (older name `synthet-agent-swarm`). Exports code to other providers, so it needs approval and the export check in [External CLI reviews](../EXTERNAL_CLI_REVIEWS.md). |
 | Visual judgements over rendered images | [`judge-panel`](../../.claude/skills/judge-panel/SKILL.md) | Blind CLI vision judges, then Jev adjudicates over their text votes. Never overwrites human labels. |
 | Writing code or questions for Jev | [`jev-mcp`](../../.claude/skills/jev-mcp/SKILL.md), the `typesafe-ai` plugin skill | Tool contract and integration craft: Jev supplies judgments, code holds the decision table. |
 | Whether a tool call may run without a prompt | [`centralized-permissions`](../../.claude/skills/centralized-permissions/SKILL.md) | The hook gate described below. |

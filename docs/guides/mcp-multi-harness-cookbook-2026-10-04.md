@@ -42,7 +42,10 @@ Grok, and the workspace-root rule for synthet-agent-swarm, are in the
 ## Recipe 1 — Add a stdio server at user level everywhere
 
 The name of the entry is the name of the server's repository, here `synth-agent-mail`. An older entry is
-called `agent-mail`: rename it instead of adding a second one, or a session has the tools twice.
+called `agent-mail`: rename it instead of adding a second one, or a session has the tools twice. In the same
+step, change every permission rule and hook matcher that names its tools, from `mcp__agent-mail__…` to
+`mcp__synth-agent-mail__…`: one with the older name stops matching, also a deny rule or a send gate. If both
+entries exist, compare them, keep the new one and remove the older one.
 
 Use an absolute path to the entry point. Cursor and Antigravity expand `${workspaceFolder}` in
 user config. Claude Code, Codex, and Grok do not, so leave that token out of their env values.

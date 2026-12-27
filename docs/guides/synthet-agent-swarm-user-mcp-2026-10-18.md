@@ -50,8 +50,9 @@ Grok also imports Claude and Cursor MCP servers when `[compat.claude] mcps` and
 ## Recipe 1 — Add the server
 
 Add the name `synth-agent-swarm` only when it is missing. If an entry has the older name
-`synthet-agent-swarm`, rename it instead of adding a second one, and change permission rules that
-name its tools (`mcp__synthet-agent-swarm__…`). If the new name already exists and its
+`synthet-agent-swarm`, rename it instead of adding a second one, and change permission rules and
+hook matchers that name its tools (`mcp__synthet-agent-swarm__…`) in the same step. If both exist, keep
+the new one. If the new name already exists and its
 first argument is the current `dist/index.js`, leave it. If the name exists with a different
 command or args, leave it and report the conflict.
 
@@ -131,7 +132,7 @@ node <checkout>/agent-orchestrator/dist/index.js
 ```
 
 Send one `initialize` request and then `tools/list`. A good process reports server name
-`synthet-agent-swarm`, version `0.1.0`, and these tools:
+`synthet-agent-swarm` (its own name, whatever the entry is called), version `0.1.0`, and these tools:
 
 - `swarm_search`
 - `swarm_run`
