@@ -1130,6 +1130,14 @@
       "family": "agent-ops"
     },
     {
+      "id": "session-reconcile",
+      "source": ".claude/skills/session-reconcile",
+      "pack": "global",
+      "global": false,
+      "projects": [],
+      "family": "agent-ops"
+    },
+    {
       "id": "session-shutdown",
       "source": ".claude/skills/session-shutdown",
       "pack": "global",

@@ -8,6 +8,10 @@ All notable changes to this framework are documented here. The format follows
 
 ### Added
 
+- `session-reconcile` compares the open agent sessions of all PCs that Herdr has connected. `reconcile.py scan` lists shared folders, branches,
+  tickets and double claims with their evidence, and `check` says whether a ticket, branch or checkout is free before new work starts. The user
+  picks the steps, and a duplicate closes only after the other session has picked up its work. `session-fanout` and
+  `cross-pc-coordination` point to it (scf-0iwm2). agent-ops 0.8.42, cross-pc 0.9.13.
 - `cross-pc-remote-session` starts an agent session on a connected paired PC through Herdr and messages it: it looks for a session in that
   checkout first, puts the whole task into the first message, sends follow-ups only to a session that has stopped, never answers a prompt there, and
   checks the result itself (scf-gpjci). cross-pc 0.9.12.
