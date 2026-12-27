@@ -22,7 +22,7 @@ python <skill-dir>/scripts/reconcile.py scan --screens          # a few seconds 
 
 - `this PC` sessions are named by terminal (`t12`), others with their PC (`<pc>/t4`).
 - **`NOT READ` means unknown,** not "no sessions". Compare the `Read:` line with the PCs that the user has (the share's host table), because a
-  PC that was never added to Herdr isn't mentioned at all. Name what is missing in the report.
+  PC that was never added to Herdr isn't mentioned at all. `READ ONLY IN PART` names what couldn't be seen on a PC. Name what is missing in the report.
 - Also invisible: Codex and other agents outside Herdr, cloud sessions, and a session's work in a repository where it holds no ticket.
   Its folder shows only where it was started.
 - Another session, here or on another PC, may be doing this too: look for one among the rows, and for a recent `agent-ops:session-reconcile` thread in
@@ -78,6 +78,9 @@ Conversations can't be joined. Merging means that one session goes on with every
 7. **Only then close it:** `session-restart --close <id>`, dry run first. That works on its own PC only. For another PC, ask a session there to
    do it with the user's yes, or give the user the tab and `/exit`.
 
+**Codex and other agents** know neither `agent-ops:session-messages` nor `agent-ops:session-restart`. Ask for the brief as in step 4 of `cross-pc:remote-session`, also on this
+PC: only when the session has stopped and its input line is empty. The user ends such a session in its tab, after the pickup.
+
 Stop at the first step that fails, and leave both sessions open.
 
 ## 5. Separate a conflict
@@ -102,9 +105,9 @@ python <skill-dir>/scripts/reconcile.py check --ticket <id> --branch <name> --re
 |---|---|---|
 | 0 `FREE` | Nobody on the PCs it read has it | Claim the ticket now, then start. The claim is what keeps others away |
 | 3 `TAKEN` | A session, a claim or a finished ticket is in the way; it says which | Join that session, or pick other work |
-| 4 `UNKNOWN` | A PC or the ticket couldn't be read | Ask that PC, or tell the user what is unchecked. Never treat it as free |
+| 4 `UNKNOWN` | A PC, a session's folder, a tracker or the ticket couldn't be read | Look at the named gap yourself, or tell the user what is unchecked. Never treat it as free |
 
-It reads this moment only. It doesn't look at GitHub: search the open and merged pull requests for the ticket too (`agent-ops:session-fanout`, step 1).
+It leaves out only the Claude Code session that runs it: Codex sees its own session listed. It reads this moment only, and it doesn't look at GitHub: search the open and merged pull requests for the ticket too (`agent-ops:session-fanout`, step 1).
 
 ## Never
 

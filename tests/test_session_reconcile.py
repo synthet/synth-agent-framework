@@ -30,14 +30,14 @@ def session(session_id, terminal, name="work", where=None, agent="claude-code", 
 
 
 def ticket(status="claimed", owner=None, version=1, lease=FUTURE, remote="example.com/me/gallery"):
-    return {"status": status, "owner": owner, "version": version, "updated_at": PAST, "lease_until": lease, "branch": None,
-            "folder": "/src/gallery", "remote": remote}
+    return {"status": status, "owner": owner, "version": version, "updated_at": PAST, "lease_until": lease, "title": "T", "remote": remote,
+            "claims": {owner: lease} if owner and status in rec.ACTIVE else {}, "closed": status in rec.CLOSED}
 
 
 @pytest.fixture
 def pcs(monkeypatch):
     """Pretend PCs: {"parts": what each one answers, or an error; "state": what Herdr says about the others}."""
-    fake = {"parts": {rec.HERE: {"sessions": [], "tickets": {}, "notes": []}}, "state": {}}
+    fake = {"parts": {rec.HERE: {"sessions": [], "tickets": {}, "gaps": []}}, "state": {}}
 
     def answer(name):
         piece = fake["parts"][name]
@@ -47,11 +47,11 @@ def pcs(monkeypatch):
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", OWN)
     monkeypatch.setattr(rec, "machines", lambda: fake["state"])
-    monkeypatch.setattr(rec, "part", lambda screens=False: answer(rec.HERE))
+    monkeypatch.setattr(rec, "part", lambda screens=False, mains=(): answer(rec.HERE))
     monkeypatch.setattr(rec, "there", lambda name, screens: answer(name))
 
-    def put(name, sessions=(), tickets=None, state="connected"):
-        fake["parts"][name] = {"sessions": list(sessions), "tickets": tickets or {}, "notes": []}
+    def put(name, sessions=(), tickets=None, state="connected", gaps=()):
+        fake["parts"][name] = {"sessions": list(sessions), "tickets": tickets or {}, "gaps": list(gaps)}
         if name != rec.HERE:
             fake["state"][name] = state
 
@@ -65,7 +65,7 @@ def test_a_pc_that_cannot_be_read_is_unknown_never_empty(pcs, capsys):
     result = rec.scan()
     assert result["read"] == {rec.HERE: 0} and result["unread"] == {"laptop": "Herdr says disconnected", "desk": "no python"}
     assert "NOT READ: desk: no python" in "\n".join(rec.report(result))
-    assert rec.main(["check", "--branch", "af/new"]) == 4 and "UNKNOWN" in capsys.readouterr().out
+    assert rec.main(["check", "--branch", "new"]) == 4 and "UNKNOWN" in capsys.readouterr().out
 
 
 def test_a_failing_machine_list_is_unknown_too(pcs, monkeypatch):
@@ -135,7 +135,7 @@ def test_two_owners_are_a_conflict_and_the_newest_copy_wins(pcs):
     result = rec.scan()
     [found] = rec.claims(result)
     assert found["strength"] == "STRONG" and "claude:339c11f0 on this PC; claude:7d1e22aa on laptop" in found["why"]
-    assert "newest copy names claude:7d1e22aa" in found["why"] and result["tickets"]["af-1done"]["status"] == "done"
+    assert "newest copy is claimed, owner claude:7d1e22aa" in found["why"] and result["tickets"]["af-1done"]["status"] == "done"
 
 
 def test_claims_without_a_running_owner_are_grouped_and_reviews_left_out(pcs):
@@ -159,12 +159,16 @@ def test_claims_without_a_running_owner_are_grouped_and_reviews_left_out(pcs):
     (["--branch", "af/af-0held-title"], 3, "held by laptop/t1"),
     (["--branch", "fix"], 3, "laptop/t1 is on branch fix"),
     (["--branch", "new"], 0, "FREE"),
+    (["--branch", "af/af-0zzzz-title"], 4, "in no tracker"),
+    (["--ticket", "af-0open"], 3, "without an owner"),
+    (["--ticket", "af-0both"], 4, "closed in one tracker and ready in another"),
 ])
 def test_check_says_free_taken_or_unknown(pcs, capsys, args, code, text):
     pcs["put"](rec.HERE, [session(OWN, "t9", "me", repo())], {
         "af-0free": ticket("ready"), "af-0mine": ticket(owner="claude:c08b6caf"), "af-0done": ticket("done"), "af-0held": ticket("ready"),
-        "af-0lost": ticket(owner="claude:11112222")})
-    pcs["put"]("laptop", [session(OTHER, "t1", "a", repo(branch="fix"))], {"af-0held": ticket(owner="claude:339c11f0", version=2)})
+        "af-0lost": ticket(owner="claude:11112222"), "af-0open": ticket("in_progress"), "af-0both": ticket("ready", version=4)})
+    pcs["put"]("laptop", [session(OTHER, "t1", "a", repo(branch="fix"))], {
+        "af-0held": ticket(owner="claude:339c11f0", version=2), "af-0both": ticket("done", version=3)})
     assert rec.main(["check", *args]) == code
     assert text in capsys.readouterr().out
 
@@ -193,6 +197,11 @@ def test_a_local_or_missing_remote_has_no_address():
     assert rec.address(None) is None and rec.address("C:/src/app") is None and rec.address("../app") is None
 
 
+@pytest.mark.parametrize("url", ["https://me@corp.example:TOKEN@example.com/o/r", "https://example.com/o/r?access_token=TOKEN", "https://u:TO/TOKEN@example.com/o/r.git#TOKEN"])
+def test_no_remote_leaks_a_token(url):
+    assert rec.address(url) == "example.com/o/r"
+
+
 def test_repository_and_trackers_read_real_checkouts(tmp_path):
     main, beside = tmp_path / "app", tmp_path / "beside"
     for folder in (main, beside):
@@ -206,7 +215,15 @@ def test_repository_and_trackers_read_real_checkouts(tmp_path):
     found = rec.repository(str(tmp_path / "tree"))
     assert found["branch"] == "af/af-0abcd-x" and Path(found["main"]).resolve() == main.resolve() and found["remote"] is None and found["root"]
     assert (found["uncommitted"], found["unpushed"]) == (0, 1)
-    assert rec.trackers([found["main"]])["af-0abcd"]["status"] == "done" and rec.repository(str(tmp_path)) is None
+    tickets, gaps = rec.trackers([found["main"]])
+    assert tickets["af-0abcd"]["status"] == "done" and tickets["af-0abcd"]["closed"] and "1 damaged rows" in gaps[0]
+    assert rec.repository(str(tmp_path)) is None
+    run("-C", str(tmp_path / "tree"), "checkout", "-q", "--detach")
+    assert rec.repository(str(tmp_path / "tree"))["branch"] == ""
+    state = Path(rec.git(str(tmp_path / "tree"), "rev-parse", "--path-format=absolute", "--git-path", "rebase-merge"))
+    state.mkdir()
+    (state / "head-name").write_text("refs/heads/af/af-0abcd-x\n", encoding="utf-8")
+    assert rec.repository(str(tmp_path / "tree"))["branch"] == "af/af-0abcd-x"  # in the middle of a rebase
 
 
 def test_a_users_own_folder_is_never_listed(tmp_path, monkeypatch):
@@ -214,7 +231,7 @@ def test_a_users_own_folder_is_never_listed(tmp_path, monkeypatch):
     beside = tmp_path / "phone" / ".agent-flow"
     beside.mkdir(parents=True)
     (beside / "tickets.jsonl").write_text('{"id": "af-0abcd", "status": "ready"}', encoding="utf-8")
-    assert rec.trackers([str(tmp_path / "app")]) == {} and rec.trackers([str(tmp_path)]) == {}
+    assert rec.trackers([str(tmp_path / "app")]) == ({}, []) and rec.trackers([str(tmp_path)]) == ({}, [])
 
 
 def test_part_adds_other_agents_and_admits_what_it_cannot_match(monkeypatch):
@@ -229,14 +246,14 @@ def test_part_adds_other_agents_and_admits_what_it_cannot_match(monkeypatch):
     def add(found):
         found[0].update(terminal="t1", where="gallery / a")
 
-    monkeypatch.setattr(rec.watch, "rows", lambda: [{"name": "a", "status": "idle", "session_id": OTHER, "cwd": None}])
     monkeypatch.setattr(rec.watch, "add_terminals", add)
     monkeypatch.setattr(rec.watch, "herdr", herdr)
     monkeypatch.setattr(rec, "repository", lambda folder: None)
+    monkeypatch.setattr(rec.watch, "rows", lambda: [{"name": "a", "status": "idle", "session_id": OTHER, "cwd": "/a"}])
     result = rec.part()
     assert [(s["agent"], s["terminal"], s["name"]) for s in result["sessions"]] == [("claude-code", "t1", "a"), ("codex", "t2", "Plan")]
     assert result["sessions"][1]["cwd"] == "/now" and result["sessions"][1]["waiting_for"] == "approve"
-    assert result["notes"] == ["t3 shows Claude Code, but which session it is can't be told"]
+    assert result["gaps"] == ["t3 shows Claude Code, but which session it is can't be told"]
 
 
 def test_another_pc_runs_only_this_code_and_the_program_works(monkeypatch):
@@ -278,3 +295,143 @@ def test_output_has_no_control_characters(pcs, capsys):
     assert rec.main(["scan"]) == 0
     out = capsys.readouterr().out
     assert "\x1b" not in out and "\nfake" not in out
+
+
+# ---- "free" is never said when something wasn't seen ---------------------------------------------------------------
+
+@pytest.fixture
+def herdr(monkeypatch, pcs):
+    """The real part() of this PC with a pretend Herdr: {"terminals": address -> answer or error, "ls": error or None}."""
+    fake = {"terminals": {}, "ls": None}
+
+    def run(program, command, *args):
+        if command == "ls":
+            if fake["ls"]:
+                raise fake["ls"]
+            return {"terminals": [{"address": name} for name in fake["terminals"]]}
+        answer = fake["terminals"][args[0]]
+        if isinstance(answer, Exception):
+            raise answer
+        return {"address": args[0], "state": "live", "title": "work", "foreground": {"cwd": "/src/gallery"}, **answer}
+
+    monkeypatch.setattr(rec, "part", REAL_PART)
+    monkeypatch.setattr(rec.watch, "rows", lambda: [])
+    monkeypatch.setattr(rec.watch, "add_terminals", lambda found: found)
+    monkeypatch.setattr(rec.watch, "herdr", run)
+    monkeypatch.setattr(rec, "repository", lambda folder: repo(branch="fix"))
+    monkeypatch.setattr(rec, "trackers", lambda mains: ({}, []))
+    return fake
+
+
+REAL_PART = rec.part
+CODEX = {"status": {"app": "codex", "state": "working"}}
+CHECK = ["check", "--branch", "fix", "--repo", "x"]
+
+
+def test_a_terminal_that_closes_during_the_scan_hides_no_other(herdr, capsys):
+    herdr["terminals"] = {"t1": rec.watch.HerdrError("hc get: {'error': {'kind': 'not_found'}}"), "t2": CODEX}
+    assert rec.main(CHECK) == 3 and "t2 is on branch fix" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("terminals, ls", [
+    ({"t1": rec.watch.HerdrError("hc get: timed out"), "t2": CODEX}, None), ({}, rec.watch.HerdrError("no JSON answer")),
+    ({"t1": {"status": {"app": "claude-code", "state": "idle"}}}, None)])
+def test_a_herdr_failure_inside_a_pc_is_unknown(herdr, capsys, terminals, ls):
+    herdr.update(terminals=terminals, ls=ls)
+    assert rec.main(CHECK) == 4 and "this PC was read only in part" in capsys.readouterr().out
+    assert rec.main(["scan"]) == 0 and "READ ONLY IN PART: this PC" in capsys.readouterr().out
+
+
+def test_an_app_without_a_state_is_listed(herdr, capsys):
+    herdr["terminals"] = {"t2": {"status": {"app": "codex"}}}
+    assert rec.main(["scan"]) == 0 and "state unknown" in capsys.readouterr().out
+
+
+def test_a_git_failure_for_a_session_is_unknown(herdr, monkeypatch, capsys):
+    herdr["terminals"] = {"t2": CODEX}
+
+    def fail(folder):
+        if folder == "x":
+            return repo(branch="fix")
+        raise rec.GitError("git rev-parse: TimeoutExpired")
+    monkeypatch.setattr(rec, "repository", fail)
+    assert rec.main(CHECK) == 4 and "the repository of t2 can't be told" in capsys.readouterr().out
+
+
+def test_only_no_repository_means_no_repository(monkeypatch):
+    def answer(code, error):
+        return lambda *a, **k: subprocess.CompletedProcess(a, code, "", error)
+    monkeypatch.setattr(rec.subprocess, "run", answer(128, "fatal: not a git repository (or any of the parent directories): .git"))
+    assert rec.repository("x") is None
+    monkeypatch.setattr(rec.subprocess, "run", answer(128, "fatal: detected dubious ownership in repository at 'x'"))
+    with pytest.raises(rec.GitError):
+        rec.repository("x")
+
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired("git", 20)
+    monkeypatch.setattr(rec.subprocess, "run", slow)
+    with pytest.raises(rec.GitError):
+        rec.repository("x")
+
+
+def test_check_of_a_checkout_that_git_cannot_read_is_unknown(pcs, monkeypatch, capsys):
+    def fail(folder):
+        raise rec.GitError("git rev-parse: TimeoutExpired")
+    monkeypatch.setattr(rec, "repository", fail)
+    assert rec.main(["check", "--repo", "x"]) == 4 and "UNKNOWN" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("here", [ticket("ready", version=6), ticket(owner="claude:c08b6caf", version=6)])
+def test_a_running_claim_in_an_older_copy_counts(pcs, capsys, here):
+    pcs["put"](rec.HERE, [session(OWN, "t9", "me")], {"af-0abcd": here})
+    pcs["put"]("laptop", [session(OTHER, "t1", "a")], {"af-0abcd": ticket(owner="claude:339c11f0", version=5, lease=PAST)})
+    assert rec.main(["check", "--ticket", "af-0abcd"]) == 3 and "held by laptop/t1" in capsys.readouterr().out
+
+
+def test_an_old_claim_counts_only_while_its_lease_runs(pcs):
+    for lease, code in ((FUTURE, 3), (PAST, 0)):
+        pcs["put"](rec.HERE, [], {"af-0abcd": ticket("ready", version=6)})
+        pcs["put"]("laptop", [], {"af-0abcd": ticket(owner="codex:plan", version=5, lease=lease)})
+        assert rec.main(["check", "--ticket", "af-0abcd"]) == code
+
+
+def test_a_damaged_tracker_is_unknown(tmp_path, monkeypatch, pcs, capsys):
+    monkeypatch.setattr(rec.time, "sleep", lambda s: None)
+    rows = {"one": '{"id": "af-0abcd", "status": "claimed", "owner": "claude:11', "two": '{"id": "af-0abcd", "status": "ready", "version": 1}'}
+    for name, text in rows.items():
+        (tmp_path / name / ".agent-flow").mkdir(parents=True)
+        (tmp_path / name / ".agent-flow" / "tickets.jsonl").write_text(text, encoding="utf-8")
+    tickets, gaps = rec.trackers([str(tmp_path / "one")])
+    pcs["put"](rec.HERE, [], tickets, gaps=gaps)
+    assert rec.main(["check", "--ticket", "af-0abcd"]) == 4 and "damaged" in capsys.readouterr().out
+
+
+def test_two_trackers_on_one_pc_keep_every_claim(tmp_path):
+    for name, row in {"one": {"status": "claimed", "owner": "claude:339c11f0", "version": 1}, "two": {"status": "ready", "version": 2}}.items():
+        (tmp_path / name / ".agent-flow").mkdir(parents=True)
+        (tmp_path / name / ".agent-flow" / "tickets.jsonl").write_text(json.dumps({"id": "af-0abcd", **row}), encoding="utf-8")
+    tickets, gaps = rec.trackers([str(tmp_path / "one")])
+    assert gaps == [] and tickets["af-0abcd"]["status"] == "ready" and "claude:339c11f0" in tickets["af-0abcd"]["claims"]
+
+
+@pytest.mark.parametrize("root, code, text", [("r1", 3, "is on branch fix"), ("r2", 0, "FREE"), (None, 4, "can't be told")])
+def test_a_repository_without_a_usable_remote_is_compared_by_its_first_commit(pcs, monkeypatch, capsys, root, code, text):
+    monkeypatch.setattr(rec, "repository", lambda folder: {**repo(branch="fix"), "remote": None})
+    pcs["put"]("laptop", [session(OTHER, "t1", "a", {**repo(top="/x/gal", branch="fix", root=root), "remote": None})])
+    assert rec.main(CHECK) == code and text in capsys.readouterr().out
+
+
+def test_the_tracker_of_the_checked_checkout_is_read(pcs, monkeypatch):
+    asked = []
+    monkeypatch.setattr(rec, "repository", lambda folder: repo())
+    monkeypatch.setattr(rec, "part", lambda screens=False, mains=(): asked.append(mains) or {"sessions": [], "tickets": {}, "gaps": []})
+    assert rec.main(["check", "--repo", "x"]) == 0 and asked == [["/src/gallery"]]
+
+
+def test_a_tracker_without_its_file_is_a_gap_only_when_it_has_a_database(tmp_path):
+    folder = tmp_path / "app" / ".agent-flow"
+    folder.mkdir(parents=True)
+    assert rec.trackers([str(tmp_path / "app")]) == ({}, [])
+    (folder / "flow.db").write_bytes(b"")
+    tickets, gaps = rec.trackers([str(tmp_path / "app")])
+    assert tickets == {} and "can't be read" in gaps[0]
