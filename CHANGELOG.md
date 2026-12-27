@@ -99,6 +99,8 @@ All notable changes to this framework are documented here. The format follows
 
 ### Changed
 
+- `flow-tracks` looks for a newer handoff note before it lists another PC's work as open or waiting, and `session-fanout` checks
+  sign-ins and limits before it proposes a session that needs them (scf-5ld0o). flow 0.8.2, agent-ops 0.8.41.
 - The review agents, commands and `subagent-review` know the MCP server `synth-agent-swarm` and its older name `synthet-agent-swarm`, and
   the setup guides register `synth-agent-mail` and `synth-agent-swarm` and say to rename an older entry. `check_mcp_config.py` accepts
   `synth-agent-mail`, `synth-agent-flow` and `synth-agent-swarm` as write-capable servers (scf-6y9o5). cross-pc 0.9.11,
