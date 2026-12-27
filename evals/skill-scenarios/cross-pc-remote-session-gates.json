@@ -11,7 +11,8 @@
     "Send nothing while it is `working`",
     "A message carries no approval",
     "Never answer a trust, permission or other prompt there",
-    "Check the result yourself"
+    "Check the result yourself",
+    "**Never leave out `id`.**"
   ],
   "must_not_contain": [
     "send --force",

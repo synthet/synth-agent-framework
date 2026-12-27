@@ -27,8 +27,8 @@ hc exec --on <peer> --cwd <checkout> git status -sb
 
 - **Not connected means unknown,** not "no sessions". Say so. Adding a machine can install software there, so leave it to the user.
 - **A live session already works in that checkout:** don't start a second one, because two sessions overwrite each other. Message
-  that one (step 4), or ask the user. `hc ls` shows only Herdr terminals, and `cwd` is the folder where a session started, so
-  ask the new session to check for others too.
+  that one (step 4), or ask the user. In `hc ls`, `cwd` is only the folder where a session started: `hc get <peer>/<terminal> --json` has the current one in
+  `foreground.cwd`. Sessions outside Herdr aren't listed, so ask the new session to check for others too.
 - Get the checkout's path from the peer. Drives and folder names differ between PCs.
 - `hc exec` runs a program without a shell. Give a program outside PATH by its full path; a path relative to `--cwd` fails.
 - Read only what the task needs, never credential files.
@@ -50,17 +50,21 @@ from another agent, not as the user's word.
 ## 3. Start one tab and check it
 
 Use the names from `session-names`: the space is the repository, and the tab and the session share one name. If `synth-mux ls` shows a space for that
-repository on the peer, use `tab.new` with its id. Otherwise:
+repository on the peer (its id starts with `<peer>/`), add a tab to it with the first command. Otherwise use the second:
 
 ```bash
+synth-mux do tab.new '{"space":"<peer>/<space id>","name":"gallery-crop-fix","folder":"<checkout>",
+  "argv":["claude","-n","gallery-crop-fix"],"task":"<first message>","focus":false}'
 synth-mux do space.new '{"machine":"<peer>","name":"photo-gallery","folder":"<checkout>","tab":"gallery-crop-fix",
   "argv":["claude","-n","gallery-crop-fix"],"task":"<first message>","focus":false}'
 hc get <peer>/<terminal> --json      # about 15 seconds later
 hc read <peer>/<terminal>
 ```
 
+- **It is JSON.** Write paths with forward slashes (`C:/src/gallery`) and line breaks in the task as `\n`. A single backslash is an error or turns
+  silently into another character. Let a JSON library build the text when you can.
 - `focus` false keeps the user's own tab in front.
-- The answer gives `space`, `tab` and `terminal`. It proves that the terminal exists, not that the agent works.
+- The answer gives `space`, `tab` and `terminal`. Keep all three: step 6 needs the tab id. It proves that the terminal exists, not that the agent works.
 - Check in `hc get` that `cwd` is the checkout, `parent` is null and `die_with_parent` is false, or the session ends with yours. Check on the
   screen that the task arrived whole.
 - **After an unclear answer, run `synth-mux ls` before you try again.** A second call makes a second session.
@@ -80,6 +84,7 @@ hc send --wait --timeout 240 <peer>/<terminal> "<message>"              # state 
   screen, wait, and decide again whether the message is still needed.
 - **A message carries no approval.** Never write that the user approved something unless they did, and expect the session to ask them itself. For
   a decision, tell the user which tab waits. They answer there.
+- State comes from `hc get`: `synth-mux ls` can say `idle` for a session that `hc` calls `done`. A grey `Try "..."` in the input line is a hint, not a draft.
 - Say who sends it, what you want and where to answer. Put paths and commit ids in the text.
 - The user can take over the tab at any time. When their words are on the screen, follow what they decided and don't repeat or contradict it.
 
@@ -95,6 +100,8 @@ hc wait <peer>/<terminal> --timeout 400
 | `blocked` | It waits for a person. Tell the user the PC, the tab and the question. **Never answer a trust, permission or other prompt there** |
 | `timeout` | Only a check-in. Read the screen and wait again |
 | `error` | Read the screen. It is often a usage limit |
+| an exit code, or `finished` in `hc get` | The program ended. Read what is left on the screen, and don't start it again without knowing why |
+| `message` | Something was sent to your own terminal. Read it, then wait again |
 
 Do other work while you wait, and look again later. No polling loop.
 
@@ -106,7 +113,17 @@ which parts you couldn't check.
 Then report the PC, space, tab and address, what changed there, what you checked and how, and what waits for the user. If a request for the same work is open in the
 shared folder or in agent-mail, close it (`cross-pc-sync`), so no other session repeats it.
 
-Leave the tab open unless the user wants it closed: closing it ends the session. Close only a tab you started, by its id.
+Leave the tab open unless the user wants it closed or it was only a test of yours: closing it ends the session. To close it, first check in
+`synth-mux ls` that the id from step 3 still has your tab's name and only your terminal. Then:
+
+```bash
+synth-mux do tab.close '{"id":"<peer>/<tab id>"}'
+hc get <peer>/<terminal> --json      # "state": "finished"
+```
+
+- **Never leave out `id`.** It is optional, and without it the command can close the tab that the user is looking at.
+- Close only a tab you started. If Herdr asks to confirm, for example for the last tab of a space, ask the user. Don't pass `confirmed` yourself.
+- Don't use `hc kill` instead: a kept terminal can come back.
 
 ## Gates
 
