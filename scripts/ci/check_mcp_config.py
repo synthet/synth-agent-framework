@@ -25,6 +25,10 @@ REPOSITORY_NAMED_SERVERS = {
     "synth-agent-wiki": "read-only",
     "jev-mcp": "write-capable",
     "everypixel-mcp": "write-capable",
+    "synth-agent-mail": "write-capable",
+    "synth-agent-flow": "write-capable",
+    # Its runs are read-only, but they send the prompt and files to other providers.
+    "synth-agent-swarm": "write-capable",
 }
 ENV_REF_RE = re.compile(r"^(?:\$\{[A-Z_][A-Z0-9_]*\}|\$[A-Z_][A-Z0-9_]*)$")
 ENV_REF_ANYWHERE_RE = re.compile(r"(?:\$\{[A-Z_][A-Z0-9_]*\}|\$[A-Z_][A-Z0-9_]*)")

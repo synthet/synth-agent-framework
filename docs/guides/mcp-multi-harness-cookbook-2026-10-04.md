@@ -41,19 +41,22 @@ Grok, and the workspace-root rule for synthet-agent-swarm, are in the
 
 ## Recipe 1 — Add a stdio server at user level everywhere
 
+The name of the entry is the name of the server's repository, here `synth-agent-mail`. An older entry is
+called `agent-mail`: rename it instead of adding a second one, or a session has the tools twice.
+
 Use an absolute path to the entry point. Cursor and Antigravity expand `${workspaceFolder}` in
 user config. Claude Code, Codex, and Grok do not, so leave that token out of their env values.
 
 Claude Code:
 
 ```powershell
-claude mcp add --scope user agent-mail -- node <checkout>/dist/cli.js mcp --no-listen --harness claude-code --agent-name claude --model claude
+claude mcp add --scope user synth-agent-mail -- node <checkout>/dist/cli.js mcp --no-listen --harness claude-code --agent-name claude --model claude
 ```
 
 Cursor, Antigravity app/IDE, Gemini CLI (same JSON shape under `mcpServers`):
 
 ```json
-"agent-mail": {
+"synth-agent-mail": {
   "command": "node",
   "args": ["<checkout>/dist/cli.js", "mcp", "--no-listen", "--harness", "cursor", "--agent-name", "cursor", "--model", "composer"]
 }
@@ -62,7 +65,7 @@ Cursor, Antigravity app/IDE, Gemini CLI (same JSON shape under `mcpServers`):
 Codex:
 
 ```toml
-[mcp_servers.agent-mail]
+[mcp_servers.synth-agent-mail]
 command = "node"
 args = ["<checkout>/dist/cli.js", "mcp", "--no-listen", "--harness", "codex", "--agent-name", "codex", "--model", "codex"]
 enabled = true
@@ -71,7 +74,7 @@ enabled = true
 Antigravity CLI (writes `~/.gemini/config/mcp_config.json`; flags go before the name; there is no flag for `cwd`, so add that key in the file):
 
 ```powershell
-agy mcp add agent-mail node <checkout>/dist/cli.js mcp --no-listen --harness antigravity --agent-name antigravity --model gemini
+agy mcp add synth-agent-mail node <checkout>/dist/cli.js mcp --no-listen --harness antigravity --agent-name antigravity --model gemini
 ```
 
 Before editing by hand, back up each file (`copy file file.bak-<date>`), then edit with a JSON

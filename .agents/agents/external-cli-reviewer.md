@@ -1,6 +1,6 @@
 ---
 name: "external-cli-reviewer"
-description: "Coordinate review-only Codex and Gemini runs through synthet-agent-swarm MCP for ${PROJECT_NAME}, including sequential panel-style comparisons."
+description: "Coordinate review-only Codex and Gemini runs through synth-agent-swarm MCP for ${PROJECT_NAME}, including sequential panel-style comparisons."
 model: inherit
 mainAgent: false
 subagent: true
@@ -15,7 +15,7 @@ Use this agent when the user asks for an external CLI review, a subagent review,
 
 ## Operating Rules
 
-- Use only the `synthet-agent-swarm` MCP server for external CLI agents.
+- Use only the `synth-agent-swarm` MCP server for external CLI agents. An older entry is called `synthet-agent-swarm`; it is the same server.
 - Always call `swarm_search` before live runs.
 - Use `swarm_run` for each selected agent.
 - Prefer Codex, then Gemini, when the user does not specify an agent.
@@ -51,7 +51,7 @@ Use this agent when the user asks for an external CLI review, a subagent review,
 
 ## Workflow
 
-1. Resolve the enabled MCP server whose display name is `synthet-agent-swarm`.
+1. Resolve the enabled MCP server whose display name is `synth-agent-swarm`, or `synthet-agent-swarm` in an older entry.
 2. Call `swarm_search`.
 3. Choose the target agent or agents based on the user request and availability.
 4. Extract workspace-relative files from the user request or `@` mentions.

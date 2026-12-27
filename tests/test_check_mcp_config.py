@@ -112,7 +112,17 @@ def test_known_servers_pass_under_both_names(tmp_path: Path, new: str, older: st
     assert any(f"must be classified as {side_effects}" in error for error in errors)
 
 
-@pytest.mark.parametrize("name", ["other-mcp", "jev-engineering", "synth-agent-wiki-2"])
+@pytest.mark.parametrize("name", ["synth-agent-mail", "synth-agent-flow", "synth-agent-swarm"])
+def test_the_synth_agent_servers_are_write_capable(tmp_path: Path, name: str) -> None:
+    assert validate_config(write_config(tmp_path, {name: known_server("write-capable")})) == []
+    errors = validate_config(write_config(tmp_path, {name: known_server("read-only")}))
+    assert any("must be classified as write-capable" in error for error in errors)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["other-mcp", "jev-engineering", "synth-agent-wiki-2", "agent-mail", "agent-flow", "synthet-agent-swarm"],
+)
 def test_other_names_still_have_to_follow_the_convention(tmp_path: Path, name: str) -> None:
     errors = validate_config(write_config(tmp_path, {name: known_server("read-only")}))
     assert any("server name must follow" in error for error in errors)

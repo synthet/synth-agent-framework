@@ -1,7 +1,7 @@
 ---
 type: Runbook
 title: External CLI Reviews
-description: Run review-only external judges through the synthet-agent-swarm MCP server.
+description: Run review-only external judges through the synth-agent-swarm MCP server.
 resource: EXTERNAL_CLI_REVIEWS.md
 tags: [docs, agents, review, mcp]
 timestamp: 2026-06-16T00:00:00Z
@@ -10,13 +10,13 @@ okf_version: 0.1
 
 # External CLI reviews
 
-Run external judges as **review-only** second opinions through the **synthet-agent-swarm** MCP
+Run external judges as **review-only** second opinions through the **synth-agent-swarm** MCP
 server. Do not spawn `codex`, `agy`, `claude`, or `agent` in the terminal.
 
 ## Setup
 
 Follow [synthet-agent-swarm-setup.md](synthet-agent-swarm-setup.md). That guide builds
-`agent-orchestrator`, registers the user MCP server `synthet-agent-swarm`, and installs the
+`agent-orchestrator`, registers the user MCP server `synth-agent-swarm`, and installs the
 `subagent-review` skill. Do not point new clients at `subagent-orchestrator`.
 
 ## Use

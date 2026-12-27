@@ -10,7 +10,7 @@ risk_class: high
 
 # /run-subagent-review — Run external sub-agent review (MCP)
 
-Delegate a **review-only** task to one or more external CLIs via **synthet-agent-swarm** MCP.
+Delegate a **review-only** task to one or more external CLIs via the **synth-agent-swarm** MCP server (older entries: `synthet-agent-swarm`).
 
 ## Inputs
 

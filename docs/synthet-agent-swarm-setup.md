@@ -26,7 +26,7 @@ npm run build
 
 ## 2. Register the user server
 
-Add the name `synthet-agent-swarm` only when it is missing. If that name already points at the current `dist/index.js`, leave it. Re-read each file immediately before writing, and leave every other server unchanged. Do not print env values.
+Add the name `synth-agent-swarm` only when it is missing. If an entry has the older name `synthet-agent-swarm`, rename it instead of adding a second one, and change permission rules that name its tools (`mcp__synthet-agent-swarm__…`). If the new name already points at the current `dist/index.js`, leave it. Re-read each file immediately before writing, and leave every other server unchanged. Do not print env values.
 
 | Harness | User file | `WORKSPACE_ROOT` |
 |---|---|---|

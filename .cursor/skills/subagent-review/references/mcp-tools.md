@@ -1,6 +1,6 @@
-# MCP tool reference - synthet-agent-swarm
+# MCP tool reference - synth-agent-swarm
 
-Server display name: **synthet-agent-swarm**. The field contract is `docs/api.md` in the synthet-agent-swarm checkout.
+Server display name: **synth-agent-swarm**, or **synthet-agent-swarm** in an older entry. The field contract is `docs/api.md` in the synthet-agent-swarm checkout.
 
 Tools are read-only. `swarm_search` lists harnesses. `swarm_run` runs one task. `swarm_decide` evaluates structured `noul`/`choice`/`score` questions in one zero-tool turn using lightweight Flash/Mini models. `run_judge_panel` runs a frozen manifest. The server does not call Jev or render images.
 
