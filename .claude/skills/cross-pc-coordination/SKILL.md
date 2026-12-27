@@ -34,6 +34,7 @@ Gather every peer in one script, in parallel, all read-only:
   diff itself and look for `claimed` tickets and their owner. A peer's claims stay in its working tree until
   it pushes, so the local tracker can't see them. `status` exits 2 with `no checkout of <repo>` when the
   peer has no clone of that repo: nothing to deliver there, so say so in the per-PC table and move on.
+- Where Herdr connects the PCs: `reconcile.py scan` of `session-reconcile`, for the live sessions of every PC and where they overlap.
 - Locally: `git status -sb` and your own claim (`agent-flow show <id>`).
 
 Peer names come from the share's host table and `list_agents`. The SSH alias may differ from both: if

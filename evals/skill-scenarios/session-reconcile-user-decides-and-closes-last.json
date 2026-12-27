@@ -1,0 +1,26 @@
+{
+  "id": "session-reconcile-user-decides-and-closes-last",
+  "description": "Protect session-reconcile: an unread PC is unknown, evidence is no verdict, the user picks, and a duplicate closes only after its work was picked up.",
+  "target_asset": ".claude/skills/session-reconcile/SKILL.md",
+  "linked_docs": [
+    ".claude/skills/session-restart/SKILL.md",
+    ".claude/skills/session-watch/SKILL.md",
+    ".claude/skills/cross-pc-remote-session/SKILL.md"
+  ],
+  "must_contain": [
+    "**`NOT READ` means unknown,**",
+    "rate the evidence, not the verdict",
+    "**One PC asks the user and coordinates.**",
+    "**A request to reconcile is not yet a yes to close or stop a particular session.**",
+    "**Wait for the pickup:**",
+    "**Only then close it:**",
+    "Never release or take a live claim for someone else.",
+    "Never treat it as free",
+    "Closing a session because it looks idle",
+    "approval_required: true"
+  ],
+  "must_not_contain": [
+    "--no-verify",
+    "taskkill"
+  ]
+}

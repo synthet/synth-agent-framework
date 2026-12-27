@@ -40,6 +40,8 @@ before you propose the ticket. No match isn't proof: the branch may not name the
 Leave out, and say why:
 
 - **Live sessions:** check `hc ls --all --json` in Herdr and Claude Code sessions via `fanout.py status` or Claude Code's `ListAgents` when available. Exclude this session's own unfinished work.
+- **All connected PCs at once:** `reconcile.py check --ticket <id> --branch <name> --repo <checkout>` of `agent-ops:session-reconcile`, for each candidate: `TAKEN` names the
+  session, claim or finished ticket in the way, and `UNKNOWN` is not free. The next points cover what it can't see.
 - **Claims:** tickets with a live owner in the tracker, including claims a paired PC hasn't committed yet.
 - **Other PCs:** when PCs are paired, follow `cross-pc:coordination`: read the threads of the last day in both
   directions, and each peer's list of running sessions. An automatic reply from a peer doesn't prove that the work is free.
