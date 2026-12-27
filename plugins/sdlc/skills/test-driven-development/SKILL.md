@@ -82,6 +82,9 @@ Prefer tests that:
 - Use small fixtures and deterministic data.
 - Cover one reason to fail per test and name the scenario in domain language.
 - Cover edge cases and errors that define the contract.
+- When a test replaces another program or service, copy what the real one does: run the failing case once and take over its
+  text, its stream (stdout or stderr) and its exit code. An invented error message tests your guess, and passes while the
+  real case fails.
 - Use a **property test** with generated inputs for a rule that holds for every input (a round trip, an
   ordering, a total that must match). Use the project's property-testing library, or a seeded loop if it
   has none, and print the failing input.
