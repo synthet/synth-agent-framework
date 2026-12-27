@@ -5,6 +5,8 @@
     python save_work.py pack   --repo <checkout> --out <dir> [--item ID]... [--exclude PATH]... [--max-mb 25] [--json]
     python save_work.py verify <dir> --repo <checkout> [--json]
     python save_work.py restore <dir> --repo <checkout> [--item ID]... [--prefix TEXT] [--worktrees DIR] [--apply] [--json]
+    python save_work.py push-check --repo <checkout> [--json]
+    python save_work.py snapshot   --repo <worktree> [--exclude PATH]... [--reviewed PATH]... [--message TEXT] [--json]
 
 scan   lists what exists only in this checkout: local branches with commits on no remote, uncommitted changes
        (tracked and untracked, ignored files left out) in the main checkout and each linked worktree, stashes,
@@ -24,8 +26,15 @@ restore runs the same checks as verify, then prints the git commands for each it
        tags, stashes, changed and untracked files, the index and the git config are compared before and after; ignored
        files are not. Tracker lines are listed with the import command, never imported. A failed step stops the run
        and deletes nothing.
+push-check looks for secret-looking file names and credential text in every commit of every branch and tag, and in the
+       changed and untracked files of each worktree. It never prints a found value. Exit 0 means that everything was
+       read and nothing found; 2 means that the check isn't complete. It reads ordinary files only, not stashes.
+snapshot copies one worktree's uncommitted and untracked files into a commit on top of HEAD, without a branch, and
+       prints its id. It never pushes. Secret-looking names are left out; credential text refuses the snapshot unless
+       --reviewed names the file.
 
-Exit codes: 0 ok, 1 something to report (scan found nothing, pack or restore refused an item, verify or a step failed),
+Exit codes: 0 ok, 1 something to report (scan found nothing, pack or restore refused an item, verify or a step failed, push-check
+found something, snapshot was refused or had nothing to copy),
 2 usage or git errors. Stdlib only; python 3.9+ and git 2.32+.
 """
 from __future__ import annotations
@@ -66,6 +75,9 @@ SECRET_TEXT = re.compile(
     r"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|sk-(?:ant-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}\b|"
     r"xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}\b)"
 )
+
+# Every match of SECRET_TEXT contains one of these. Looking for them first makes a long history about ten times faster.
+SECRET_STARTS = (b"-----BEGIN ", b"ghp_", b"gho_", b"ghu_", b"ghs_", b"ghr_", b"github_pat_", b"sk-", b"AKIA", b"xox", b"AIza")
 
 
 class GitError(RuntimeError):
@@ -505,6 +517,132 @@ def pack(repo: Path, out: Path, wanted: list[str], globs: list[str], max_mb: flo
     return manifest
 
 
+# ---- push-check and snapshot --------------------------------------------------------------------------------------
+
+def objects(top: Path, shas: list[str]):
+    """(id, type, content) of each object, one at a time, so a long history doesn't fill the memory."""
+    with tempfile.TemporaryFile() as ids:
+        ids.write("".join(f"{sha}\n" for sha in shas).encode())
+        ids.seek(0)
+        env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+        with subprocess.Popen(["git", "-C", str(top), "cat-file", "--batch", "--buffer"], stdin=ids,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env) as proc:
+            for sha in shas:
+                head = proc.stdout.readline().decode("ascii", "replace").split()
+                if len(head) != 3 or head[0] != sha:
+                    proc.kill()
+                    raise GitError(f"object {sha[:12]} can't be read, so the check isn't complete")
+                data = proc.stdout.read(int(head[2]))
+                proc.stdout.read(1)
+                yield sha, head[1], data
+
+
+def credentials(data: bytes):
+    """(line, what) for each credential-like text. The value itself is never part of the answer."""
+    if not any(start in data for start in SECRET_STARTS):
+        return
+    text = data.decode("utf-8", "replace")
+    for m in SECRET_TEXT.finditer(text):
+        if m[0].startswith("-----"):
+            follows = re.search(r"[A-Za-z0-9+/=]{40,}", text[m.end(): m.end() + 600])
+            what = "private key header, " + ("key text follows" if follows else "no key text after it")
+        else:
+            what = f"token {m[0][:4]}..., {len(m[0])} characters"
+        yield text.count("\n", 0, m.start()) + 1, what
+
+
+def push_check(repo: Path) -> dict:
+    top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
+    if git(top, "rev-parse", "--is-shallow-repository").strip() == "true":
+        raise GitError("this is a shallow clone, so its history can't be checked")
+    trees = worktrees(top)
+    heads = sorted({w["head"] for w in trees if w["head"].strip("0")})
+    if not heads:
+        raise GitError("no commit yet, so there is nothing to push")
+    refs = ["--branches", "--tags", *heads]
+    found: dict = {}
+
+    def add(where: str, path: str, what: str, line: int = 0, sha: str = "") -> None:
+        hit = found.setdefault((where, path, what), {"where": where, "path": path, "what": what, "lines": [], "versions": 0,
+                                                     "object": sha})
+        hit["versions"] += 1
+        if line and line not in hit["lines"]:
+            hit["lines"].append(line)
+
+    names = {n.strip("\n") for n in git(top, "log", "-z", "-m", "--format=", "--name-only", *refs).split("\0")}
+    for name in sorted(n for n in names if n and secret_name(n)):
+        add("history", name, "secret-looking name")
+    paths = {}
+    for line in git(top, "rev-list", "--objects", *refs).splitlines():
+        sha, _, path = line.partition(" ")
+        paths[sha] = path
+    kinds = [line.split() for line in git(top, "cat-file", "--batch-check", data="".join(f"{s}\n" for s in paths).encode()).splitlines()]
+    if any(len(k) != 3 for k in kinds):
+        raise GitError("some objects are missing here, so the check isn't complete")
+    wanted = [k[0] for k in kinds if k[1] != "tree"]
+    for sha, kind, data in objects(top, wanted):
+        for line, what in credentials(data):
+            add("history", paths[sha] or f"{kind} message", what, line, sha[:12])
+    files = 0
+    for w in trees:
+        label = "files" if w["main"] else f"files of {w['path'].name}"
+        changed, untracked, unmerged = dirty_paths(w["path"])
+        for path in sorted({*changed, *untracked, *unmerged}):
+            full = w["path"] / path
+            if secret_name(path):
+                add(label, path, "secret-looking name")
+            if full.is_dir():
+                add(label, path, "a repository inside this one: its content doesn't travel")
+            elif full.is_file():
+                files += 1
+                for line, what in credentials(full.read_bytes()):
+                    add(label, path, what, line)
+    return {"repo": top.name, "objects": len(wanted), "files": files, "hits": list(found.values())}
+
+
+def snapshot(repo: Path, globs: list[str], reviewed: list[str], message: str) -> dict:
+    wt = Path(git(repo, "rev-parse", "--show-toplevel").strip())
+    head = git(wt, "rev-parse", "--verify", "HEAD^{commit}").strip()
+    result = {"commit": "", "base": head, "files": [], "left_out": [], "refused": []}
+    changed, untracked, unmerged = dirty_paths(wt)
+    op = in_progress(wt)
+    if op or unmerged:
+        result["refused"].append(f"{op or 'merge'} in progress: finish it first")
+        return result
+    before = state(wt)
+    with tempfile.TemporaryDirectory(prefix="save-work-") as tmp:
+        _, names, result["left_out"] = worktree_patch(wt, globs, sys.maxsize, Path(tmp))
+        if TRACKER in changed + untracked:
+            result["left_out"].append({"path": TRACKER, "reason": "tracker lines: publish them the project's own way"})
+        if not names:
+            return result
+        env = {"GIT_INDEX_FILE": str(Path(tmp) / f"index-{slug(wt.name)}")}
+        tree = git(wt, "write-tree", env=env).strip()
+        entries = {}
+        for entry in git(wt, "ls-tree", "-r", "-z", tree).split("\0"):
+            meta, _, path = entry.partition("\t")
+            if path in names:
+                entries[path] = meta.split()
+        for path in names:
+            if path in entries and entries[path][1] == "commit":
+                result["refused"].append(f"{path}: a repository inside this one, its content doesn't travel (--exclude it)")
+        blobs = {}
+        for path, meta in entries.items():
+            if meta[1] == "blob" and path not in reviewed:
+                blobs.setdefault(meta[2], []).append(path)
+        for sha, _, data in objects(wt, list(blobs)):
+            for line, what in credentials(data):
+                result["refused"].extend(f"{path}:{line}: {what}" for path in blobs[sha])
+        if not result["refused"]:
+            commit = git(wt, "commit-tree", tree, "-p", head, data=message.encode()).strip()
+            if not re.fullmatch(r"[0-9a-f]{40,64}", commit):
+                raise GitError("git gave no commit id")
+            if state(wt) != before:
+                raise GitError("the checkout changed meanwhile: run it again")
+            result.update(commit=commit, files=names)
+    return result
+
+
 # ---- verify ------------------------------------------------------------------------------------------------------
 
 def _rm(func, path, *_):
@@ -936,8 +1074,39 @@ def main(argv=None) -> int:
     d.add_argument("--worktrees")
     d.add_argument("--apply", action="store_true")
     d.add_argument("--json", action="store_true")
+    e = sub.add_parser("push-check")
+    e.add_argument("--repo", default=".")
+    e.add_argument("--json", action="store_true")
+    g = sub.add_parser("snapshot")
+    g.add_argument("--repo", default=".")
+    g.add_argument("--exclude", action="append", default=[])
+    g.add_argument("--reviewed", action="append", default=[])
+    g.add_argument("--message", default="wip: uncommitted work")
+    g.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     try:
+        if args.cmd == "push-check":
+            r = push_check(Path(args.repo))
+            if args.json:
+                print(json.dumps(r, indent=1))
+            else:
+                for h in r["hits"]:
+                    lines = f" line {', '.join(map(str, h['lines'][:5]))}" if h["lines"] else ""
+                    more = f" ({h['versions']} versions)" if h["versions"] > 1 else ""
+                    print(f"{h['where']}: {plain(h['path'])}{lines}: {h['what']}{more}")
+                print(f"checked {r['objects']} objects of the history and {r['files']} open files: {len(r['hits'])} to look at")
+            return 1 if r["hits"] else 0
+        if args.cmd == "snapshot":
+            r = snapshot(Path(args.repo), args.exclude, args.reviewed, args.message)
+            if args.json:
+                print(json.dumps(r, indent=1))
+            else:
+                for s in r["left_out"]:
+                    print(f"left out {plain(s['path'])}: {s['reason']}")
+                for s in r["refused"]:
+                    print(f"refused  {plain(s)}")
+                print(f"{len(r['files'])} files in commit {r['commit']}" if r["commit"] else "no snapshot was made")
+            return 0 if r["commit"] else 1
         if args.cmd == "scan":
             r = scan(Path(args.repo), args.fetch)
             print(json.dumps(r, indent=1) if args.json else render_scan(r))

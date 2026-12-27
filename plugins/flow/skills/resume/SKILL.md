@@ -4,7 +4,7 @@ description: "Resume unfinished work from Claude Code, Codex, Cursor, Antigravit
 capability: "Recover unfinished local cross-harness work and produce an evidence-backed continuation brief."
 side_effect_level: local_write
 approval_required: false
-requires_tools: "Python 3.11+; bundled scripts/harvest.py; optional git read operations."
+requires_tools: "Python 3.11+; bundled scripts/harvest.py; optional git read operations; with paired PCs optionally hc and the synced share, read-only."
 output_schema: "Private digest.md, candidates.json and an evidence-backed continuation brief."
 risk_class: medium
 ---
@@ -57,8 +57,8 @@ Project-local `.specstory/history/` exports are picked up automatically. Pass ot
 1. Widen `--days` once.
 2. If still empty, say which stores were missing.
 3. If the user has paired PCs, the work can be on another one. Search the work logs and session ids in the synced share
-   (`private/session-logs`, see `agent-ops:session-store`) for the topic. Then list the project folders of each PC that `hc machine ls` shows as
-   connected, read-only, with `hc exec --on <pc>`. A project without a remote or a tracker shows up nowhere else. Name a PC you
+   (`private/session-logs`, see `agent-ops:session-store`) for the topic. Then list the folders directly under the projects folder
+   of each PC that `hc machine ls` shows as connected, with `hc exec --on <pc>`: read-only, one level, never a search of a whole home folder. A project without a remote or a tracker shows up nowhere else. Name a PC you
    couldn't read.
 4. If this session isn't running on the machine where the agents run (a cloud sandbox, say), ask the user to run `/flow:resume` from Claude Code on that machine, or to attach the exported transcript.
 

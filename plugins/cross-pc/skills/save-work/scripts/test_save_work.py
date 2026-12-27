@@ -1,7 +1,9 @@
 """Tests for save_work.py on throwaway repositories. Needs git; no network."""
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -88,6 +90,138 @@ class Repo(unittest.TestCase):
 
     def items(self, result):
         return {i["id"]: i for i in result["items"]}
+
+
+class PushCheckAndSnapshot(unittest.TestCase):
+    """One small repository with an uncommitted change, a new file and a new secret-looking file."""
+
+    TOKEN = "gh" + "p_" + "A1b2" * 9
+    HEADER = "-----BEGIN " + "PRIVATE KEY-----"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix="save-work-test-", ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.tmp = Path(folder.name)
+        cfg = self.tmp / "gitconfig"
+        cfg.write_text("[user]\n\tname = Test\n\temail = test@example.invalid\n[core]\n\tautocrlf = false\n", encoding="utf-8")
+        env = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(cfg), "GIT_CONFIG_NOSYSTEM": "1"})
+        env.start()
+        self.addCleanup(env.stop)
+        self.work = self.tmp / "work"
+        run(self.tmp, "init", "-q", "-b", "trunk", str(self.work))
+        for name in ("a.txt", "d.txt"):
+            (self.work / name).write_text("one\n", encoding="utf-8")
+        run(self.work, "add", "-A")
+        run(self.work, "commit", "-q", "-m", "base")
+        (self.work / "a.txt").write_text("two\n", encoding="utf-8")
+        (self.work / "new.txt").write_text("new\n", encoding="utf-8")
+        (self.work / "deploy.pem").write_text("ordinary words\n", encoding="utf-8")
+
+    def commit(self, name, text, message="more"):
+        (self.work / name).write_text(text, encoding="utf-8")
+        run(self.work, "add", "-f", name)
+        run(self.work, "commit", "-q", "-m", message, "--", name)
+
+    def hits(self):
+        return {(h["where"], h["path"]): h for h in sw.push_check(self.work)["hits"]}
+
+    def cli(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = sw.main([*args, "--repo", str(self.work)])
+        return code, out.getvalue()
+
+    def test_finds_what_was_deleted_again_and_never_prints_it(self):
+        run(self.work, "switch", "-q", "-c", "feature")
+        self.commit("k.txt", f"x\ntoken {self.TOKEN}\n")
+        run(self.work, "rm", "-q", "k.txt")
+        run(self.work, "commit", "-q", "-m", "gone", "--", "k.txt")
+        self.commit("t.rs", f'"{self.HEADER}"\n')
+        self.commit("real.txt", self.HEADER + "\n" + "QUJD" * 16 + "\n", f"note {self.TOKEN}")
+        run(self.work, "switch", "-q", "trunk")
+        code, out = self.cli("push-check")
+        self.assertEqual(code, 1)
+        self.assertNotIn(self.TOKEN, out)
+        found = self.hits()
+        self.assertEqual(found["history", "k.txt"]["lines"], [2])
+        self.assertIn("no key text after it", found["history", "t.rs"]["what"])
+        self.assertIn("key text follows", found["history", "real.txt"]["what"])
+        self.assertIn(("history", "commit message"), found)
+
+    def test_finds_names_in_history_and_in_new_folders(self):
+        self.commit("server.key", "ordinary words\n")
+        (self.work / "new").mkdir()
+        (self.work / "new" / "id_rsa").write_text("ordinary words\n", encoding="utf-8")
+        found = self.hits()
+        self.assertIn(("history", "server.key"), found)
+        self.assertIn(("files", "new/id_rsa"), found)
+
+    def test_a_check_that_did_not_finish_is_never_clean(self):
+        with mock.patch.object(sw, "git", side_effect=sw.GitError("argument list too long")):
+            self.assertEqual(self.cli("push-check")[0], 2)
+        self.commit("second.txt", "2\n")
+        shallow = self.tmp / "shallow"
+        run(self.tmp, "clone", "-q", "--depth", "1", self.work.as_uri(), str(shallow))
+        with self.assertRaises(sw.GitError):
+            sw.push_check(shallow)
+        blob = run(self.work, "rev-parse", "HEAD:a.txt").strip()
+        path = self.work / ".git" / "objects" / blob[:2] / blob[2:]
+        path.chmod(0o600)
+        path.unlink()
+        self.assertEqual(self.cli("push-check")[0], 2)
+
+    def test_a_repository_without_commits_is_an_error_for_both(self):
+        empty = self.tmp / "empty"
+        run(self.tmp, "init", "-q", str(empty))
+        (empty / "x").write_text("x", encoding="utf-8")
+        for command in ("push-check", "snapshot"):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                self.assertEqual(sw.main([command, "--repo", str(empty)]), 2)
+
+
+    def test_every_pattern_starts_with_something_the_quick_look_knows(self):
+        samples = [self.HEADER, self.TOKEN, "gith" + "ub_pat_" + "a" * 45, "s" + "k-ant-" + "a" * 30, "AK" + "IA" + "A" * 16,
+                   "xo" + "xb-" + "1" * 12, "AI" + "za" + "a" * 35, *("gh" + c + "_" + "a" * 36 for c in "ousr")]
+        for sample in samples:
+            self.assertEqual(len(list(sw.credentials(f"x {sample}\n".encode()))), 1, sample[:4])
+
+    def test_holds_new_changed_and_deleted_files_and_leaves_the_checkout_alone(self):
+        (self.work / "d.txt").unlink()
+        (self.work / "staged.txt").write_text("s\n", encoding="utf-8")
+        run(self.work, "add", "staged.txt")
+        before = sw.state(self.work), (self.work / ".git" / "config").read_bytes()
+        r = sw.snapshot(self.work, [], [], "wip: x")
+        self.assertEqual(before, (sw.state(self.work), (self.work / ".git" / "config").read_bytes()))
+        names = run(self.work, "diff", "--name-status", "HEAD", r["commit"])
+        self.assertIn("D\td.txt", names)
+        self.assertIn("A\tstaged.txt", names)
+        self.assertEqual(run(self.work, "rev-parse", r["commit"] + "^"), run(self.work, "rev-parse", "HEAD"))
+        self.assertFalse([n for n in r["files"] if sw.secret_name(n)])
+        self.assertIn("secret-looking name", {s["reason"] for s in r["left_out"]})
+
+    def test_credential_text_refuses_unless_the_file_was_reviewed(self):
+        (self.work / "t.rs").write_text(f'"{self.HEADER}"\n', encoding="utf-8")
+        code, out = self.cli("snapshot")
+        self.assertEqual(code, 1)
+        self.assertIn("t.rs:1: private key header, no key text after it", out)
+        self.assertEqual(self.cli("snapshot", "--reviewed", "t.rs")[0], 0)
+
+    def test_refuses_a_nested_repository(self):
+        inner = self.work / "inner"
+        run(self.tmp, "init", "-q", str(inner))
+        (inner / "x").write_text("x", encoding="utf-8")
+        run(inner, "add", "x")
+        run(inner, "commit", "-q", "-m", "x")
+        self.assertIn("inner", self.cli("snapshot")[1])
+        self.assertTrue(sw.snapshot(self.work, ["inner"], [], "wip")["commit"])
+
+    def test_without_an_identity_there_is_no_commit_id(self):
+        env = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "user.useConfigOnly", "GIT_CONFIG_VALUE_0": "true"}
+        with mock.patch.dict(os.environ, env):
+            code, out = self.cli("snapshot")
+        self.assertEqual(code, 2)
+        self.assertNotIn("in commit", out)
 
 
 class RemoteKey(unittest.TestCase):
