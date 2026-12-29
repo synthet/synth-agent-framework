@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
+  <title id="title">PROJECT — macOS 32 px simplification</title>
+  <desc id="description">Synth app icon family on Apple's macOS 32 px grid (832/1024 plate at x/y 96, radius 187, whole pixels at 32 px). The mark stays unscaled on the 32-unit grid so strokes remain crisp.</desc>
+  <g id="foundation">
+    <rect x="96" y="96" width="832" height="832" rx="187" fill="#101014"/>
+  </g>
+  <g id="glyph" fill="#A9B7C6">
+    <!-- MARK: paste the exact paths from mark-32.svg (32-unit grid, bars >= 96 units, unscaled). -->
+    <path d="M 288,288 H 736 V 384 H 384 V 736 H 288 Z"/>
+    <path d="M 480,480 H 736 V 736 H 480 Z"/>
+  </g>
+</svg>

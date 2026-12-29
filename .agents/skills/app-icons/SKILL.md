@@ -41,7 +41,10 @@ encodings. Re-check later with `--check <out>`. Add `--tint #RRGGBB` only for re
 
 For a macOS app bundle add `--macos`. It writes `macos/app.icns`, `macos/512.png` and `macos/1024.png` on Apple's
 smaller plate. The family plate looks larger than its neighbours in the Dock, so don't build a macOS icon from
-`png/`. Pillow writes the `.icns`, so this works on any platform.
+`png/`. Pillow writes the `.icns`, so this works on any platform. Forks with repo-local icon scripts can start
+from the golden templates `templates/mark-macos-1024.svg` and `templates/mark-macos-32.svg`; see
+[`references/macos-icons.md`](references/macos-icons.md) for packaging wiring, verification gates and
+installed-app replacement steps.
 
 Look at the result before wiring it: build a contact sheet of 256, 48, 32, 24 and 16 px on a light background and
 view it. If the 16 px version reads as noise, simplify `mark-16.svg` further.
@@ -70,5 +73,5 @@ example a web public folder).
 - Shortcuts and app manifests point at the new files; old icon files are removed only if nothing references them.
 - The change goes through the project's normal branch and PR workflow.
 
-The canonical copies of the templates, tokens and renderer live in `synthet/synth-brand` (`icons/`). The
-copies here record their source commit; update them together.
+The canonical copies of the templates, tokens and renderer live in `synthet/synth-brand` (`icons/`, synced at
+`0d0bff3`). The copies here record their source commit; update them together.
