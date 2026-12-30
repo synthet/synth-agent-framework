@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
+  <title id="title">PROJECT — macOS app icon</title>
+  <desc id="description">Synth app icon family on Apple's macOS icon grid (824/1024 plate, radius 185, flat #101014, no shadow). Keep standard mark paths inside the 224..800 safe box; the glyph group scales them by 824/896 around the canvas centre.</desc>
+  <defs>
+    <linearGradient id="silver" x1="0" y1="0" x2="0.65" y2="1">
+      <stop stop-color="#F8FAFC"/>
+      <stop offset="0.45" stop-color="#C3CFDC"/>
+      <stop offset="1" stop-color="#A9B7C6"/>
+    </linearGradient>
+  </defs>
+  <g id="foundation">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="#101014"/>
+  </g>
+  <g id="glyph" transform="translate(41.143 41.143) scale(0.919643)" fill="url(#silver)">
+    <!-- MARK: paste the exact paths from mark.svg (safe box x/y 224..800).
+         Do not scale coordinates by hand; the group transform matches render_icons.py (macos mode). -->
+    <path d="M 304,304 H 720 V 400 H 400 V 720 H 304 Z"/>
+    <path d="M 464,464 H 720 V 720 H 464 Z"/>
+  </g>
+</svg>
